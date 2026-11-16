@@ -85,6 +85,8 @@ pythonpath = ["."]
 target-version = "py314"
 line-length = 100
 src = ["src", "tests"]
+# vcpkg is a git submodule, so .gitignore does not keep ruff out of it.
+extend-exclude = ["vcpkg"]
 
 [tool.ruff.lint]
 select = [
