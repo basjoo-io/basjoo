@@ -297,14 +297,17 @@ class DynamicsModelControl final : public ::basjoo::math::DenseArithmeticBase {
  * of inertia, so that the inertia tensor is J = diag(J_xx, J_yy, J_zz):
  *
  *     d(x, y, z)/dt = R (u, v, w)
- *     d(u, v, w)/dt = -omega x (u, v, w) + (0, 0, thrust / m) - g R^T (0, 0, 1)
+ *     d(u, v, w)/dt = -omega x (u, v, w) + (0, 0, thrust / m) - g R^T (0, 0, 1) - D (u, v, w) / m
  *     dq/dt         = q (omega, 0) / 2
  *     J d(omega)/dt = torque - omega x J omega
  *
  * R is the rotation of the attitude q and (omega, 0) the pure quaternion of the angular velocity.
- * The thrust pushes along the body z axis and gravity pulls along -z of the world frame. Drag,
- * rotor dynamics and the allocation of the controls to the motors are left out. The controls are
- * handed to every integrator alongside the state and held constant over a step.
+ * The thrust pushes along the body z axis and gravity pulls along -z of the world frame.
+ * D = diag(D_uu, D_vv, D_ww) is a linear drag in the body frame, the force -D (u, v, w) that the
+ * rotors of a quadrotor meet as the air streams across them, in N s / m: its coefficients are
+ * constant, the air is still and the drag exerts no moment. It defaults to zero. Rotor dynamics
+ * and the allocation of the controls to the motors are left out. The controls are handed to every
+ * integrator alongside the state and held constant over a step.
  *
  * The attitude is integrated in R^4, which lets |q| drift off one, so every integrator normalizes
  * it at the end of its step. forwardEuler() and rungeKutta() are the plain explicit schemes, linear
@@ -337,17 +340,23 @@ class DynamicsModel final {
     ~DynamicsModel() noexcept = default;
 
     // gravity is the magnitude of the gravitational acceleration, which pulls along -z of the world
-    // frame: 9.80665 is the standard one, in m / s^2.
+    // frame: 9.80665 is the standard one, in m / s^2. drag_uu, drag_vv and drag_ww are the
+    // diagonal of the body frame drag D, in N s / m.
+    // NOLINTBEGIN(readability-function-size)
     explicit DynamicsModel(
         value_type mass, value_type inertia_xx, value_type inertia_yy, value_type inertia_zz,
         control_type control_lower_bound =
             control_type{-std::numeric_limits<value_type>::infinity()},
         control_type control_upper_bound =
             control_type{std::numeric_limits<value_type>::infinity()},
-        value_type gravity = static_cast<value_type>(9.80665)
+        value_type gravity = static_cast<value_type>(9.80665),
+        value_type drag_uu = static_cast<value_type>(0.0),
+        value_type drag_vv = static_cast<value_type>(0.0),
+        value_type drag_ww = static_cast<value_type>(0.0)
     ) noexcept(!BASJOO_CHECK_PARAMS)
         : m_mass{mass}, m_jxx{inertia_xx}, m_jyy{inertia_yy}, m_jzz{inertia_zz},
-          m_control_lo{control_lower_bound}, m_control_up{control_upper_bound}, m_gravity{gravity} {
+          m_control_lo{control_lower_bound}, m_control_up{control_upper_bound}, m_gravity{gravity},
+          m_duu{drag_uu}, m_dvv{drag_vv}, m_dww{drag_ww} {
 #if BASJOO_CHECK_PARAMS == 1
         if (mass <= 0.0) [[unlikely]] {
             throw std::invalid_argument(
@@ -378,6 +387,17 @@ class DynamicsModel final {
                 )
             );
         }
+        if (!(std::isfinite(drag_uu) && drag_uu >= 0.0 && std::isfinite(drag_vv) &&
+              drag_vv >= 0.0 && std::isfinite(drag_ww) && drag_ww >= 0.0)) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! basjoo::quadrotor::DynamicsModel requires the "
+                    "three drag coefficients to be finite and non-negative: drag_uu = {0:f}, "
+                    "drag_vv = {1:f}, drag_ww = {2:f}.",
+                    drag_uu, drag_vv, drag_ww
+                )
+            );
+        }
         if (!(m_control_lo.torque_x() <= 0.0 && 0.0 <= m_control_up.torque_x() &&
               m_control_lo.torque_y() <= 0.0 && 0.0 <= m_control_up.torque_y() &&
               m_control_lo.torque_z() <= 0.0 && 0.0 <= m_control_up.torque_z())) [[unlikely]] {
@@ -403,6 +423,7 @@ class DynamicsModel final {
         }
 #endif
     }
+    // NOLINTEND(readability-function-size)
 
     [[using gnu: pure, always_inline]]
     constexpr auto mass() const noexcept -> value_type {
@@ -437,6 +458,21 @@ class DynamicsModel final {
     [[using gnu: pure, always_inline]]
     constexpr auto gravity() const noexcept -> value_type {
         return m_gravity;
+    }
+
+    [[using gnu: pure, always_inline]]
+    constexpr auto drag_uu() const noexcept -> value_type {
+        return m_duu;
+    }
+
+    [[using gnu: pure, always_inline]]
+    constexpr auto drag_vv() const noexcept -> value_type {
+        return m_dvv;
+    }
+
+    [[using gnu: pure, always_inline]]
+    constexpr auto drag_ww() const noexcept -> value_type {
+        return m_dww;
     }
 
     [[using gnu: always_inline]]
@@ -600,7 +636,8 @@ class DynamicsModel final {
      * make up the rotation of a unit q, off orthogonal by about |q|^2 - 1 otherwise, while
      * dq/dt = q (omega, 0) / 2 scales with q, which is what keeps the flow on the sphere
      * |q| = const. The controls are clamped into their bounds here, which is where every integrator
-     * picks up the clamp.
+     * picks up the clamp. The body drag takes -D_uu u / m, -D_vv v / m and -D_ww w / m off the
+     * derivatives of the body velocity and leaves the angular acceleration alone.
      */
     [[using gnu: pure, always_inline]]
     auto tangent(const state_type& state, const control_type& control) const noexcept
@@ -644,9 +681,9 @@ class DynamicsModel final {
             r00 * u + r01 * v + r02 * w,
             r10 * u + r11 * v + r12 * w,
             r20 * u + r21 * v + r22 * w,
-            omega_z * v - omega_y * w - m_gravity * r20,
-            omega_x * w - omega_z * u - m_gravity * r21,
-            omega_y * u - omega_x * v + thrust / m_mass - m_gravity * r22,
+            omega_z * v - omega_y * w - m_gravity * r20 - m_duu * u / m_mass,
+            omega_x * w - omega_z * u - m_gravity * r21 - m_dvv * v / m_mass,
+            omega_y * u - omega_x * v + thrust / m_mass - m_gravity * r22 - m_dww * w / m_mass,
             static_cast<value_type>(0.5) * (qw * omega_x + qy * omega_z - qz * omega_y),
             static_cast<value_type>(0.5) * (qw * omega_y + qz * omega_x - qx * omega_z),
             static_cast<value_type>(0.5) * (qw * omega_z + qx * omega_y - qy * omega_x),
@@ -659,7 +696,7 @@ class DynamicsModel final {
 
   private:
     friend zpp::bits::access;
-    using serialize = zpp::bits::members<7>;
+    using serialize = zpp::bits::members<10>;
 
     value_type m_mass{1.0};
     value_type m_jxx{1.0};
@@ -668,6 +705,9 @@ class DynamicsModel final {
     control_type m_control_lo{-std::numeric_limits<value_type>::infinity()};
     control_type m_control_up{std::numeric_limits<value_type>::infinity()};
     value_type m_gravity{9.80665};
+    value_type m_duu{0.0};
+    value_type m_dvv{0.0};
+    value_type m_dww{0.0};
 };
 
 } // namespace basjoo::quadrotor
