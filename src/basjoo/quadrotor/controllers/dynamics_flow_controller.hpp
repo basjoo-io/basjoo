@@ -1091,18 +1091,18 @@ class DynamicsFlowController final {
         const value_type omega_y{state.omega_y()};
         const value_type omega_z{state.omega_z()};
         // The body drag per unit mass, K = D / m, in 1 / s.
-        const value_type drag_u{m_model.drag_uu() / m};
-        const value_type drag_v{m_model.drag_vv() / m};
-        const value_type drag_w{m_model.drag_ww() / m};
+        const value_type drag_x{m_model.drag_xx() / m};
+        const value_type drag_y{m_model.drag_yy() / m};
+        const value_type drag_z{m_model.drag_zz() / m};
 
         // The plant flow, as DynamicsModel::tangent() has it: the world velocity R v, the body
         // acceleration v', dq/dt = q', and the angular acceleration alpha. drag0 is K v.
         const value_type vx{r00 * u + r01 * v + r02 * w};
         const value_type vy{r10 * u + r11 * v + r12 * w};
         const value_type vz{r20 * u + r21 * v + r22 * w};
-        const value_type drag0_x{drag_u * u};
-        const value_type drag0_y{drag_v * v};
-        const value_type drag0_z{drag_w * w};
+        const value_type drag0_x{drag_x * u};
+        const value_type drag0_y{drag_y * v};
+        const value_type drag0_z{drag_z * w};
         const value_type v1_x{omega_z * v - omega_y * w - g * r20 - drag0_x};
         const value_type v1_y{omega_x * w - omega_z * u - g * r21 - drag0_y};
         const value_type v1_z{omega_y * u - omega_x * v + thrust / m - g * r22 - drag0_z};
@@ -1128,16 +1128,16 @@ class DynamicsFlowController final {
         const value_type alpha1_z{(jxx - jyy) * (alpha_x * omega_y + omega_x * alpha_y) / jzz};
 
         // The partial derivatives of the world acceleration A and of its derivatives by the thrust
-        // are the world images of e_z, of omega x e_z - K e_z = (omega_y, -omega_x, -K_ww) and of
+        // are the world images of e_z, of omega x e_z - K e_z = (omega_y, -omega_x, -K_zz) and of
         // e2 = omega x (omega x e_z) + alpha x e_z - 2 omega x K e_z + K (omega x e_z) + K^2 e_z,
         // over m: c1 and c2 are the latter two.
         const value_type lift{thrust / m};
-        const value_type e2_x{omega_x * omega_z + alpha_y + (drag_u - kTwo * drag_w) * omega_y};
-        const value_type e2_y{omega_y * omega_z - alpha_x - (drag_v - kTwo * drag_w) * omega_x};
-        const value_type e2_z{drag_w * drag_w - (omega_x * omega_x + omega_y * omega_y)};
-        const value_type c1_x{r00 * omega_y - r01 * omega_x - drag_w * r02};
-        const value_type c1_y{r10 * omega_y - r11 * omega_x - drag_w * r12};
-        const value_type c1_z{r20 * omega_y - r21 * omega_x - drag_w * r22};
+        const value_type e2_x{omega_x * omega_z + alpha_y + (drag_x - kTwo * drag_z) * omega_y};
+        const value_type e2_y{omega_y * omega_z - alpha_x - (drag_y - kTwo * drag_z) * omega_x};
+        const value_type e2_z{drag_z * drag_z - (omega_x * omega_x + omega_y * omega_y)};
+        const value_type c1_x{r00 * omega_y - r01 * omega_x - drag_z * r02};
+        const value_type c1_y{r10 * omega_y - r11 * omega_x - drag_z * r12};
+        const value_type c1_z{r20 * omega_y - r21 * omega_x - drag_z * r22};
         const value_type c2_x{r00 * e2_x + r01 * e2_y + r02 * e2_z};
         const value_type c2_y{r10 * e2_x + r11 * e2_y + r12 * e2_z};
         const value_type c2_z{r20 * e2_x + r21 * e2_y + r22 * e2_z};
@@ -1147,9 +1147,9 @@ class DynamicsFlowController final {
         const value_type wb_x{omega_y * r22 - omega_z * r21};
         const value_type wb_y{omega_z * r20 - omega_x * r22};
         const value_type wb_z{omega_x * r21 - omega_y * r20};
-        const value_type drag1_x{drag_u * v1_x};
-        const value_type drag1_y{drag_v * v1_y};
-        const value_type drag1_z{drag_w * v1_z};
+        const value_type drag1_x{drag_x * v1_x};
+        const value_type drag1_y{drag_y * v1_y};
+        const value_type drag1_z{drag_z * v1_z};
         const value_type v2_x{
             -(alpha_y * w - alpha_z * v) - (omega_y * v1_z - omega_z * v1_y) + g * wb_x - drag1_x
         };
@@ -1159,9 +1159,9 @@ class DynamicsFlowController final {
         const value_type v2_z{
             -(alpha_x * v - alpha_y * u) - (omega_x * v1_y - omega_y * v1_x) + g * wb_z - drag1_z
         };
-        const value_type drag2_x{drag_u * v2_x};
-        const value_type drag2_y{drag_v * v2_y};
-        const value_type drag2_z{drag_w * v2_z};
+        const value_type drag2_x{drag_x * v2_x};
+        const value_type drag2_y{drag_y * v2_y};
+        const value_type drag2_z{drag_z * v2_z};
         const value_type v3_x{
             -(alpha1_y * w - alpha1_z * v) - kTwo * (alpha_y * v1_z - alpha_z * v1_y) -
             (omega_y * v2_z - omega_z * v2_y) + g * (alpha_y * r22 - alpha_z * r21) -
@@ -1252,20 +1252,20 @@ class DynamicsFlowController final {
         };
         const value_type dv3_y_by_torque_x{
             -dalpha1_z_by_torque_x * u + kTwo * dalpha_x * v1_z - (-omega_x * dv2_z_by_torque_x) -
-            g * dalpha_x * r22 - drag_v * dv2_y_by_torque_x
+            g * dalpha_x * r22 - drag_y * dv2_y_by_torque_x
         };
         const value_type dv3_z_by_torque_x{
             dalpha1_y_by_torque_x * u - kTwo * dalpha_x * v1_y - (omega_x * dv2_y_by_torque_x) +
-            g * dalpha_x * r21 - drag_w * dv2_z_by_torque_x
+            g * dalpha_x * r21 - drag_z * dv2_z_by_torque_x
         };
-        const value_type df2_y_by_torque_x{-dalpha_x * f_z - drag_v * dv2_y_by_torque_x};
-        const value_type df2_z_by_torque_x{dalpha_x * f_y - drag_w * dv2_z_by_torque_x};
+        const value_type df2_y_by_torque_x{-dalpha_x * f_z - drag_y * dv2_y_by_torque_x};
+        const value_type df2_z_by_torque_x{dalpha_x * f_y - drag_z * dv2_z_by_torque_x};
         // torque_y: dalpha = (0, dalpha_y, 0), so dv'' = (-dalpha_y w, 0, dalpha_y u).
         const value_type dv2_x_by_torque_y{-dalpha_y * w};
         const value_type dv2_z_by_torque_y{dalpha_y * u};
         const value_type dv3_x_by_torque_y{
             dalpha1_z_by_torque_y * v - kTwo * dalpha_y * v1_z - (omega_y * dv2_z_by_torque_y) +
-            g * dalpha_y * r22 - drag_u * dv2_x_by_torque_y
+            g * dalpha_y * r22 - drag_x * dv2_x_by_torque_y
         };
         const value_type dv3_y_by_torque_y{
             -(dalpha1_z_by_torque_y * u - dalpha1_x_by_torque_y * w) -
@@ -1273,27 +1273,27 @@ class DynamicsFlowController final {
         };
         const value_type dv3_z_by_torque_y{
             -dalpha1_x_by_torque_y * v + kTwo * dalpha_y * v1_x - (-omega_y * dv2_x_by_torque_y) -
-            g * dalpha_y * r20 - drag_w * dv2_z_by_torque_y
+            g * dalpha_y * r20 - drag_z * dv2_z_by_torque_y
         };
-        const value_type df2_x_by_torque_y{dalpha_y * f_z - drag_u * dv2_x_by_torque_y};
-        const value_type df2_z_by_torque_y{-dalpha_y * f_x - drag_w * dv2_z_by_torque_y};
+        const value_type df2_x_by_torque_y{dalpha_y * f_z - drag_x * dv2_x_by_torque_y};
+        const value_type df2_z_by_torque_y{-dalpha_y * f_x - drag_z * dv2_z_by_torque_y};
         // torque_z: dalpha = (0, 0, dalpha_z), so dv'' = (dalpha_z v, -dalpha_z u, 0).
         const value_type dv2_x_by_torque_z{dalpha_z * v};
         const value_type dv2_y_by_torque_z{-dalpha_z * u};
         const value_type dv3_x_by_torque_z{
             -dalpha1_y_by_torque_z * w + kTwo * dalpha_z * v1_y - (-omega_z * dv2_y_by_torque_z) -
-            g * dalpha_z * r21 - drag_u * dv2_x_by_torque_z
+            g * dalpha_z * r21 - drag_x * dv2_x_by_torque_z
         };
         const value_type dv3_y_by_torque_z{
             dalpha1_x_by_torque_z * w - kTwo * dalpha_z * v1_x - (omega_z * dv2_x_by_torque_z) +
-            g * dalpha_z * r20 - drag_v * dv2_y_by_torque_z
+            g * dalpha_z * r20 - drag_y * dv2_y_by_torque_z
         };
         const value_type dv3_z_by_torque_z{
             -(dalpha1_x_by_torque_z * v - dalpha1_y_by_torque_z * u) -
             (omega_x * dv2_y_by_torque_z - omega_y * dv2_x_by_torque_z)
         };
-        const value_type df2_x_by_torque_z{-dalpha_z * f_y - drag_u * dv2_x_by_torque_z};
-        const value_type df2_y_by_torque_z{dalpha_z * f_x - drag_v * dv2_y_by_torque_z};
+        const value_type df2_x_by_torque_z{-dalpha_z * f_y - drag_x * dv2_x_by_torque_z};
+        const value_type df2_y_by_torque_z{dalpha_z * f_x - drag_y * dv2_y_by_torque_z};
 
         const value_type tau2{tau * tau};
         const value_type tau4{tau2 * tau2};
@@ -1363,14 +1363,14 @@ class DynamicsFlowController final {
                  tau2 *
                      (-kHalf * omega_y +
                       tau * kSixth *
-                          (omega_x * omega_z - kTwo * alpha_y + (drag_w + drag_u) * omega_y)) /
+                          (omega_x * omega_z - kTwo * alpha_y + (drag_z + drag_x) * omega_y)) /
                      m,
                  tau2 *
                      (kHalf * omega_x +
                       tau * kSixth *
-                          (omega_y * omega_z + kTwo * alpha_x - (drag_w + drag_v) * omega_x)) /
+                          (omega_y * omega_z + kTwo * alpha_x - (drag_z + drag_y) * omega_x)) /
                      m,
-                 tau * (kOne + tau * (-kHalf * drag_w + tau * kSixth * e2_z)) / m,
+                 tau * (kOne + tau * (-kHalf * drag_z + tau * kSixth * e2_z)) / m,
                  static_cast<value_type>(0.0), static_cast<value_type>(0.0),
                  static_cast<value_type>(0.0), static_cast<value_type>(0.0),
                  static_cast<value_type>(0.0), static_cast<value_type>(0.0),

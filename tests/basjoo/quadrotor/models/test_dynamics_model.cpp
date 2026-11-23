@@ -133,11 +133,11 @@ inline constexpr T kHoverThrust{kMass<T> * kGravity<T>};
 // The body drag of draggedModel(), in N s / m. No two coefficients agree, so that a drag term that
 // landed on the wrong axis cannot pass.
 template <std::floating_point T>
-inline constexpr T kDragUu{static_cast<T>(0.30)};
+inline constexpr T kDragXx{static_cast<T>(0.30)};
 template <std::floating_point T>
-inline constexpr T kDragVv{static_cast<T>(0.20)};
+inline constexpr T kDragYy{static_cast<T>(0.20)};
 template <std::floating_point T>
-inline constexpr T kDragWw{static_cast<T>(0.10)};
+inline constexpr T kDragZz{static_cast<T>(0.10)};
 // No two bounds agree, so that a clamp that read the wrong field cannot pass. The thrust bounds
 // leave zero out on purpose: an idle thrust above zero is what real rotors deliver.
 template <std::floating_point T>
@@ -226,7 +226,7 @@ template <std::floating_point T>
 }
 
 /**
- * @brief The body of unboundedModel() meeting the body drag kDragUu, kDragVv and kDragWw.
+ * @brief The body of unboundedModel() meeting the body drag kDragXx, kDragYy and kDragZz.
  */
 template <std::floating_point T>
 [[nodiscard]] auto draggedModel() -> DynamicsModel<T> {
@@ -238,9 +238,9 @@ template <std::floating_point T>
         Control<T>{-std::numeric_limits<T>::infinity()},
         Control<T>{std::numeric_limits<T>::infinity()},
         kGravity<T>,
-        kDragUu<T>,
-        kDragVv<T>,
-        kDragWw<T>
+        kDragXx<T>,
+        kDragYy<T>,
+        kDragZz<T>
     };
 }
 
@@ -1166,9 +1166,9 @@ TEST_CASE_TEMPLATE("LevelCoastUnderDrag", T, float, double) {
     const T h{kDuration<T> / static_cast<T>(kNumSteps)};
 
     // Standing level at the hover thrust, without rotating, the thrust carries the weight and the
-    // drag is the only force left, each body axis meeting its own: u = u0 exp(-D_uu t / m) and
-    // v = v0 exp(-D_vv t / m) decay apart while w stays zero, and the vehicle coasts to a stop
-    // m u0 / D_uu and m v0 / D_vv along its body axes from where it started. The nose points off
+    // drag is the only force left, each body axis meeting its own: u = u0 exp(-D_xx t / m) and
+    // v = v0 exp(-D_yy t / m) decay apart while w stays zero, and the vehicle coasts to a stop
+    // m u0 / D_xx and m v0 / D_yy along its body axes from where it started. The nose points off
     // the world x axis, so a drag acting on the world velocity instead of the body one cannot pass.
     const Quaternion<T> attitude{attitudeFromRpy<T>(0.0, 0.0, 0.4)};
     const Vec3<T> initial_velocity{makeVec3<T>(3.0, -2.0, 0.0)};
@@ -1183,11 +1183,11 @@ TEST_CASE_TEMPLATE("LevelCoastUnderDrag", T, float, double) {
 
     const Trajectory<T> trajectory{
         checkClosedForm(model, initial_state, schedule, [&](T t) -> Sample<T> {
-            const T decay_u{std::exp(-kDragUu<T> * t / kMass<T>)};
-            const T decay_v{std::exp(-kDragVv<T> * t / kMass<T>)};
+            const T decay_u{std::exp(-kDragXx<T> * t / kMass<T>)};
+            const T decay_v{std::exp(-kDragYy<T> * t / kMass<T>)};
             const Vec3<T> travel{
-                initial_velocity.x() * kMass<T> / kDragUu<T> * (static_cast<T>(1.0) - decay_u),
-                initial_velocity.y() * kMass<T> / kDragVv<T> * (static_cast<T>(1.0) - decay_v),
+                initial_velocity.x() * kMass<T> / kDragXx<T> * (static_cast<T>(1.0) - decay_u),
+                initial_velocity.y() * kMass<T> / kDragYy<T> * (static_cast<T>(1.0) - decay_v),
                 static_cast<T>(0.0)
             };
             return Sample<T>{
@@ -1215,15 +1215,15 @@ TEST_CASE_TEMPLATE("ClimbTowardsTheTerminalSpeedUnderDrag", T, float, double) {
 
     // Standing level and at rest under a thrust above the weight, the excess thrust climbs the
     // vehicle against the drag along the body z axis alone, towards the terminal speed
-    // w_inf = (thrust - m g) / D_ww at which the two balance: w = w_inf (1 - exp(-D_ww t / m)),
-    // and the height grows by w_inf (t - m / D_ww (1 - exp(-D_ww t / m))). Nothing moves the body
+    // w_inf = (thrust - m g) / D_zz at which the two balance: w = w_inf (1 - exp(-D_zz t / m)),
+    // and the height grows by w_inf (t - m / D_zz (1 - exp(-D_zz t / m))). Nothing moves the body
     // velocity off the z axis, so the drag along x and y never comes into play.
     const Quaternion<T> attitude{attitudeFromRpy<T>(0.0, 0.0, -0.6)};
     const Vec3<T> rest{makeVec3<T>(0.0, 0.0, 0.0)};
     const State<T> initial_state{stateOf(makeVec3<T>(1.0, 2.0, 0.5), rest, attitude, rest)};
     const T thrust{static_cast<T>(1.2) * kHoverThrust<T>};
-    const T terminal_speed{(thrust - kHoverThrust<T>) / kDragWw<T>};
-    const T time_constant{kMass<T> / kDragWw<T>};
+    const T terminal_speed{(thrust - kHoverThrust<T>) / kDragZz<T>};
+    const T time_constant{kMass<T> / kDragZz<T>};
     const Schedule<T> schedule{constantSchedule(
         kNumSteps, h,
         Control<T>{static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), thrust}
@@ -1539,7 +1539,7 @@ TEST_CASE_TEMPLATE("TangentFollowsTheEquationsOfMotion", T, float, double) {
             omega.cross(momentum)
         };
         const Vec3<T> drag{
-            kDragUu<T> * velocity.x(), kDragVv<T> * velocity.y(), kDragWw<T> * velocity.z()
+            kDragXx<T> * velocity.x(), kDragYy<T> * velocity.y(), kDragZz<T> * velocity.z()
         };
         CHECK_LE(positionOf(k).euclideanTo(attitude.rotate(velocity)), tolerance);
         CHECK_LE(
@@ -1997,7 +1997,7 @@ TEST_CASE_TEMPLATE("ControlTrajectoriesInterpolate", T, float, double) {
 TEST_CASE_TEMPLATE("ModelSerializationRoundtrip", T, float, double) {
     const DynamicsModel<T> model{
         kMass<T>,        kInertiaXx<T>,        kInertiaYy<T>, kInertiaZz<T>, lowerBound<T>(),
-        upperBound<T>(), static_cast<T>(3.71), kDragUu<T>,    kDragVv<T>,    kDragWw<T>
+        upperBound<T>(), static_cast<T>(3.71), kDragXx<T>,    kDragYy<T>,    kDragZz<T>
     };
     auto [data, in, out] = zpp::bits::data_in_out();
     REQUIRE(out(model).code == std::errc{});
@@ -2010,9 +2010,9 @@ TEST_CASE_TEMPLATE("ModelSerializationRoundtrip", T, float, double) {
     CHECK_EQ(restored.control_lower_bound(), model.control_lower_bound());
     CHECK_EQ(restored.control_upper_bound(), model.control_upper_bound());
     CHECK_EQ(restored.gravity(), model.gravity());
-    CHECK_EQ(restored.drag_uu(), model.drag_uu());
-    CHECK_EQ(restored.drag_vv(), model.drag_vv());
-    CHECK_EQ(restored.drag_ww(), model.drag_ww());
+    CHECK_EQ(restored.drag_xx(), model.drag_xx());
+    CHECK_EQ(restored.drag_yy(), model.drag_yy());
+    CHECK_EQ(restored.drag_zz(), model.drag_zz());
     // The controls are well beyond the bounds and the body moves along every axis, so a restored
     // model that lost the bounds, the inertia, the gravity or the drag would step somewhere else.
     const State<T> state{stateOf(
@@ -2041,22 +2041,22 @@ TEST_CASE_TEMPLATE("DefaultModel", T, float, double) {
     CHECK_EQ(model.gravity(), kGravity<T>);
     CHECK_EQ(model.control_lower_bound(), Control<T>{-std::numeric_limits<T>::infinity()});
     CHECK_EQ(model.control_upper_bound(), Control<T>{std::numeric_limits<T>::infinity()});
-    CHECK_EQ(model.drag_uu(), static_cast<T>(0.0));
-    CHECK_EQ(model.drag_vv(), static_cast<T>(0.0));
-    CHECK_EQ(model.drag_ww(), static_cast<T>(0.0));
+    CHECK_EQ(model.drag_xx(), static_cast<T>(0.0));
+    CHECK_EQ(model.drag_yy(), static_cast<T>(0.0));
+    CHECK_EQ(model.drag_zz(), static_cast<T>(0.0));
     CHECK_EQ(
         (DynamicsModel<T>{kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>}.gravity()),
         kGravity<T>
     );
     // The drag defaults to none, and a drag passed in comes back out axis by axis.
     const DynamicsModel<T> undragged{boundedModel<T>()};
-    CHECK_EQ(undragged.drag_uu(), static_cast<T>(0.0));
-    CHECK_EQ(undragged.drag_vv(), static_cast<T>(0.0));
-    CHECK_EQ(undragged.drag_ww(), static_cast<T>(0.0));
+    CHECK_EQ(undragged.drag_xx(), static_cast<T>(0.0));
+    CHECK_EQ(undragged.drag_yy(), static_cast<T>(0.0));
+    CHECK_EQ(undragged.drag_zz(), static_cast<T>(0.0));
     const DynamicsModel<T> dragged{draggedModel<T>()};
-    CHECK_EQ(dragged.drag_uu(), kDragUu<T>);
-    CHECK_EQ(dragged.drag_vv(), kDragVv<T>);
-    CHECK_EQ(dragged.drag_ww(), kDragWw<T>);
+    CHECK_EQ(dragged.drag_xx(), kDragXx<T>);
+    CHECK_EQ(dragged.drag_yy(), kDragYy<T>);
+    CHECK_EQ(dragged.drag_zz(), kDragZz<T>);
 }
 
 #if BASJOO_CHECK_PARAMS == 1
@@ -2117,21 +2117,21 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
                     kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, lowerBound<T>(),
-                    upperBound<T>(), kGravity<T>, rejected, kDragVv<T>, kDragWw<T>
+                    upperBound<T>(), kGravity<T>, rejected, kDragYy<T>, kDragZz<T>
                 }),
                 std::invalid_argument
             );
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
                     kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, lowerBound<T>(),
-                    upperBound<T>(), kGravity<T>, kDragUu<T>, rejected, kDragWw<T>
+                    upperBound<T>(), kGravity<T>, kDragXx<T>, rejected, kDragZz<T>
                 }),
                 std::invalid_argument
             );
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
                     kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, lowerBound<T>(),
-                    upperBound<T>(), kGravity<T>, kDragUu<T>, kDragVv<T>, rejected
+                    upperBound<T>(), kGravity<T>, kDragXx<T>, kDragYy<T>, rejected
                 }),
                 std::invalid_argument
             );

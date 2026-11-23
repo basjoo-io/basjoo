@@ -138,11 +138,11 @@ inline constexpr T kHoverThrust{kMass<T> * kGravity<T>};
 // The body drag of withDrag() and draggedModel(), in N s / m. No two coefficients agree, so that a
 // drag term that landed on the wrong axis cannot pass.
 template <std::floating_point T>
-inline constexpr T kDragUu{static_cast<T>(0.30)};
+inline constexpr T kDragXx{static_cast<T>(0.30)};
 template <std::floating_point T>
-inline constexpr T kDragVv{static_cast<T>(0.20)};
+inline constexpr T kDragYy{static_cast<T>(0.20)};
 template <std::floating_point T>
-inline constexpr T kDragWw{static_cast<T>(0.10)};
+inline constexpr T kDragZz{static_cast<T>(0.10)};
 // No two bounds agree, so that a clamp that read the wrong field cannot pass. The thrust bounds
 // leave zero out on purpose: an idle thrust above zero is what real rotors deliver.
 template <std::floating_point T>
@@ -263,7 +263,7 @@ template <std::floating_point T>
 }
 
 /**
- * @brief The given model meeting the body drag kDragUu, kDragVv and kDragWw, its bounds kept.
+ * @brief The given model meeting the body drag kDragXx, kDragYy and kDragZz, its bounds kept.
  */
 template <std::floating_point T>
 [[nodiscard]] auto withDrag(const DynamicsModel<T>& model) -> DynamicsModel<T> {
@@ -275,9 +275,9 @@ template <std::floating_point T>
         model.control_lower_bound(),
         model.control_upper_bound(),
         model.gravity(),
-        kDragUu<T>,
-        kDragVv<T>,
-        kDragWw<T>
+        kDragXx<T>,
+        kDragYy<T>,
+        kDragZz<T>
     };
 }
 
@@ -292,8 +292,8 @@ template <std::floating_point T>
  */
 [[nodiscard]] auto dragPerUnitMass() -> Vec3<double> {
     return Vec3<double>{
-        kDragUu<double> / kMass<double>, kDragVv<double> / kMass<double>,
-        kDragWw<double> / kMass<double>
+        kDragXx<double> / kMass<double>, kDragYy<double> / kMass<double>,
+        kDragZz<double> / kMass<double>
     };
 }
 
@@ -1275,9 +1275,9 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(restored.model().inertia_zz(), kInertiaZz<T>);
     CHECK_EQ(restored.model().control_lower_bound(), lowerBound<T>());
     CHECK_EQ(restored.model().control_upper_bound(), upperBound<T>());
-    CHECK_EQ(restored.model().drag_uu(), kDragUu<T>);
-    CHECK_EQ(restored.model().drag_vv(), kDragVv<T>);
-    CHECK_EQ(restored.model().drag_ww(), kDragWw<T>);
+    CHECK_EQ(restored.model().drag_xx(), kDragXx<T>);
+    CHECK_EQ(restored.model().drag_yy(), kDragYy<T>);
+    CHECK_EQ(restored.model().drag_zz(), kDragZz<T>);
     CHECK(std::ranges::equal(restored.weights(), kWeights<T>));
     if constexpr (kAdaptive) {
         CHECK_EQ(restored.tau_lower_bound(), kTauLowerBound<T>);
@@ -1529,8 +1529,8 @@ TEST_CASE_TEMPLATE(
         // K a, the body drag per unit mass applied to a body frame vector.
         const auto dragged = [&](const Vec3<T>& a) -> Vec3<T> {
             return Vec3<T>{
-                model.drag_uu() / kMass<T> * a.x(), model.drag_vv() / kMass<T> * a.y(),
-                model.drag_ww() / kMass<T> * a.z()
+                model.drag_xx() / kMass<T> * a.x(), model.drag_yy() / kMass<T> * a.y(),
+                model.drag_zz() / kMass<T> * a.z()
             };
         };
         for (const State<T, kAdaptive>& state : statesOf<T, kAdaptive>()) {
@@ -1740,9 +1740,9 @@ TEST_CASE_TEMPLATE(
             ModelControl<double>{-std::numeric_limits<double>::infinity()},
             ModelControl<double>{std::numeric_limits<double>::infinity()},
             static_cast<double>(dragged.gravity()),
-            static_cast<double>(dragged.drag_uu()),
-            static_cast<double>(dragged.drag_vv()),
-            static_cast<double>(dragged.drag_ww())
+            static_cast<double>(dragged.drag_xx()),
+            static_cast<double>(dragged.drag_yy()),
+            static_cast<double>(dragged.drag_zz())
         };
         const ModelState<double> exact_start{plantOf(stateOf(
             makeVec3<double>(state.x(), state.y(), state.z()),

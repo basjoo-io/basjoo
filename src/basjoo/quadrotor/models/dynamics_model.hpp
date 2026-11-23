@@ -303,7 +303,7 @@ class DynamicsModelControl final : public ::basjoo::math::DenseArithmeticBase {
  *
  * R is the rotation of the attitude q and (omega, 0) the pure quaternion of the angular velocity.
  * The thrust pushes along the body z axis and gravity pulls along -z of the world frame.
- * D = diag(D_uu, D_vv, D_ww) is a linear drag in the body frame, the force -D (u, v, w) that the
+ * D = diag(D_xx, D_yy, D_zz) is a linear drag in the body frame, the force -D (u, v, w) that the
  * rotors of a quadrotor meet as the air streams across them, in N s / m: its coefficients are
  * constant, the air is still and the drag exerts no moment. It defaults to zero. Rotor dynamics
  * and the allocation of the controls to the motors are left out. The controls are handed to every
@@ -340,7 +340,7 @@ class DynamicsModel final {
     ~DynamicsModel() noexcept = default;
 
     // gravity is the magnitude of the gravitational acceleration, which pulls along -z of the world
-    // frame: 9.80665 is the standard one, in m / s^2. drag_uu, drag_vv and drag_ww are the
+    // frame: 9.80665 is the standard one, in m / s^2. drag_xx, drag_yy and drag_zz are the
     // diagonal of the body frame drag D, in N s / m.
     // NOLINTBEGIN(readability-function-size)
     explicit DynamicsModel(
@@ -350,13 +350,13 @@ class DynamicsModel final {
         control_type control_upper_bound =
             control_type{std::numeric_limits<value_type>::infinity()},
         value_type gravity = static_cast<value_type>(9.80665),
-        value_type drag_uu = static_cast<value_type>(0.0),
-        value_type drag_vv = static_cast<value_type>(0.0),
-        value_type drag_ww = static_cast<value_type>(0.0)
+        value_type drag_xx = static_cast<value_type>(0.0),
+        value_type drag_yy = static_cast<value_type>(0.0),
+        value_type drag_zz = static_cast<value_type>(0.0)
     ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_mass{mass}, m_jxx{inertia_xx}, m_jyy{inertia_yy}, m_jzz{inertia_zz},
-          m_control_lo{control_lower_bound}, m_control_up{control_upper_bound}, m_gravity{gravity},
-          m_duu{drag_uu}, m_dvv{drag_vv}, m_dww{drag_ww} {
+        : m_mass{mass}, m_gravity{gravity}, m_jxx{inertia_xx}, m_jyy{inertia_yy}, m_jzz{inertia_zz},
+          m_dxx{drag_xx}, m_dyy{drag_yy}, m_dzz{drag_zz}, m_control_lo{control_lower_bound},
+          m_control_up{control_upper_bound} {
 #if BASJOO_CHECK_PARAMS == 1
         if (mass <= 0.0) [[unlikely]] {
             throw std::invalid_argument(
@@ -387,14 +387,14 @@ class DynamicsModel final {
                 )
             );
         }
-        if (!(std::isfinite(drag_uu) && drag_uu >= 0.0 && std::isfinite(drag_vv) &&
-              drag_vv >= 0.0 && std::isfinite(drag_ww) && drag_ww >= 0.0)) [[unlikely]] {
+        if (!(std::isfinite(drag_xx) && drag_xx >= 0.0 && std::isfinite(drag_yy) &&
+              drag_yy >= 0.0 && std::isfinite(drag_zz) && drag_zz >= 0.0)) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
                     "Invalid arguments detected! basjoo::quadrotor::DynamicsModel requires the "
-                    "three drag coefficients to be finite and non-negative: drag_uu = {0:f}, "
-                    "drag_vv = {1:f}, drag_ww = {2:f}.",
-                    drag_uu, drag_vv, drag_ww
+                    "three drag coefficients to be finite and non-negative: drag_xx = {0:f}, "
+                    "drag_yy = {1:f}, drag_zz = {2:f}.",
+                    drag_xx, drag_yy, drag_zz
                 )
             );
         }
@@ -461,18 +461,18 @@ class DynamicsModel final {
     }
 
     [[using gnu: pure, always_inline]]
-    constexpr auto drag_uu() const noexcept -> value_type {
-        return m_duu;
+    constexpr auto drag_xx() const noexcept -> value_type {
+        return m_dxx;
     }
 
     [[using gnu: pure, always_inline]]
-    constexpr auto drag_vv() const noexcept -> value_type {
-        return m_dvv;
+    constexpr auto drag_yy() const noexcept -> value_type {
+        return m_dyy;
     }
 
     [[using gnu: pure, always_inline]]
-    constexpr auto drag_ww() const noexcept -> value_type {
-        return m_dww;
+    constexpr auto drag_zz() const noexcept -> value_type {
+        return m_dzz;
     }
 
     [[using gnu: always_inline]]
@@ -636,7 +636,7 @@ class DynamicsModel final {
      * make up the rotation of a unit q, off orthogonal by about |q|^2 - 1 otherwise, while
      * dq/dt = q (omega, 0) / 2 scales with q, which is what keeps the flow on the sphere
      * |q| = const. The controls are clamped into their bounds here, which is where every integrator
-     * picks up the clamp. The body drag takes -D_uu u / m, -D_vv v / m and -D_ww w / m off the
+     * picks up the clamp. The body drag takes -D_xx u / m, -D_yy v / m and -D_zz w / m off the
      * derivatives of the body velocity and leaves the angular acceleration alone.
      */
     [[using gnu: pure, always_inline]]
@@ -681,9 +681,9 @@ class DynamicsModel final {
             r00 * u + r01 * v + r02 * w,
             r10 * u + r11 * v + r12 * w,
             r20 * u + r21 * v + r22 * w,
-            omega_z * v - omega_y * w - m_gravity * r20 - m_duu * u / m_mass,
-            omega_x * w - omega_z * u - m_gravity * r21 - m_dvv * v / m_mass,
-            omega_y * u - omega_x * v + thrust / m_mass - m_gravity * r22 - m_dww * w / m_mass,
+            omega_z * v - omega_y * w - m_gravity * r20 - m_dxx * u / m_mass,
+            omega_x * w - omega_z * u - m_gravity * r21 - m_dyy * v / m_mass,
+            omega_y * u - omega_x * v + thrust / m_mass - m_gravity * r22 - m_dzz * w / m_mass,
             static_cast<value_type>(0.5) * (qw * omega_x + qy * omega_z - qz * omega_y),
             static_cast<value_type>(0.5) * (qw * omega_y + qz * omega_x - qx * omega_z),
             static_cast<value_type>(0.5) * (qw * omega_z + qx * omega_y - qy * omega_x),
@@ -699,15 +699,15 @@ class DynamicsModel final {
     using serialize = zpp::bits::members<10>;
 
     value_type m_mass{1.0};
+    value_type m_gravity{9.80665};
     value_type m_jxx{1.0};
     value_type m_jyy{1.0};
     value_type m_jzz{1.0};
+    value_type m_dxx{0.0};
+    value_type m_dyy{0.0};
+    value_type m_dzz{0.0};
     control_type m_control_lo{-std::numeric_limits<value_type>::infinity()};
     control_type m_control_up{std::numeric_limits<value_type>::infinity()};
-    value_type m_gravity{9.80665};
-    value_type m_duu{0.0};
-    value_type m_dvv{0.0};
-    value_type m_dww{0.0};
 };
 
 } // namespace basjoo::quadrotor
