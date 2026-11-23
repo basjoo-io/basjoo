@@ -425,10 +425,11 @@ class DynamicsFlowControllerState<T, true> final : public ::basjoo::math::DenseA
  *
  * Every integrator steps the plant under the controls the state carries and steps the controls
  * along the preconditioned negative gradient of a cost that compares a one step prediction of the
- * plant over a horizon tau against a target (see tangent()). With Adaptive false the horizon is a
- * constant of the controller. With Adaptive true it is a field of the state, kept within bounds
- * the controller carries, and descends the same cost alongside the controls, and at the horizon a
- * state carries the controls are steered exactly as by the controller with that fixed horizon.
+ * plant over a horizon tau, the body drag of the model included, against a target (see
+ * tangent()). With Adaptive false the horizon is a constant of the controller. With Adaptive true
+ * it is a field of the state, kept within bounds the controller carries, and descends the same cost
+ * alongside the controls, and at the horizon a state carries the controls are steered exactly as by
+ * the controller with that fixed horizon.
  */
 template <std::floating_point T, bool Adaptive = false>
 class DynamicsFlowController final {
@@ -449,15 +450,15 @@ class DynamicsFlowController final {
     /**
      * @brief Builds a controller from the plant model, the four cost weights and the horizon.
      *
-     * The model carries the mass, the inertia, gravity and the hard bounds on the four controls,
-     * and model() hands it back. The weights weigh in turn the position, body velocity, attitude
-     * and angular velocity residuals of the prediction against the target, so the controls of any
-     * target are ignored. Every term is made dimensionless by the length L0 = sqrt(J_xx / m) and
-     * the time T0 = sqrt(L0 / g) of the model before it is weighed, so the four weights are pure
-     * numbers and directly comparable with each other, which is why gravity has to be positive.
-     * One weight covers the three components of a vector together, which leaves the cost
-     * independent of how the world frame is turned about its vertical. See tangent() for the cost
-     * they enter.
+     * The model carries the mass, the inertia, the body drag, gravity and the hard bounds on the
+     * four controls, and model() hands it back. The weights weigh in turn the position, body
+     * velocity, attitude and angular velocity residuals of the prediction against the target, so
+     * the controls of any target are ignored. Every term is made dimensionless by the length
+     * L0 = sqrt(J_xx / m) and the time T0 = sqrt(L0 / g) of the model before it is weighed, so the
+     * four weights are pure numbers and directly comparable with each other, which is why gravity
+     * has to be positive. One weight covers the three components of a vector together, which
+     * leaves the cost independent of how the world frame is turned about its vertical. See
+     * tangent() for the cost they enter.
      */
     explicit DynamicsFlowController(
         model_type model, std::span<const value_type, 4> weights, value_type tau
@@ -834,23 +835,28 @@ class DynamicsFlowController final {
      *
      *     alpha = J^-1 (torque - omega x J omega),
      *     alpha' = J^-1 (-alpha x J omega - omega x J alpha),
-     *     lift = thrust / m,   b = R^T e_z,
-     *     A = lift R e_z - g e_z,   A' = lift R (omega x e_z),
-     *     A'' = lift R (omega x (omega x e_z) + alpha x e_z),
-     *     v' = -omega x v + lift e_z - g b,   v'' = -alpha x v - omega x v' + g omega x b,
-     *     v''' = -alpha' x v - 2 alpha x v' - omega x v'' + g alpha x b - g omega x (omega x b),
+     *     lift = thrust / m,   b = R^T e_z,   f = lift e_z - K v,
+     *     A = R f - g e_z,   A' = R (omega x f - K v'),
+     *     A'' = R (omega x (omega x f) + alpha x f - 2 omega x K v' - K v''),
+     *     v' = -omega x v + lift e_z - g b - K v,
+     *     v'' = -alpha x v - omega x v' + g omega x b - K v',
+     *     v''' = -alpha' x v - 2 alpha x v' - omega x v'' + g alpha x b - g omega x (omega x b)
+     *            - K v'',
      *     q' = q (omega, 0) / 2,   q'' = q (alpha, 0) / 2 - |omega|^2 q / 4,
      *     Rr = r - r_ref + tau R v + tau^2/2 A + tau^3/6 A' + tau^4/24 A'',
      *     Rv = v - v_ref + tau v' + tau^2/2 v'' + tau^3/6 v''',
      *     Rq = 2 (q + tau q' + tau^2/2 q'' - s q_ref),   Rw = omega - omega_ref + tau alpha.
      *
      * r is the position in the world frame, v the velocity in the body frame, q the attitude,
-     * omega the angular velocity in the body frame and J the inertia tensor. The velocities are
-     * compared field by field, in the body frames of the prediction and of the target. s, the sign
-     * of q . q_ref, picks out of q_ref and -q_ref, one rotation either way, the one nearer the
-     * attitude, so that Rq is the difference of two neighbouring quaternions, about the angle
-     * between them in radians while that is small. Under a fixed attitude and a constant thrust
-     * the prediction is exact outright.
+     * omega the angular velocity in the body frame, J the inertia tensor, K = D / m the body drag
+     * of the model per unit mass and f the force per unit mass that the thrust and the drag exert,
+     * in the body frame. The velocities are compared field by field, in the body frames of the
+     * prediction and of the target. s, the sign of q . q_ref, picks out of q_ref and -q_ref, one
+     * rotation either way, the one nearer the attitude, so that Rq is the difference of two
+     * neighbouring quaternions, about the angle between them in radians while that is small.
+     * Without drag, under a fixed attitude and a constant thrust the prediction is exact outright;
+     * drag turns the velocity into an exponential decay, which the expansion follows through its
+     * orders only.
      *
      * The controls follow the preconditioned negative gradient
      *
@@ -858,21 +864,22 @@ class DynamicsFlowController final {
      *     d(thrust)/dt = -(m^2 g^2 T0^2 / tau^3) dJ/d(thrust):
      *
      * an Euler step of length h moves a torque by exactly w3 h / tau times the Newton step of the
-     * angular velocity term alone, and, while the vehicle neither rotates nor is torqued, the
-     * thrust by w1 h / tau times that of the velocity term alone, so a unit weight is a full Newton
-     * step once the step spans the whole horizon. In the dimensionless controls torque_i T0^2 /
-     * J_ii and thrust / (m g) and the dimensionless time t / T0, all four preconditioners read (T0
-     * / tau)^3. Measured in L0 and T0, the closed loop about hover depends on the weights and on
-     * tau / T0 alone: the inertias cancel against the preconditioners, and gravity comes to one.
-     * Its horizontal part runs from the torques through the angular velocity and the attitude into
-     * the position, which the position term reaches at tau^4 / 24 only, so the velocity and
-     * attitude terms are what damp it. At tau = 2.5 T0, unit weights leave the loop all but
-     * undamped, its slowest mode decaying as exp(-0.008 t / T0), while the weights 0.1, 1.5, 6.5
-     * and 0.2 leave its slowest mode decaying as exp(-0.061 t / T0) and no pair damped at a ratio
-     * below 0.59. Nothing holds the controls back but the residuals they feed into, so an Euler
-     * step needs the horizon to outlast it: along a vertical line with the velocity weighed alone,
-     * the vertical velocity error decays under forwardEuler() only for tau > h, which is why that
-     * takes no horizon shorter than the step.
+     * angular velocity term alone, and, while the vehicle neither rotates nor is torqued and meets
+     * no drag along its z axis, the thrust by w1 h / tau times that of the velocity term alone, so
+     * a unit weight is a full Newton step once the step spans the whole horizon. In the
+     * dimensionless controls torque_i T0^2 / J_ii and thrust / (m g) and the dimensionless time
+     * t / T0, all four preconditioners read (T0 / tau)^3. Without drag, measured in L0 and T0, the
+     * closed loop about hover depends on the weights and on tau / T0 alone: the inertias cancel
+     * against the preconditioners, and gravity comes to one; drag adds K T0. Its horizontal part
+     * runs from the torques through the angular velocity and the attitude into the position, which
+     * the position term reaches at tau^4 / 24 only, so the velocity and attitude terms are what
+     * damp it. At tau = 2.5 T0, unit weights leave the loop all but undamped, its slowest mode
+     * decaying as exp(-0.008 t / T0), while the weights 0.1, 1.5, 6.5 and 0.2 leave its slowest
+     * mode decaying as exp(-0.061 t / T0) and no pair damped at a ratio below 0.59. Nothing holds
+     * the controls back but the residuals they feed into, so an Euler step needs the horizon to
+     * outlast it: along a vertical line with the velocity weighed alone and no drag, the vertical
+     * velocity error decays under forwardEuler() only for tau > h, which is why that takes no
+     * horizon shorter than the step.
      *
      * When Adaptive is true the horizon descends the same cost,
      *
@@ -884,13 +891,13 @@ class DynamicsFlowController final {
      * residuals against their derivatives by the horizon alone. Off the reference those are large,
      * so the horizon runs to a bound within a fraction of a second and tends to stay on one while
      * the offset closes: there the bounds set the horizon rather than the flow. Nothing in the cost
-     * ties the horizon to the time the target actually lies ahead: flying level and straight at a
-     * target with its velocity and attitude, without rotating, at the hover thrust and without
-     * torques, a distance d short of it, tau = d / |v| zeroes every residual and all five rates
-     * whatever d. The loop therefore does not close an along track offset, and the horizon takes it
-     * up instead, as far as its bounds let it. A caller that takes the target the horizon of the
-     * state ahead along the reference, rather than a fixed time ahead, ties the two together, and
-     * the loop then does close the offset.
+     * ties the horizon to the time the target actually lies ahead: without drag, flying level and
+     * straight at a target with its velocity and attitude, without rotating, at the hover thrust
+     * and without torques, a distance d short of it, tau = d / |v| zeroes every residual and all
+     * five rates whatever d. The loop therefore does not close an along track offset, and the
+     * horizon takes it up instead, as far as its bounds let it. A caller that takes the target the
+     * horizon of the state ahead along the reference, rather than a fixed time ahead, ties the two
+     * together, and the loop then does close the offset.
      *
      * Waypoints sparser than the step are to be interpolated at the time the horizon looks ahead
      * to: the nearest waypoint lies up to half their spacing off that time, which shifts the target
@@ -1083,15 +1090,22 @@ class DynamicsFlowController final {
         const value_type omega_x{state.omega_x()};
         const value_type omega_y{state.omega_y()};
         const value_type omega_z{state.omega_z()};
+        // The body drag per unit mass, K = D / m, in 1 / s.
+        const value_type drag_u{m_model.drag_uu() / m};
+        const value_type drag_v{m_model.drag_vv() / m};
+        const value_type drag_w{m_model.drag_ww() / m};
 
         // The plant flow, as DynamicsModel::tangent() has it: the world velocity R v, the body
-        // acceleration v', dq/dt = q', and the angular acceleration alpha.
+        // acceleration v', dq/dt = q', and the angular acceleration alpha. drag0 is K v.
         const value_type vx{r00 * u + r01 * v + r02 * w};
         const value_type vy{r10 * u + r11 * v + r12 * w};
         const value_type vz{r20 * u + r21 * v + r22 * w};
-        const value_type v1_x{omega_z * v - omega_y * w - g * r20};
-        const value_type v1_y{omega_x * w - omega_z * u - g * r21};
-        const value_type v1_z{omega_y * u - omega_x * v + thrust / m - g * r22};
+        const value_type drag0_x{drag_u * u};
+        const value_type drag0_y{drag_v * v};
+        const value_type drag0_z{drag_w * w};
+        const value_type v1_x{omega_z * v - omega_y * w - g * r20 - drag0_x};
+        const value_type v1_y{omega_x * w - omega_z * u - g * r21 - drag0_y};
+        const value_type v1_z{omega_y * u - omega_x * v + thrust / m - g * r22 - drag0_z};
         const value_type q1_x{
             static_cast<value_type>(0.5) * (qw * omega_x + qy * omega_z - qz * omega_y)
         };
@@ -1113,48 +1127,87 @@ class DynamicsFlowController final {
         const value_type alpha1_y{(jzz - jxx) * (alpha_z * omega_x + omega_z * alpha_x) / jyy};
         const value_type alpha1_z{(jxx - jyy) * (alpha_x * omega_y + omega_x * alpha_y) / jzz};
 
-        // The world acceleration A and its derivatives are lift times the world images of e_z,
-        // omega x e_z = (omega_y, -omega_x, 0) and omega x (omega x e_z) + alpha x e_z = e2, the
-        // last less g e_z in A.
+        // The partial derivatives of the world acceleration A and of its derivatives by the thrust
+        // are the world images of e_z, of omega x e_z - K e_z = (omega_y, -omega_x, -K_ww) and of
+        // e2 = omega x (omega x e_z) + alpha x e_z - 2 omega x K e_z + K (omega x e_z) + K^2 e_z,
+        // over m: c1 and c2 are the latter two.
         const value_type lift{thrust / m};
-        const value_type e2_x{omega_x * omega_z + alpha_y};
-        const value_type e2_y{omega_y * omega_z - alpha_x};
-        const value_type e2_z{-(omega_x * omega_x + omega_y * omega_y)};
-        const value_type c1_x{r00 * omega_y - r01 * omega_x};
-        const value_type c1_y{r10 * omega_y - r11 * omega_x};
-        const value_type c1_z{r20 * omega_y - r21 * omega_x};
+        const value_type e2_x{omega_x * omega_z + alpha_y + (drag_u - kTwo * drag_w) * omega_y};
+        const value_type e2_y{omega_y * omega_z - alpha_x - (drag_v - kTwo * drag_w) * omega_x};
+        const value_type e2_z{drag_w * drag_w - (omega_x * omega_x + omega_y * omega_y)};
+        const value_type c1_x{r00 * omega_y - r01 * omega_x - drag_w * r02};
+        const value_type c1_y{r10 * omega_y - r11 * omega_x - drag_w * r12};
+        const value_type c1_z{r20 * omega_y - r21 * omega_x - drag_w * r22};
         const value_type c2_x{r00 * e2_x + r01 * e2_y + r02 * e2_z};
         const value_type c2_y{r10 * e2_x + r11 * e2_y + r12 * e2_z};
         const value_type c2_z{r20 * e2_x + r21 * e2_y + r22 * e2_z};
 
         // The body velocity: b = R^T e_z = (r20, r21, r22), and the cross products of v'' and v'''.
+        // drag1 is K v' and drag2 is K v''.
         const value_type wb_x{omega_y * r22 - omega_z * r21};
         const value_type wb_y{omega_z * r20 - omega_x * r22};
         const value_type wb_z{omega_x * r21 - omega_y * r20};
+        const value_type drag1_x{drag_u * v1_x};
+        const value_type drag1_y{drag_v * v1_y};
+        const value_type drag1_z{drag_w * v1_z};
         const value_type v2_x{
-            -(alpha_y * w - alpha_z * v) - (omega_y * v1_z - omega_z * v1_y) + g * wb_x
+            -(alpha_y * w - alpha_z * v) - (omega_y * v1_z - omega_z * v1_y) + g * wb_x - drag1_x
         };
         const value_type v2_y{
-            -(alpha_z * u - alpha_x * w) - (omega_z * v1_x - omega_x * v1_z) + g * wb_y
+            -(alpha_z * u - alpha_x * w) - (omega_z * v1_x - omega_x * v1_z) + g * wb_y - drag1_y
         };
         const value_type v2_z{
-            -(alpha_x * v - alpha_y * u) - (omega_x * v1_y - omega_y * v1_x) + g * wb_z
+            -(alpha_x * v - alpha_y * u) - (omega_x * v1_y - omega_y * v1_x) + g * wb_z - drag1_z
         };
+        const value_type drag2_x{drag_u * v2_x};
+        const value_type drag2_y{drag_v * v2_y};
+        const value_type drag2_z{drag_w * v2_z};
         const value_type v3_x{
             -(alpha1_y * w - alpha1_z * v) - kTwo * (alpha_y * v1_z - alpha_z * v1_y) -
             (omega_y * v2_z - omega_z * v2_y) + g * (alpha_y * r22 - alpha_z * r21) -
-            g * (omega_y * wb_z - omega_z * wb_y)
+            g * (omega_y * wb_z - omega_z * wb_y) - drag2_x
         };
         const value_type v3_y{
             -(alpha1_z * u - alpha1_x * w) - kTwo * (alpha_z * v1_x - alpha_x * v1_z) -
             (omega_z * v2_x - omega_x * v2_z) + g * (alpha_z * r20 - alpha_x * r22) -
-            g * (omega_z * wb_x - omega_x * wb_z)
+            g * (omega_z * wb_x - omega_x * wb_z) - drag2_y
         };
         const value_type v3_z{
             -(alpha1_x * v - alpha1_y * u) - kTwo * (alpha_x * v1_y - alpha_y * v1_x) -
             (omega_x * v2_y - omega_y * v2_x) + g * (alpha_x * r21 - alpha_y * r20) -
-            g * (omega_x * wb_y - omega_y * wb_x)
+            g * (omega_x * wb_y - omega_y * wb_x) - drag2_z
         };
+
+        // The world acceleration A = R f - g e_z and its derivatives A' = R f1 and A'' = R f2, from
+        // the body force per unit mass f = lift e_z - K v, its derivative f' = -K v' and
+        // f1 = omega x f + f', f2 = omega x f1 + alpha x f + omega x f' - K v''.
+        const value_type f_x{-drag0_x};
+        const value_type f_y{-drag0_y};
+        const value_type f_z{lift - drag0_z};
+        const value_type f1_x{omega_y * f_z - omega_z * f_y - drag1_x};
+        const value_type f1_y{omega_z * f_x - omega_x * f_z - drag1_y};
+        const value_type f1_z{omega_x * f_y - omega_y * f_x - drag1_z};
+        const value_type f2_x{
+            omega_y * f1_z - omega_z * f1_y + alpha_y * f_z - alpha_z * f_y -
+            (omega_y * drag1_z - omega_z * drag1_y) - drag2_x
+        };
+        const value_type f2_y{
+            omega_z * f1_x - omega_x * f1_z + alpha_z * f_x - alpha_x * f_z -
+            (omega_z * drag1_x - omega_x * drag1_z) - drag2_y
+        };
+        const value_type f2_z{
+            omega_x * f1_y - omega_y * f1_x + alpha_x * f_y - alpha_y * f_x -
+            (omega_x * drag1_y - omega_y * drag1_x) - drag2_z
+        };
+        const value_type a0_x{r00 * f_x + r01 * f_y + r02 * f_z};
+        const value_type a0_y{r10 * f_x + r11 * f_y + r12 * f_z};
+        const value_type a0_z{r20 * f_x + r21 * f_y + r22 * f_z - g};
+        const value_type a1_x{r00 * f1_x + r01 * f1_y + r02 * f1_z};
+        const value_type a1_y{r10 * f1_x + r11 * f1_y + r12 * f1_z};
+        const value_type a1_z{r20 * f1_x + r21 * f1_y + r22 * f1_z};
+        const value_type a2_x{r00 * f2_x + r01 * f2_y + r02 * f2_z};
+        const value_type a2_y{r10 * f2_x + r11 * f2_y + r12 * f2_z};
+        const value_type a2_z{r20 * f2_x + r21 * f2_y + r22 * f2_z};
 
         // The attitude: q'' = q (alpha, 0) / 2 - |omega|^2 q / 4, and the sign of the target.
         const value_type omega_sqr{omega_x * omega_x + omega_y * omega_y + omega_z * omega_z};
@@ -1189,7 +1242,8 @@ class DynamicsFlowController final {
         const value_type dalpha1_y_by_torque_z{(jzz - jxx) * omega_x * dalpha_z / jyy};
 
         // torque_x: dalpha = (dalpha_x, 0, 0), so dv'' = -dalpha x v = (0, dalpha_x w,
-        // -dalpha_x v) and dv''' = -dalpha' x v - 2 dalpha x v' - omega x dv'' + g dalpha x b.
+        // -dalpha_x v), dv''' = -dalpha' x v - 2 dalpha x v' - omega x dv'' + g dalpha x b - K dv''
+        // and df2 = dalpha x f - K dv'', as neither v' nor f depends on the torques.
         const value_type dv2_y_by_torque_x{dalpha_x * w};
         const value_type dv2_z_by_torque_x{-dalpha_x * v};
         const value_type dv3_x_by_torque_x{
@@ -1198,18 +1252,20 @@ class DynamicsFlowController final {
         };
         const value_type dv3_y_by_torque_x{
             -dalpha1_z_by_torque_x * u + kTwo * dalpha_x * v1_z - (-omega_x * dv2_z_by_torque_x) -
-            g * dalpha_x * r22
+            g * dalpha_x * r22 - drag_v * dv2_y_by_torque_x
         };
         const value_type dv3_z_by_torque_x{
             dalpha1_y_by_torque_x * u - kTwo * dalpha_x * v1_y - (omega_x * dv2_y_by_torque_x) +
-            g * dalpha_x * r21
+            g * dalpha_x * r21 - drag_w * dv2_z_by_torque_x
         };
+        const value_type df2_y_by_torque_x{-dalpha_x * f_z - drag_v * dv2_y_by_torque_x};
+        const value_type df2_z_by_torque_x{dalpha_x * f_y - drag_w * dv2_z_by_torque_x};
         // torque_y: dalpha = (0, dalpha_y, 0), so dv'' = (-dalpha_y w, 0, dalpha_y u).
         const value_type dv2_x_by_torque_y{-dalpha_y * w};
         const value_type dv2_z_by_torque_y{dalpha_y * u};
         const value_type dv3_x_by_torque_y{
             dalpha1_z_by_torque_y * v - kTwo * dalpha_y * v1_z - (omega_y * dv2_z_by_torque_y) +
-            g * dalpha_y * r22
+            g * dalpha_y * r22 - drag_u * dv2_x_by_torque_y
         };
         const value_type dv3_y_by_torque_y{
             -(dalpha1_z_by_torque_y * u - dalpha1_x_by_torque_y * w) -
@@ -1217,23 +1273,27 @@ class DynamicsFlowController final {
         };
         const value_type dv3_z_by_torque_y{
             -dalpha1_x_by_torque_y * v + kTwo * dalpha_y * v1_x - (-omega_y * dv2_x_by_torque_y) -
-            g * dalpha_y * r20
+            g * dalpha_y * r20 - drag_w * dv2_z_by_torque_y
         };
+        const value_type df2_x_by_torque_y{dalpha_y * f_z - drag_u * dv2_x_by_torque_y};
+        const value_type df2_z_by_torque_y{-dalpha_y * f_x - drag_w * dv2_z_by_torque_y};
         // torque_z: dalpha = (0, 0, dalpha_z), so dv'' = (dalpha_z v, -dalpha_z u, 0).
         const value_type dv2_x_by_torque_z{dalpha_z * v};
         const value_type dv2_y_by_torque_z{-dalpha_z * u};
         const value_type dv3_x_by_torque_z{
             -dalpha1_y_by_torque_z * w + kTwo * dalpha_z * v1_y - (-omega_z * dv2_y_by_torque_z) -
-            g * dalpha_z * r21
+            g * dalpha_z * r21 - drag_u * dv2_x_by_torque_z
         };
         const value_type dv3_y_by_torque_z{
             dalpha1_x_by_torque_z * w - kTwo * dalpha_z * v1_x - (omega_z * dv2_x_by_torque_z) +
-            g * dalpha_z * r20
+            g * dalpha_z * r20 - drag_v * dv2_y_by_torque_z
         };
         const value_type dv3_z_by_torque_z{
             -(dalpha1_x_by_torque_z * v - dalpha1_y_by_torque_z * u) -
             (omega_x * dv2_y_by_torque_z - omega_y * dv2_x_by_torque_z)
         };
+        const value_type df2_x_by_torque_z{-dalpha_z * f_y - drag_u * dv2_x_by_torque_z};
+        const value_type df2_y_by_torque_z{dalpha_z * f_x - drag_v * dv2_y_by_torque_z};
 
         const value_type tau2{tau * tau};
         const value_type tau4{tau2 * tau2};
@@ -1242,14 +1302,14 @@ class DynamicsFlowController final {
                 {vx, vy, vz, v1_x, v1_y, v1_z, q1_x, q1_y, q1_z, q1_w, alpha_x, alpha_y, alpha_z},
             .value =
                 {state.x() - target_state.x() +
-                     tau * (vx + tau * (kHalf * lift * r02 +
-                                        tau * lift * (kSixth * c1_x + tau * kTwentyFourth * c2_x))),
+                     tau * (vx + tau * (kHalf * a0_x +
+                                        tau * (kSixth * a1_x + tau * kTwentyFourth * a2_x))),
                  state.y() - target_state.y() +
-                     tau * (vy + tau * (kHalf * lift * r12 +
-                                        tau * lift * (kSixth * c1_y + tau * kTwentyFourth * c2_y))),
+                     tau * (vy + tau * (kHalf * a0_y +
+                                        tau * (kSixth * a1_y + tau * kTwentyFourth * a2_y))),
                  state.z() - target_state.z() +
-                     tau * (vz + tau * (kHalf * (lift * r22 - g) +
-                                        tau * lift * (kSixth * c1_z + tau * kTwentyFourth * c2_z))),
+                     tau * (vz + tau * (kHalf * a0_z +
+                                        tau * (kSixth * a1_z + tau * kTwentyFourth * a2_z))),
                  u - target_state.u() + tau * (v1_x + tau * (kHalf * v2_x + tau * kSixth * v3_x)),
                  v - target_state.v() + tau * (v1_y + tau * (kHalf * v2_y + tau * kSixth * v3_y)),
                  w - target_state.w() + tau * (v1_z + tau * (kHalf * v2_z + tau * kSixth * v3_z)),
@@ -1260,12 +1320,13 @@ class DynamicsFlowController final {
                  omega_x - target_state.omega_x() + tau * alpha_x,
                  omega_y - target_state.omega_y() + tau * alpha_y,
                  omega_z - target_state.omega_z() + tau * alpha_z},
-            // The torques reach the position through alpha x e_z in A'' alone, which torque_z
-            // leaves at zero, and the attitude through q (dalpha, 0) / 2 in q''.
+            // The torques reach the position through A'' = R f2 alone, by R df2, which torque_z
+            // leaves at zero unless the drag differs between the body x and y axes, and the
+            // attitude through q (dalpha, 0) / 2 in q''.
             .by_torque_x =
-                {-tau4 * kTwentyFourth * lift * r01 * dalpha_x,
-                 -tau4 * kTwentyFourth * lift * r11 * dalpha_x,
-                 -tau4 * kTwentyFourth * lift * r21 * dalpha_x,
+                {tau4 * kTwentyFourth * (r01 * df2_y_by_torque_x + r02 * df2_z_by_torque_x),
+                 tau4 * kTwentyFourth * (r11 * df2_y_by_torque_x + r12 * df2_z_by_torque_x),
+                 tau4 * kTwentyFourth * (r21 * df2_y_by_torque_x + r22 * df2_z_by_torque_x),
                  tau2 * tau * kSixth * dv3_x_by_torque_x,
                  tau2 * (kHalf * dv2_y_by_torque_x + tau * kSixth * dv3_y_by_torque_x),
                  tau2 * (kHalf * dv2_z_by_torque_x + tau * kSixth * dv3_z_by_torque_x),
@@ -1273,9 +1334,9 @@ class DynamicsFlowController final {
                  -tau2 * kHalf * dalpha_x * qy, -tau2 * kHalf * dalpha_x * qx, tau * dalpha_x,
                  static_cast<value_type>(0.0), static_cast<value_type>(0.0)},
             .by_torque_y =
-                {tau4 * kTwentyFourth * lift * r00 * dalpha_y,
-                 tau4 * kTwentyFourth * lift * r10 * dalpha_y,
-                 tau4 * kTwentyFourth * lift * r20 * dalpha_y,
+                {tau4 * kTwentyFourth * (r00 * df2_x_by_torque_y + r02 * df2_z_by_torque_y),
+                 tau4 * kTwentyFourth * (r10 * df2_x_by_torque_y + r12 * df2_z_by_torque_y),
+                 tau4 * kTwentyFourth * (r20 * df2_x_by_torque_y + r22 * df2_z_by_torque_y),
                  tau2 * (kHalf * dv2_x_by_torque_y + tau * kSixth * dv3_x_by_torque_y),
                  tau2 * tau * kSixth * dv3_y_by_torque_y,
                  tau2 * (kHalf * dv2_z_by_torque_y + tau * kSixth * dv3_z_by_torque_y),
@@ -1283,36 +1344,45 @@ class DynamicsFlowController final {
                  tau2 * kHalf * dalpha_y * qx, -tau2 * kHalf * dalpha_y * qy,
                  static_cast<value_type>(0.0), tau * dalpha_y, static_cast<value_type>(0.0)},
             .by_torque_z =
-                {static_cast<value_type>(0.0), static_cast<value_type>(0.0),
-                 static_cast<value_type>(0.0),
+                {tau4 * kTwentyFourth * (r00 * df2_x_by_torque_z + r01 * df2_y_by_torque_z),
+                 tau4 * kTwentyFourth * (r10 * df2_x_by_torque_z + r11 * df2_y_by_torque_z),
+                 tau4 * kTwentyFourth * (r20 * df2_x_by_torque_z + r21 * df2_y_by_torque_z),
                  tau2 * (kHalf * dv2_x_by_torque_z + tau * kSixth * dv3_x_by_torque_z),
                  tau2 * (kHalf * dv2_y_by_torque_z + tau * kSixth * dv3_y_by_torque_z),
                  tau2 * tau * kSixth * dv3_z_by_torque_z, tau2 * kHalf * dalpha_z * qy,
                  -tau2 * kHalf * dalpha_z * qx, tau2 * kHalf * dalpha_z * qw,
                  -tau2 * kHalf * dalpha_z * qz, static_cast<value_type>(0.0),
                  static_cast<value_type>(0.0), tau * dalpha_z},
-            // The thrust: dv' = e_z / m, dv'' = -omega x e_z / m and
-            // dv''' = (omega x (omega x e_z) - 2 alpha x e_z) / m; neither the attitude nor the
-            // angular velocity depends on it.
+            // The thrust: dv' = e_z / m, dv'' = -(omega x e_z + K e_z) / m and
+            // dv''' = (omega x (omega x e_z) - 2 alpha x e_z + omega x K e_z + K (omega x e_z) +
+            // K^2 e_z) / m; neither the attitude nor the angular velocity depends on it.
             .by_thrust =
                 {tau2 * (kHalf * r02 + tau * (kSixth * c1_x + tau * kTwentyFourth * c2_x)) / m,
                  tau2 * (kHalf * r12 + tau * (kSixth * c1_y + tau * kTwentyFourth * c2_y)) / m,
                  tau2 * (kHalf * r22 + tau * (kSixth * c1_z + tau * kTwentyFourth * c2_z)) / m,
-                 tau2 * (-kHalf * omega_y + tau * kSixth * (omega_x * omega_z - kTwo * alpha_y)) /
+                 tau2 *
+                     (-kHalf * omega_y +
+                      tau * kSixth *
+                          (omega_x * omega_z - kTwo * alpha_y + (drag_w + drag_u) * omega_y)) /
                      m,
-                 tau2 * (kHalf * omega_x + tau * kSixth * (omega_y * omega_z + kTwo * alpha_x)) / m,
-                 tau * (kOne + tau2 * kSixth * e2_z) / m, static_cast<value_type>(0.0),
+                 tau2 *
+                     (kHalf * omega_x +
+                      tau * kSixth *
+                          (omega_y * omega_z + kTwo * alpha_x - (drag_w + drag_v) * omega_x)) /
+                     m,
+                 tau * (kOne + tau * (-kHalf * drag_w + tau * kSixth * e2_z)) / m,
                  static_cast<value_type>(0.0), static_cast<value_type>(0.0),
                  static_cast<value_type>(0.0), static_cast<value_type>(0.0),
-                 static_cast<value_type>(0.0), static_cast<value_type>(0.0)},
+                 static_cast<value_type>(0.0), static_cast<value_type>(0.0),
+                 static_cast<value_type>(0.0)},
             .by_tau = {}
         };
         if constexpr (Adaptive) {
             // The derivatives of the four polynomials in tau, term by term.
             expansion.by_tau = {
-                vx + tau * (lift * r02 + tau * lift * (kHalf * c1_x + tau * kSixth * c2_x)),
-                vy + tau * (lift * r12 + tau * lift * (kHalf * c1_y + tau * kSixth * c2_y)),
-                vz + tau * (lift * r22 - g + tau * lift * (kHalf * c1_z + tau * kSixth * c2_z)),
+                vx + tau * (a0_x + tau * (kHalf * a1_x + tau * kSixth * a2_x)),
+                vy + tau * (a0_y + tau * (kHalf * a1_y + tau * kSixth * a2_y)),
+                vz + tau * (a0_z + tau * (kHalf * a1_z + tau * kSixth * a2_z)),
                 v1_x + tau * (v2_x + tau * kHalf * v3_x),
                 v1_y + tau * (v2_y + tau * kHalf * v3_y),
                 v1_z + tau * (v2_z + tau * kHalf * v3_z),
