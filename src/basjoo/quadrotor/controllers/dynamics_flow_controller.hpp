@@ -450,7 +450,7 @@ class DynamicsFlowController final {
     /**
      * @brief Builds a controller from the plant model, the four cost weights and the horizon.
      *
-     * The model carries the mass, the inertia, the body drag, gravity and the hard bounds on the
+     * The model carries the mass, gravity, the inertia, the body drag and the hard bounds on the
      * four controls, and model() hands it back. The weights weigh in turn the position, body
      * velocity, attitude and angular velocity residuals of the prediction against the target, so
      * the controls of any target are ignored. Every term is made dimensionless by the length
@@ -1067,10 +1067,14 @@ class DynamicsFlowController final {
             m_model.control_upper_bound().thrust()
         )};
         const value_type m{m_model.mass()};
+        const value_type g{m_model.gravity()};
         const value_type jxx{m_model.inertia_xx()};
         const value_type jyy{m_model.inertia_yy()};
         const value_type jzz{m_model.inertia_zz()};
-        const value_type g{m_model.gravity()};
+        // The body drag per unit mass, K = D / m, in 1 / s.
+        const value_type drag_x{m_model.drag_xx() / m};
+        const value_type drag_y{m_model.drag_yy() / m};
+        const value_type drag_z{m_model.drag_zz() / m};
         const value_type qx{state.qx()};
         const value_type qy{state.qy()};
         const value_type qz{state.qz()};
@@ -1090,10 +1094,6 @@ class DynamicsFlowController final {
         const value_type omega_x{state.omega_x()};
         const value_type omega_y{state.omega_y()};
         const value_type omega_z{state.omega_z()};
-        // The body drag per unit mass, K = D / m, in 1 / s.
-        const value_type drag_x{m_model.drag_xx() / m};
-        const value_type drag_y{m_model.drag_yy() / m};
-        const value_type drag_z{m_model.drag_zz() / m};
 
         // The plant flow, as DynamicsModel::tangent() has it: the world velocity R v, the body
         // acceleration v', dq/dt = q', and the angular acceleration alpha. drag0 is K v.

@@ -341,18 +341,17 @@ class DynamicsModel final {
 
     // gravity is the magnitude of the gravitational acceleration, which pulls along -z of the world
     // frame: 9.80665 is the standard one, in m / s^2. drag_xx, drag_yy and drag_zz are the
-    // diagonal of the body frame drag D, in N s / m.
+    // diagonal of the body frame drag D, in N s / m. The parameters come in the order of the
+    // members, the drag and the bounds last, with defaults of none.
     // NOLINTBEGIN(readability-function-size)
     explicit DynamicsModel(
-        value_type mass, value_type inertia_xx, value_type inertia_yy, value_type inertia_zz,
+        value_type mass, value_type gravity, value_type inertia_xx, value_type inertia_yy,
+        value_type inertia_zz, value_type drag_xx = static_cast<value_type>(0.0),
+        value_type drag_yy = static_cast<value_type>(0.0),
+        value_type drag_zz = static_cast<value_type>(0.0),
         control_type control_lower_bound =
             control_type{-std::numeric_limits<value_type>::infinity()},
-        control_type control_upper_bound =
-            control_type{std::numeric_limits<value_type>::infinity()},
-        value_type gravity = static_cast<value_type>(9.80665),
-        value_type drag_xx = static_cast<value_type>(0.0),
-        value_type drag_yy = static_cast<value_type>(0.0),
-        value_type drag_zz = static_cast<value_type>(0.0)
+        control_type control_upper_bound = control_type{std::numeric_limits<value_type>::infinity()}
     ) noexcept(!BASJOO_CHECK_PARAMS)
         : m_mass{mass}, m_gravity{gravity}, m_jxx{inertia_xx}, m_jyy{inertia_yy}, m_jzz{inertia_zz},
           m_dxx{drag_xx}, m_dyy{drag_yy}, m_dzz{drag_zz}, m_control_lo{control_lower_bound},
@@ -367,16 +366,6 @@ class DynamicsModel final {
                 )
             );
         }
-        if (inertia_xx <= 0.0 || inertia_yy <= 0.0 || inertia_zz <= 0.0) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! basjoo::quadrotor::DynamicsModel requires the "
-                    "three principal moments of inertia to be positive: inertia_xx = {0:f}, "
-                    "inertia_yy = {1:f}, inertia_zz = {2:f}.",
-                    inertia_xx, inertia_yy, inertia_zz
-                )
-            );
-        }
         if (gravity < 0.0) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -384,6 +373,16 @@ class DynamicsModel final {
                     "non-negative gravity, the magnitude of the gravitational acceleration along "
                     "-z of the world frame: gravity = {0:f}.",
                     gravity
+                )
+            );
+        }
+        if (inertia_xx <= 0.0 || inertia_yy <= 0.0 || inertia_zz <= 0.0) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! basjoo::quadrotor::DynamicsModel requires the "
+                    "three principal moments of inertia to be positive: inertia_xx = {0:f}, "
+                    "inertia_yy = {1:f}, inertia_zz = {2:f}.",
+                    inertia_xx, inertia_yy, inertia_zz
                 )
             );
         }
@@ -431,6 +430,11 @@ class DynamicsModel final {
     }
 
     [[using gnu: pure, always_inline]]
+    constexpr auto gravity() const noexcept -> value_type {
+        return m_gravity;
+    }
+
+    [[using gnu: pure, always_inline]]
     constexpr auto inertia_xx() const noexcept -> value_type {
         return m_jxx;
     }
@@ -446,21 +450,6 @@ class DynamicsModel final {
     }
 
     [[using gnu: pure, always_inline]]
-    constexpr auto control_lower_bound() const noexcept -> const control_type& {
-        return m_control_lo;
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto control_upper_bound() const noexcept -> const control_type& {
-        return m_control_up;
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto gravity() const noexcept -> value_type {
-        return m_gravity;
-    }
-
-    [[using gnu: pure, always_inline]]
     constexpr auto drag_xx() const noexcept -> value_type {
         return m_dxx;
     }
@@ -473,6 +462,16 @@ class DynamicsModel final {
     [[using gnu: pure, always_inline]]
     constexpr auto drag_zz() const noexcept -> value_type {
         return m_dzz;
+    }
+
+    [[using gnu: pure, always_inline]]
+    constexpr auto control_lower_bound() const noexcept -> const control_type& {
+        return m_control_lo;
+    }
+
+    [[using gnu: pure, always_inline]]
+    constexpr auto control_upper_bound() const noexcept -> const control_type& {
+        return m_control_up;
     }
 
     [[using gnu: always_inline]]
