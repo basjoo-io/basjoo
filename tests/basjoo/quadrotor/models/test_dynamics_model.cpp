@@ -138,6 +138,10 @@ template <std::floating_point T>
 inline constexpr T kDragYy{static_cast<T>(0.20)};
 template <std::floating_point T>
 inline constexpr T kDragZz{static_cast<T>(0.10)};
+// The height of the rotor hubs above the center of mass, in m, which the drag's moment acts
+// through. It matches no other parameter, so that a constructor that shuffled them cannot pass.
+template <std::floating_point T>
+inline constexpr T kHeight{static_cast<T>(0.08)};
 // No two bounds agree, so that a clamp that read the wrong field cannot pass. The thrust bounds
 // leave zero out on purpose: an idle thrust above zero is what real rotors deliver.
 template <std::floating_point T>
@@ -217,30 +221,30 @@ template <std::floating_point T>
 template <std::floating_point T>
 [[nodiscard]] auto boundedModel() -> DynamicsModel<T> {
     return DynamicsModel<T>{
-        kMass<T>,
-        kInertiaXx<T>,
-        kInertiaYy<T>,
-        kInertiaZz<T>,
-        static_cast<T>(0.0),
-        static_cast<T>(0.0),
-        static_cast<T>(0.0),
-        lowerBound<T>(),
-        upperBound<T>()
+        kMass<T>,        static_cast<T>(0.0), kInertiaXx<T>,       kInertiaYy<T>,
+        kInertiaZz<T>,   static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0),
+        lowerBound<T>(), upperBound<T>()
     };
 }
 
 template <std::floating_point T>
 [[nodiscard]] auto unboundedModel() -> DynamicsModel<T> {
-    return DynamicsModel<T>{kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>};
+    return DynamicsModel<T>{
+        kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>
+    };
 }
 
 /**
  * @brief The body of unboundedModel() meeting the body drag kDragXx, kDragYy and kDragZz.
+ *
+ * Its rotor hubs sit at the center of mass, so the drag exerts no moment: the moment would turn
+ * the body as it flies, and the closed forms under drag below have none to compare against then.
+ * TangentFollowsTheEquationsOfMotion covers the moment.
  */
 template <std::floating_point T>
 [[nodiscard]] auto draggedModel() -> DynamicsModel<T> {
-    return DynamicsModel<T>{kMass<T>,   kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
-                            kDragXx<T>, kDragYy<T>,    kDragZz<T>};
+    return DynamicsModel<T>{kMass<T>,      static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>,
+                            kInertiaZz<T>, kDragXx<T>,          kDragYy<T>,    kDragZz<T>};
 }
 
 /**
@@ -251,7 +255,9 @@ template <std::floating_point T>
  */
 template <std::floating_point T>
 [[nodiscard]] auto axisymmetricModel() -> DynamicsModel<T> {
-    return DynamicsModel<T>{kMass<T>, kInertiaXx<T>, kInertiaXx<T>, kAxialInertia<T>};
+    return DynamicsModel<T>{
+        kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaXx<T>, kAxialInertia<T>
+    };
 }
 
 /**
@@ -1511,8 +1517,10 @@ TEST_CASE_TEMPLATE("EvolveMatchesMarchingSingleSteps", T, float, double) {
 }
 
 TEST_CASE_TEMPLATE("TangentFollowsTheEquationsOfMotion", T, float, double) {
-    // The body meets the drag, so that every term of the equations of motion takes part.
-    const DynamicsModel<T> model{draggedModel<T>()};
+    // The body meets the drag, its hubs above the center of mass, so that every term of the
+    // equations of motion takes part, the moment of the drag included.
+    const DynamicsModel<T> model{kMass<T>,      kHeight<T>, kInertiaXx<T>, kInertiaYy<T>,
+                                 kInertiaZz<T>, kDragXx<T>, kDragYy<T>,    kDragZz<T>};
     const Quaternion<T> attitude{attitudeFromRpy<T>(0.3, -0.4, 1.1)};
     const State<T> state{stateOf(
         makeVec3<T>(1.0, -2.0, 3.0), makeVec3<T>(2.0, -1.5, 0.5), attitude,
@@ -1533,12 +1541,14 @@ TEST_CASE_TEMPLATE("TangentFollowsTheEquationsOfMotion", T, float, double) {
         const Vec3<T> momentum{
             kInertiaXx<T> * omega.x(), kInertiaYy<T> * omega.y(), kInertiaZz<T> * omega.z()
         };
-        const Vec3<T> torque_left{
-            Vec3<T>{control.torque_x(), control.torque_y(), control.torque_z()} -
-            omega.cross(momentum)
-        };
         const Vec3<T> drag{
             kDragXx<T> * velocity.x(), kDragYy<T> * velocity.y(), kDragZz<T> * velocity.z()
+        };
+        // The drag -D v acts at the hubs, kHeight along the body z axis from the center of mass.
+        const Vec3<T> drag_moment{(up * kHeight<T>).cross(-drag)};
+        const Vec3<T> torque_left{
+            Vec3<T>{control.torque_x(), control.torque_y(), control.torque_z()} + drag_moment -
+            omega.cross(momentum)
         };
         CHECK_LE(positionOf(k).euclideanTo(attitude.rotate(velocity)), tolerance);
         CHECK_LE(
@@ -1567,6 +1577,50 @@ TEST_CASE_TEMPLATE("TangentFollowsTheEquationsOfMotion", T, float, double) {
             ),
             tolerance
         );
+    }
+
+    SUBCASE("TheDragMomentTiltsTheThrustAgainstTheMotion") {
+        // Level, not rotating and untorqued, the body turns under the moment of the drag alone,
+        // which pushes against the motion above the center of mass. Flying forward it pitches the
+        // nose up, a negative angular acceleration about the FLU y axis, and flying left it raises
+        // the left side, a positive one about x: either way the thrust tilts against the motion.
+        // The drag along z passes through the center of mass and turns nothing.
+        const Quaternion<T> level{attitudeFromRpy<T>(0.0, 0.0, 0.7)};
+        const Vec3<T> rest{makeVec3<T>(0.0, 0.0, 0.0)};
+        const Control<T> hover{
+            static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), kHoverThrust<T>
+        };
+        const T speed{static_cast<T>(2.0)};
+        const Vec3<T> forward{
+            omegaOf(model.tangent(stateOf(rest, makeVec3<T>(2.0, 0.0, 0.0), level, rest), hover))
+        };
+        const Vec3<T> left{
+            omegaOf(model.tangent(stateOf(rest, makeVec3<T>(0.0, 2.0, 0.0), level, rest), hover))
+        };
+        const Vec3<T> up{
+            omegaOf(model.tangent(stateOf(rest, makeVec3<T>(0.0, 0.0, 2.0), level, rest), hover))
+        };
+        CHECK_LT(forward.y(), static_cast<T>(0.0));
+        CHECK_LE(
+            forward.euclideanTo(
+                Vec3<T>{
+                    static_cast<T>(0.0), -kHeight<T> * kDragXx<T> * speed / kInertiaYy<T>,
+                    static_cast<T>(0.0)
+                }
+            ),
+            tolerance
+        );
+        CHECK_GT(left.x(), static_cast<T>(0.0));
+        CHECK_LE(
+            left.euclideanTo(
+                Vec3<T>{
+                    kHeight<T> * kDragYy<T> * speed / kInertiaXx<T>, static_cast<T>(0.0),
+                    static_cast<T>(0.0)
+                }
+            ),
+            tolerance
+        );
+        CHECK_LE(up.euclidean(), tolerance);
     }
 
     SUBCASE("TheFlowKeepsTheNormOfTheAttitude") {
@@ -1671,6 +1725,7 @@ TEST_CASE_TEMPLATE("ControlBoundsClampEveryEntryPoint", T, float, double) {
         // clamps still stand between the two call sites.
         const DynamicsModel<T> wide{
             kMass<T>,
+            static_cast<T>(0.0),
             kInertiaXx<T>,
             kInertiaYy<T>,
             kInertiaZz<T>,
@@ -1997,15 +2052,16 @@ TEST_CASE_TEMPLATE("ControlTrajectoriesInterpolate", T, float, double) {
 }
 
 TEST_CASE_TEMPLATE("ModelSerializationRoundtrip", T, float, double) {
-    const DynamicsModel<T> model{
-        kMass<T>,   kInertiaXx<T>, kInertiaYy<T>,   kInertiaZz<T>,   kDragXx<T>,
-        kDragYy<T>, kDragZz<T>,    lowerBound<T>(), upperBound<T>(), static_cast<T>(3.71)
-    };
+    const DynamicsModel<T> model{kMass<T>,        kHeight<T>,          kInertiaXx<T>,
+                                 kInertiaYy<T>,   kInertiaZz<T>,       kDragXx<T>,
+                                 kDragYy<T>,      kDragZz<T>,          lowerBound<T>(),
+                                 upperBound<T>(), static_cast<T>(3.71)};
     auto [data, in, out] = zpp::bits::data_in_out();
     REQUIRE(out(model).code == std::errc{});
     DynamicsModel<T> restored{};
     REQUIRE(in(restored).code == std::errc{});
     CHECK_EQ(restored.mass(), model.mass());
+    CHECK_EQ(restored.height(), model.height());
     CHECK_EQ(restored.inertia_xx(), model.inertia_xx());
     CHECK_EQ(restored.inertia_yy(), model.inertia_yy());
     CHECK_EQ(restored.inertia_zz(), model.inertia_zz());
@@ -2016,7 +2072,8 @@ TEST_CASE_TEMPLATE("ModelSerializationRoundtrip", T, float, double) {
     CHECK_EQ(restored.control_upper_bound(), model.control_upper_bound());
     CHECK_EQ(restored.gravity(), model.gravity());
     // The controls are well beyond the bounds and the body moves along every axis, so a restored
-    // model that lost the inertia, the drag, the bounds or the gravity would step somewhere else.
+    // model that lost the height, the inertia, the drag, the bounds or the gravity would step
+    // somewhere else.
     const State<T> state{stateOf(
         makeVec3<T>(0.0, 0.0, 1.0), makeVec3<T>(1.0, -1.0, 0.5), attitudeFromRpy<T>(0.1, -0.2, 0.3),
         makeVec3<T>(0.5, -0.6, 0.7)
@@ -2033,10 +2090,11 @@ TEST_CASE_TEMPLATE("ModelSerializationRoundtrip", T, float, double) {
 }
 
 TEST_CASE_TEMPLATE("DefaultModel", T, float, double) {
-    // A unit body with no drag and no bounds under standard gravity: what a deserialization
-    // starts from.
+    // A unit body with its hubs at the center of mass, no drag and no bounds under standard
+    // gravity: what a deserialization starts from.
     const DynamicsModel<T> model{};
     CHECK_EQ(model.mass(), static_cast<T>(1.0));
+    CHECK_EQ(model.height(), static_cast<T>(0.0));
     CHECK_EQ(model.inertia_xx(), static_cast<T>(1.0));
     CHECK_EQ(model.inertia_yy(), static_cast<T>(1.0));
     CHECK_EQ(model.inertia_zz(), static_cast<T>(1.0));
@@ -2048,11 +2106,12 @@ TEST_CASE_TEMPLATE("DefaultModel", T, float, double) {
     CHECK_EQ(model.gravity(), kGravity<T>);
     // Every parameter comes back out of the accessor of its own, no two alike, so a constructor
     // that shuffled them cannot pass.
-    const DynamicsModel<T> full{
-        kMass<T>,   kInertiaXx<T>, kInertiaYy<T>,   kInertiaZz<T>,   kDragXx<T>,
-        kDragYy<T>, kDragZz<T>,    lowerBound<T>(), upperBound<T>(), static_cast<T>(3.71)
-    };
+    const DynamicsModel<T> full{kMass<T>,        kHeight<T>,          kInertiaXx<T>,
+                                kInertiaYy<T>,   kInertiaZz<T>,       kDragXx<T>,
+                                kDragYy<T>,      kDragZz<T>,          lowerBound<T>(),
+                                upperBound<T>(), static_cast<T>(3.71)};
     CHECK_EQ(full.mass(), kMass<T>);
+    CHECK_EQ(full.height(), kHeight<T>);
     CHECK_EQ(full.inertia_xx(), kInertiaXx<T>);
     CHECK_EQ(full.inertia_yy(), kInertiaYy<T>);
     CHECK_EQ(full.inertia_zz(), kInertiaZz<T>);
@@ -2086,20 +2145,48 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
 
     SUBCASE("ModelRejectsNonPositiveMassOrInertia") {
         CHECK_THROWS_AS(
-            (DynamicsModel<T>{static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>}),
+            (DynamicsModel<T>{
+                static_cast<T>(0.0), static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>,
+                kInertiaZz<T>
+            }),
             std::invalid_argument
         );
         CHECK_THROWS_AS(
-            (DynamicsModel<T>{kMass<T>, static_cast<T>(-0.01), kInertiaYy<T>, kInertiaZz<T>}),
+            (DynamicsModel<T>{
+                kMass<T>, static_cast<T>(0.0), static_cast<T>(-0.01), kInertiaYy<T>, kInertiaZz<T>
+            }),
             std::invalid_argument
         );
         CHECK_THROWS_AS(
-            (DynamicsModel<T>{kMass<T>, kInertiaXx<T>, static_cast<T>(0.0), kInertiaZz<T>}),
+            (DynamicsModel<T>{
+                kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, static_cast<T>(0.0), kInertiaZz<T>
+            }),
             std::invalid_argument
         );
         CHECK_THROWS_AS(
-            (DynamicsModel<T>{kMass<T>, kInertiaXx<T>, kInertiaYy<T>, static_cast<T>(-1.0)}),
+            (DynamicsModel<T>{
+                kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, static_cast<T>(-1.0)
+            }),
             std::invalid_argument
+        );
+    }
+
+    SUBCASE("ModelRejectsHeightThatIsNotFinite") {
+        // The hubs may sit below the center of mass as well as above it, so only a height that is
+        // no length at all is rejected.
+        for (const T rejected :
+             {std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::infinity(),
+              -std::numeric_limits<T>::infinity()}) {
+            CAPTURE(rejected);
+            CHECK_THROWS_AS(
+                (DynamicsModel<T>{kMass<T>, rejected, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>}),
+                std::invalid_argument
+            );
+        }
+        CHECK_NOTHROW(
+            static_cast<void>(
+                DynamicsModel<T>{kMass<T>, -kHeight<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>}
+            )
         );
     }
 
@@ -2112,22 +2199,22 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
             CAPTURE(rejected);
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
-                    kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, rejected, kDragYy<T>,
-                    kDragZz<T>
+                    kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                    rejected, kDragYy<T>, kDragZz<T>
                 }),
                 std::invalid_argument
             );
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
-                    kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, kDragXx<T>, rejected,
-                    kDragZz<T>
+                    kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                    kDragXx<T>, rejected, kDragZz<T>
                 }),
                 std::invalid_argument
             );
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
-                    kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, kDragXx<T>, kDragYy<T>,
-                    rejected
+                    kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                    kDragXx<T>, kDragYy<T>, rejected
                 }),
                 std::invalid_argument
             );
@@ -2135,8 +2222,8 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
         CHECK_NOTHROW(static_cast<void>(draggedModel<T>()));
         CHECK_NOTHROW(
             static_cast<void>(DynamicsModel<T>{
-                kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, static_cast<T>(0.0),
-                static_cast<T>(0.0), static_cast<T>(0.0)
+                kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0)
             })
         );
     }
@@ -2148,8 +2235,9 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
             lower[axis] = static_cast<T>(0.05);
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
-                    kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, static_cast<T>(0.0),
-                    static_cast<T>(0.0), static_cast<T>(0.0), lower, upperBound<T>()
+                    kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                    static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), lower,
+                    upperBound<T>()
                 }),
                 std::invalid_argument
             );
@@ -2157,8 +2245,9 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
             upper[axis] = static_cast<T>(-0.05);
             CHECK_THROWS_AS(
                 (DynamicsModel<T>{
-                    kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, static_cast<T>(0.0),
-                    static_cast<T>(0.0), static_cast<T>(0.0), lowerBound<T>(), upper
+                    kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                    static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), lowerBound<T>(),
+                    upper
                 }),
                 std::invalid_argument
             );
@@ -2173,8 +2262,9 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
         lower.thrust() = kThrustUp<T> + static_cast<T>(1.0);
         CHECK_THROWS_AS(
             (DynamicsModel<T>{
-                kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, static_cast<T>(0.0),
-                static_cast<T>(0.0), static_cast<T>(0.0), lower, upperBound<T>()
+                kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), lower,
+                upperBound<T>()
             }),
             std::invalid_argument
         );
@@ -2184,17 +2274,17 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
         // A negative gravity is what a habit of NED frames leads to; here it pulls along -z.
         CHECK_THROWS_AS(
             (DynamicsModel<T>{
-                kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, static_cast<T>(0.0),
-                static_cast<T>(0.0), static_cast<T>(0.0), lowerBound<T>(), upperBound<T>(),
-                -kGravity<T>
+                kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), lowerBound<T>(),
+                upperBound<T>(), -kGravity<T>
             }),
             std::invalid_argument
         );
         CHECK_NOTHROW(
             static_cast<void>(DynamicsModel<T>{
-                kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>, static_cast<T>(0.0),
-                static_cast<T>(0.0), static_cast<T>(0.0), lowerBound<T>(), upperBound<T>(),
-                static_cast<T>(0.0)
+                kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>,
+                static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0), lowerBound<T>(),
+                upperBound<T>(), static_cast<T>(0.0)
             })
         );
     }

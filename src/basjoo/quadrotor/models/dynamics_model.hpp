@@ -299,15 +299,19 @@ class DynamicsModelControl final : public ::basjoo::math::DenseArithmeticBase {
  *     d(x, y, z)/dt = R (u, v, w)
  *     d(u, v, w)/dt = -omega x (u, v, w) + (0, 0, thrust / m) - g R^T (0, 0, 1) - D (u, v, w) / m
  *     dq/dt         = q (omega, 0) / 2
- *     J d(omega)/dt = torque - omega x J omega
+ *     J d(omega)/dt = torque + h (0, 0, 1) x (-D (u, v, w)) - omega x J omega
  *
  * R is the rotation of the attitude q and (omega, 0) the pure quaternion of the angular velocity.
  * The thrust pushes along the body z axis and gravity pulls along -z of the world frame.
  * D = diag(D_xx, D_yy, D_zz) is a linear drag in the body frame, the force -D (u, v, w) that the
  * rotors of a quadrotor meet as the air streams across them, in N s / m: its coefficients are
- * constant, the air is still and the drag exerts no moment. It defaults to zero. Rotor dynamics
- * and the allocation of the controls to the motors are left out. The controls are handed to every
- * integrator alongside the state and held constant over a step.
+ * constant and the air is still. It defaults to zero. The drag acts in the plane of the rotor
+ * hubs, a height h above the center of mass along the body z axis, so it exerts the moment
+ * h (0, 0, 1) x (-D (u, v, w)) = (h D_yy v, -h D_xx u, 0) about the center of mass: flying forward
+ * pitches the nose up. Its z component passes through the center of mass and exerts none. The
+ * drag that the rotation itself stirs up at the rotors is left out, and so are rotor dynamics and
+ * the allocation of the controls to the motors. The controls are handed to every integrator
+ * alongside the state and held constant over a step.
  *
  * The attitude is integrated in R^4, which lets |q| drift off one, so every integrator normalizes
  * it at the end of its step. forwardEuler() and rungeKutta() are the plain explicit schemes, linear
@@ -339,15 +343,19 @@ class DynamicsModel final {
     auto operator=(DynamicsModel&& other) noexcept -> DynamicsModel& = default;
     ~DynamicsModel() noexcept = default;
 
-    // drag_xx, drag_yy and drag_zz are the diagonal of the body frame drag D, in N s / m. gravity
-    // is the magnitude of the gravitational acceleration, which pulls along -z of the world frame:
-    // 9.80665 is the standard one, in m / s^2. The parameters come in the order of the members,
-    // the body first and gravity, which belongs to the world, last; the drag and the bounds
-    // default to none and gravity to the standard one.
+    // height is the distance of the plane of the rotor hubs from the center of mass, in m,
+    // measured along the body z axis and positive with the hubs above the center of mass; it sets
+    // the moment of the drag. Being a length on the airframe, it is easier to calibrate than any
+    // other coefficient, which is why it has no default. drag_xx, drag_yy and drag_zz are the
+    // diagonal of the body frame drag D, in N s / m. gravity is the magnitude of the gravitational
+    // acceleration, which pulls along -z of the world frame: 9.80665 is the standard one, in
+    // m / s^2. The parameters come in the order of the members, the body first and gravity, which
+    // belongs to the world, last; the drag and the bounds default to none and gravity to the
+    // standard one.
     // NOLINTBEGIN(readability-function-size)
     explicit DynamicsModel(
-        value_type mass, value_type inertia_xx, value_type inertia_yy, value_type inertia_zz,
-        value_type drag_xx = static_cast<value_type>(0.0),
+        value_type mass, value_type height, value_type inertia_xx, value_type inertia_yy,
+        value_type inertia_zz, value_type drag_xx = static_cast<value_type>(0.0),
         value_type drag_yy = static_cast<value_type>(0.0),
         value_type drag_zz = static_cast<value_type>(0.0),
         control_type control_lower_bound =
@@ -356,8 +364,8 @@ class DynamicsModel final {
             control_type{std::numeric_limits<value_type>::infinity()},
         value_type gravity = static_cast<value_type>(9.80665)
     ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_mass{mass}, m_jxx{inertia_xx}, m_jyy{inertia_yy}, m_jzz{inertia_zz}, m_dxx{drag_xx},
-          m_dyy{drag_yy}, m_dzz{drag_zz}, m_control_lo{control_lower_bound},
+        : m_mass{mass}, m_height{height}, m_jxx{inertia_xx}, m_jyy{inertia_yy}, m_jzz{inertia_zz},
+          m_dxx{drag_xx}, m_dyy{drag_yy}, m_dzz{drag_zz}, m_control_lo{control_lower_bound},
           m_control_up{control_upper_bound}, m_gravity{gravity} {
 #if BASJOO_CHECK_PARAMS == 1
         if (mass <= 0.0) [[unlikely]] {
@@ -366,6 +374,15 @@ class DynamicsModel final {
                     "Invalid arguments detected! basjoo::quadrotor::DynamicsModel requires a "
                     "positive mass: mass = {0:f}.",
                     mass
+                )
+            );
+        }
+        if (!std::isfinite(height)) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! basjoo::quadrotor::DynamicsModel requires a "
+                    "finite height of the rotor hubs above the center of mass: height = {0:f}.",
+                    height
                 )
             );
         }
@@ -430,6 +447,11 @@ class DynamicsModel final {
     [[using gnu: pure, always_inline]]
     constexpr auto mass() const noexcept -> value_type {
         return m_mass;
+    }
+
+    [[using gnu: pure, always_inline]]
+    constexpr auto height() const noexcept -> value_type {
+        return m_height;
     }
 
     [[using gnu: pure, always_inline]]
@@ -639,7 +661,8 @@ class DynamicsModel final {
      * dq/dt = q (omega, 0) / 2 scales with q, which is what keeps the flow on the sphere
      * |q| = const. The controls are clamped into their bounds here, which is where every integrator
      * picks up the clamp. The body drag takes -D_xx u / m, -D_yy v / m and -D_zz w / m off the
-     * derivatives of the body velocity and leaves the angular acceleration alone.
+     * derivatives of the body velocity, and its moment adds h D_yy v to the torque about x and
+     * -h D_xx u to the torque about y, ahead of the division by the inertia.
      */
     [[using gnu: pure, always_inline]]
     auto tangent(const state_type& state, const control_type& control) const noexcept
@@ -690,17 +713,18 @@ class DynamicsModel final {
             static_cast<value_type>(0.5) * (qw * omega_y + qz * omega_x - qx * omega_z),
             static_cast<value_type>(0.5) * (qw * omega_z + qx * omega_y - qy * omega_x),
             static_cast<value_type>(-0.5) * (qx * omega_x + qy * omega_y + qz * omega_z),
-            (torque_x + (m_jyy - m_jzz) * omega_y * omega_z) / m_jxx,
-            (torque_y + (m_jzz - m_jxx) * omega_z * omega_x) / m_jyy,
+            (torque_x + (m_jyy - m_jzz) * omega_y * omega_z + m_height * m_dyy * v) / m_jxx,
+            (torque_y + (m_jzz - m_jxx) * omega_z * omega_x - m_height * m_dxx * u) / m_jyy,
             (torque_z + (m_jxx - m_jyy) * omega_x * omega_y) / m_jzz
         };
     }
 
   private:
     friend zpp::bits::access;
-    using serialize = zpp::bits::members<10>;
+    using serialize = zpp::bits::members<11>;
 
     value_type m_mass{1.0};
+    value_type m_height{0.0};
     value_type m_jxx{1.0};
     value_type m_jyy{1.0};
     value_type m_jzz{1.0};
