@@ -254,15 +254,21 @@ template <std::floating_point T>
 template <std::floating_point T>
 [[nodiscard]] auto boundedModel() -> DynamicsModel<T> {
     return DynamicsModel<T>{
-        kMass<T>,        kGravity<T>,         kInertiaXx<T>,       kInertiaYy<T>,
-        kInertiaZz<T>,   static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0),
-        lowerBound<T>(), upperBound<T>()
+        kMass<T>,
+        kInertiaXx<T>,
+        kInertiaYy<T>,
+        kInertiaZz<T>,
+        static_cast<T>(0.0),
+        static_cast<T>(0.0),
+        static_cast<T>(0.0),
+        lowerBound<T>(),
+        upperBound<T>()
     };
 }
 
 template <std::floating_point T>
 [[nodiscard]] auto unboundedModel() -> DynamicsModel<T> {
-    return DynamicsModel<T>{kMass<T>, kGravity<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>};
+    return DynamicsModel<T>{kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>};
 }
 
 /**
@@ -272,7 +278,6 @@ template <std::floating_point T>
 [[nodiscard]] auto withDrag(const DynamicsModel<T>& model) -> DynamicsModel<T> {
     return DynamicsModel<T>{
         model.mass(),
-        model.gravity(),
         model.inertia_xx(),
         model.inertia_yy(),
         model.inertia_zz(),
@@ -280,7 +285,8 @@ template <std::floating_point T>
         kDragYy<T>,
         kDragZz<T>,
         model.control_lower_bound(),
-        model.control_upper_bound()
+        model.control_upper_bound(),
+        model.gravity()
     };
 }
 
@@ -1243,12 +1249,12 @@ TEST_CASE_TEMPLATE(
     // very model it was built with.
     const DynamicsModel<T>& model{controller.model()};
     CHECK_EQ(model.mass(), kMass<T>);
-    CHECK_EQ(model.gravity(), kGravity<T>);
     CHECK_EQ(model.inertia_xx(), kInertiaXx<T>);
     CHECK_EQ(model.inertia_yy(), kInertiaYy<T>);
     CHECK_EQ(model.inertia_zz(), kInertiaZz<T>);
     CHECK_EQ(model.control_lower_bound(), lowerBound<T>());
     CHECK_EQ(model.control_upper_bound(), upperBound<T>());
+    CHECK_EQ(model.gravity(), kGravity<T>);
     // No two weights agree, so a shuffle cannot pass.
     CHECK(std::ranges::equal(controller.weights(), kWeights<T>));
     if constexpr (kAdaptive) {
@@ -1736,10 +1742,16 @@ TEST_CASE_TEMPLATE(
         // checks for, which moves it by the rounding of a float at most.
         const DynamicsModel<T> dragged{withDrag(model)};
         const DynamicsModel<double> exact{
-            static_cast<double>(dragged.mass()),       static_cast<double>(dragged.gravity()),
-            static_cast<double>(dragged.inertia_xx()), static_cast<double>(dragged.inertia_yy()),
-            static_cast<double>(dragged.inertia_zz()), static_cast<double>(dragged.drag_xx()),
-            static_cast<double>(dragged.drag_yy()),    static_cast<double>(dragged.drag_zz())
+            static_cast<double>(dragged.mass()),
+            static_cast<double>(dragged.inertia_xx()),
+            static_cast<double>(dragged.inertia_yy()),
+            static_cast<double>(dragged.inertia_zz()),
+            static_cast<double>(dragged.drag_xx()),
+            static_cast<double>(dragged.drag_yy()),
+            static_cast<double>(dragged.drag_zz()),
+            ModelControl<double>{-std::numeric_limits<double>::infinity()},
+            ModelControl<double>{std::numeric_limits<double>::infinity()},
+            static_cast<double>(dragged.gravity())
         };
         const ModelState<double> exact_start{plantOf(stateOf(
             makeVec3<double>(state.x(), state.y(), state.z()),
@@ -2674,7 +2686,16 @@ TEST_CASE_TEMPLATE(
     SUBCASE("ControllerRejectsAModelWithoutGravity") {
         // The unit time of the cost, T0 = sqrt(L0 / g), is taken from gravity.
         const DynamicsModel<T> weightless{
-            kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>
+            kMass<T>,
+            kInertiaXx<T>,
+            kInertiaYy<T>,
+            kInertiaZz<T>,
+            static_cast<T>(0.0),
+            static_cast<T>(0.0),
+            static_cast<T>(0.0),
+            lowerBound<T>(),
+            upperBound<T>(),
+            static_cast<T>(0.0)
         };
         CHECK_THROWS_AS(
             static_cast<void>(controllerOf<T, kAdaptive>(weightless)), std::invalid_argument

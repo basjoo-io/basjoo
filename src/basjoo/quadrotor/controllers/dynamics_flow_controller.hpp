@@ -450,8 +450,8 @@ class DynamicsFlowController final {
     /**
      * @brief Builds a controller from the plant model, the four cost weights and the horizon.
      *
-     * The model carries the mass, gravity, the inertia, the body drag and the hard bounds on the
-     * four controls, and model() hands it back. The weights weigh in turn the position, body
+     * The model carries the mass, the inertia, the body drag, the hard bounds on the four
+     * controls and gravity, and model() hands it back. The weights weigh in turn the position, body
      * velocity, attitude and angular velocity residuals of the prediction against the target, so
      * the controls of any target are ignored. Every term is made dimensionless by the length
      * L0 = sqrt(J_xx / m) and the time T0 = sqrt(L0 / g) of the model before it is weighed, so the
@@ -1020,8 +1020,8 @@ class DynamicsFlowController final {
     [[using gnu: pure, always_inline]]
     auto weigh(const Residuals& lhs, const Residuals& rhs) const noexcept -> value_type {
         const value_type m{m_model.mass()};
-        const value_type g{m_model.gravity()};
         const value_type jxx{m_model.inertia_xx()};
+        const value_type g{m_model.gravity()};
         const value_type length{std::sqrt(jxx / m)};
         // 1 / L0^2 = m / J_xx, 1 / (L0 / T0)^2 = 1 / (g L0) and T0^2 = L0 / g.
         return m_weights[0] * m / jxx * (lhs.x * rhs.x + lhs.y * rhs.y + lhs.z * rhs.z) +
@@ -1067,7 +1067,6 @@ class DynamicsFlowController final {
             m_model.control_upper_bound().thrust()
         )};
         const value_type m{m_model.mass()};
-        const value_type g{m_model.gravity()};
         const value_type jxx{m_model.inertia_xx()};
         const value_type jyy{m_model.inertia_yy()};
         const value_type jzz{m_model.inertia_zz()};
@@ -1075,6 +1074,7 @@ class DynamicsFlowController final {
         const value_type drag_x{m_model.drag_xx() / m};
         const value_type drag_y{m_model.drag_yy() / m};
         const value_type drag_z{m_model.drag_zz() / m};
+        const value_type g{m_model.gravity()};
         const value_type qx{state.qx()};
         const value_type qy{state.qy()};
         const value_type qz{state.qz()};
@@ -1423,10 +1423,10 @@ class DynamicsFlowController final {
 #endif
         const Expansion expansion{expand(state, target_state, tau)};
         const value_type m{m_model.mass()};
-        const value_type g{m_model.gravity()};
         const value_type jxx{m_model.inertia_xx()};
         const value_type jyy{m_model.inertia_yy()};
         const value_type jzz{m_model.inertia_zz()};
+        const value_type g{m_model.gravity()};
         const value_type length{std::sqrt(jxx / m)};
         const value_type tau3{tau * tau * tau};
         const value_type torque_scale{length / g * tau3}; // T0^2 tau^3, T0^2 = L0 / g
