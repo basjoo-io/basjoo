@@ -450,15 +450,15 @@ class DynamicsFlowController final {
     /**
      * @brief Builds a controller from the plant model, the four cost weights and the horizon.
      *
-     * The model carries the mass, the inertia, the body drag, the hard bounds on the four
-     * controls and gravity, and model() hands it back. The weights weigh in turn the position, body
-     * velocity, attitude and angular velocity residuals of the prediction against the target, so
-     * the controls of any target are ignored. Every term is made dimensionless by the length
-     * L0 = sqrt(J_xx / m) and the time T0 = sqrt(L0 / g) of the model before it is weighed, so the
-     * four weights are pure numbers and directly comparable with each other, which is why gravity
-     * has to be positive. One weight covers the three components of a vector together, which
-     * leaves the cost independent of how the world frame is turned about its vertical. See
-     * tangent() for the cost they enter.
+     * The model carries the mass, the height of the rotor hubs, the inertia, the body drag, the
+     * hard bounds on the four controls and gravity, and model() hands it back. The weights weigh in
+     * turn the position, body velocity, attitude and angular velocity residuals of the prediction
+     * against the target, so the controls of any target are ignored. Every term is made
+     * dimensionless by the length L0 = sqrt(J_xx / m) and the time T0 = sqrt(L0 / g) of the model
+     * before it is weighed, so the four weights are pure numbers and directly comparable with each
+     * other, which is why gravity has to be positive. One weight covers the three components of a
+     * vector together, which leaves the cost independent of how the world frame is turned about its
+     * vertical. See tangent() for the cost they enter.
      */
     explicit DynamicsFlowController(
         model_type model, std::span<const value_type, 4> weights, value_type tau
@@ -833,8 +833,8 @@ class DynamicsFlowController final {
      * included, which leaves every residual affine in the thrust for given torques and in the
      * torques for a given thrust:
      *
-     *     alpha = J^-1 (torque - omega x J omega),
-     *     alpha' = J^-1 (-alpha x J omega - omega x J alpha),
+     *     alpha = J^-1 (torque + N v - omega x J omega),
+     *     alpha' = J^-1 (N v' - alpha x J omega - omega x J alpha),
      *     lift = thrust / m,   b = R^T e_z,   f = lift e_z - K v,
      *     A = R f - g e_z,   A' = R (omega x f - K v'),
      *     A'' = R (omega x (omega x f) + alpha x f - 2 omega x K v' - K v''),
@@ -849,14 +849,15 @@ class DynamicsFlowController final {
      *
      * r is the position in the world frame, v the velocity in the body frame, q the attitude,
      * omega the angular velocity in the body frame, J the inertia tensor, K = D / m the body drag
-     * of the model per unit mass and f the force per unit mass that the thrust and the drag exert,
-     * in the body frame. The velocities are compared field by field, in the body frames of the
-     * prediction and of the target. s, the sign of q . q_ref, picks out of q_ref and -q_ref, one
-     * rotation either way, the one nearer the attitude, so that Rq is the difference of two
-     * neighbouring quaternions, about the angle between them in radians while that is small.
-     * Without drag, under a fixed attitude and a constant thrust the prediction is exact outright;
-     * drag turns the velocity into an exponential decay, which the expansion follows through its
-     * orders only.
+     * of the model per unit mass, N = -h [e_z]x D the moment the drag exerts per unit body
+     * velocity, acting at the height h of the rotor hubs, so that N v = h e_z x (-D v), and f the
+     * force per unit mass that the thrust and the drag exert, in the body frame. The velocities are
+     * compared field by field, in the body frames of the prediction and of the target. s, the sign
+     * of q . q_ref, picks out of q_ref and -q_ref, one rotation either way, the one nearer the
+     * attitude, so that Rq is the difference of two neighbouring quaternions, about the angle
+     * between them in radians while that is small. Without drag, under a fixed attitude and a
+     * constant thrust the prediction is exact outright; drag turns the velocity into an exponential
+     * decay, which the expansion follows through its orders only.
      *
      * The controls follow the preconditioned negative gradient
      *
@@ -1067,6 +1068,7 @@ class DynamicsFlowController final {
             m_model.control_upper_bound().thrust()
         )};
         const value_type m{m_model.mass()};
+        const value_type height{m_model.height()};
         const value_type jxx{m_model.inertia_xx()};
         const value_type jyy{m_model.inertia_yy()};
         const value_type jzz{m_model.inertia_zz()};
@@ -1074,6 +1076,10 @@ class DynamicsFlowController final {
         const value_type drag_x{m_model.drag_xx() / m};
         const value_type drag_y{m_model.drag_yy() / m};
         const value_type drag_z{m_model.drag_zz() / m};
+        // The moment of the drag per unit body velocity, N v = (moment_x v, moment_y u, 0), in
+        // N s: the entries of N = -h [e_z]x D.
+        const value_type moment_x{height * m_model.drag_yy()};
+        const value_type moment_y{-height * m_model.drag_xx()};
         const value_type g{m_model.gravity()};
         const value_type qx{state.qx()};
         const value_type qy{state.qy()};
@@ -1096,7 +1102,8 @@ class DynamicsFlowController final {
         const value_type omega_z{state.omega_z()};
 
         // The plant flow, as DynamicsModel::tangent() has it: the world velocity R v, the body
-        // acceleration v', dq/dt = q', and the angular acceleration alpha. drag0 is K v.
+        // acceleration v', dq/dt = q', and the angular acceleration alpha. drag0 is K v, and the
+        // moment of the drag N v enters alpha.
         const value_type vx{r00 * u + r01 * v + r02 * w};
         const value_type vy{r10 * u + r11 * v + r12 * w};
         const value_type vz{r20 * u + r21 * v + r22 * w};
@@ -1118,13 +1125,18 @@ class DynamicsFlowController final {
         const value_type q1_w{
             static_cast<value_type>(-0.5) * (qx * omega_x + qy * omega_y + qz * omega_z)
         };
-        const value_type alpha_x{(torque_x + (jyy - jzz) * omega_y * omega_z) / jxx};
-        const value_type alpha_y{(torque_y + (jzz - jxx) * omega_z * omega_x) / jyy};
+        const value_type alpha_x{(torque_x + (jyy - jzz) * omega_y * omega_z + moment_x * v) / jxx};
+        const value_type alpha_y{(torque_y + (jzz - jxx) * omega_z * omega_x + moment_y * u) / jyy};
         const value_type alpha_z{(torque_z + (jxx - jyy) * omega_x * omega_y) / jzz};
 
-        // alpha' under held torques: the derivative of the gyroscopic terms alone.
-        const value_type alpha1_x{(jyy - jzz) * (alpha_y * omega_z + omega_y * alpha_z) / jxx};
-        const value_type alpha1_y{(jzz - jxx) * (alpha_z * omega_x + omega_z * alpha_x) / jyy};
+        // alpha' under held torques: the derivative of the gyroscopic terms and of the moment of
+        // the drag, N v'.
+        const value_type alpha1_x{
+            ((jyy - jzz) * (alpha_y * omega_z + omega_y * alpha_z) + moment_x * v1_y) / jxx
+        };
+        const value_type alpha1_y{
+            ((jzz - jxx) * (alpha_z * omega_x + omega_z * alpha_x) + moment_y * v1_x) / jyy
+        };
         const value_type alpha1_z{(jxx - jyy) * (alpha_x * omega_y + omega_x * alpha_y) / jzz};
 
         // The partial derivatives of the world acceleration A and of its derivatives by the thrust
@@ -1230,7 +1242,7 @@ class DynamicsFlowController final {
         const value_type sign{alignment < static_cast<value_type>(0.0) ? -kOne : kOne};
 
         // The partial derivatives of alpha by the torques are 1 / J_ii on the diagonal, and those
-        // of alpha' follow from its gyroscopic products.
+        // of alpha' follow from its gyroscopic products alone, as N v' does not depend on them.
         const value_type dalpha_x{kOne / jxx};
         const value_type dalpha_y{kOne / jyy};
         const value_type dalpha_z{kOne / jzz};
@@ -1355,7 +1367,8 @@ class DynamicsFlowController final {
                  static_cast<value_type>(0.0), tau * dalpha_z},
             // The thrust: dv' = e_z / m, dv'' = -(omega x e_z + K e_z) / m and
             // dv''' = (omega x (omega x e_z) - 2 alpha x e_z + omega x K e_z + K (omega x e_z) +
-            // K^2 e_z) / m; neither the attitude nor the angular velocity depends on it.
+            // K^2 e_z) / m; neither the attitude nor the angular velocity depends on it, as
+            // N e_z = 0 leaves its share of v' out of alpha'.
             .by_thrust =
                 {tau2 * (kHalf * r02 + tau * (kSixth * c1_x + tau * kTwentyFourth * c2_x)) / m,
                  tau2 * (kHalf * r12 + tau * (kSixth * c1_y + tau * kTwentyFourth * c2_y)) / m,

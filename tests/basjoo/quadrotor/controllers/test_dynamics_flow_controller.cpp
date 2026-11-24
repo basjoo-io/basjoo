@@ -143,6 +143,11 @@ template <std::floating_point T>
 inline constexpr T kDragYy{static_cast<T>(0.20)};
 template <std::floating_point T>
 inline constexpr T kDragZz{static_cast<T>(0.10)};
+// The height of the rotor hubs of withDrag() and draggedModel() above the center of mass, in m,
+// which the moment of the drag acts through: 0.57 L0 of the vehicle below, as the x500's 0.058 m
+// is 0.54 of its own L0.
+template <std::floating_point T>
+inline constexpr T kHeight{static_cast<T>(0.08)};
 // No two bounds agree, so that a clamp that read the wrong field cannot pass. The thrust bounds
 // leave zero out on purpose: an idle thrust above zero is what real rotors deliver.
 template <std::floating_point T>
@@ -254,30 +259,28 @@ template <std::floating_point T>
 template <std::floating_point T>
 [[nodiscard]] auto boundedModel() -> DynamicsModel<T> {
     return DynamicsModel<T>{
-        kMass<T>,
-        kInertiaXx<T>,
-        kInertiaYy<T>,
-        kInertiaZz<T>,
-        static_cast<T>(0.0),
-        static_cast<T>(0.0),
-        static_cast<T>(0.0),
-        lowerBound<T>(),
-        upperBound<T>()
+        kMass<T>,        static_cast<T>(0.0), kInertiaXx<T>,       kInertiaYy<T>,
+        kInertiaZz<T>,   static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0),
+        lowerBound<T>(), upperBound<T>()
     };
 }
 
 template <std::floating_point T>
 [[nodiscard]] auto unboundedModel() -> DynamicsModel<T> {
-    return DynamicsModel<T>{kMass<T>, kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>};
+    return DynamicsModel<T>{
+        kMass<T>, static_cast<T>(0.0), kInertiaXx<T>, kInertiaYy<T>, kInertiaZz<T>
+    };
 }
 
 /**
- * @brief The given model meeting the body drag kDragXx, kDragYy and kDragZz, its bounds kept.
+ * @brief The given model meeting the body drag kDragXx, kDragYy and kDragZz at its rotor hubs,
+ * kHeight above the center of mass, its bounds kept.
  */
 template <std::floating_point T>
 [[nodiscard]] auto withDrag(const DynamicsModel<T>& model) -> DynamicsModel<T> {
     return DynamicsModel<T>{
         model.mass(),
+        kHeight<T>,
         model.inertia_xx(),
         model.inertia_yy(),
         model.inertia_zz(),
@@ -925,29 +928,39 @@ inline constexpr double kReferenceHeight{2.0};
 /**
  * @brief Controls of the reference: the thrust its acceleration and the drag take, and the torques
  * that turn it as it turns, J alpha + omega x J omega, with alpha from a central difference of
- * omega.
+ * omega, less the moment the drag exerts at the rotor hubs, height above the center of mass:
+ * h e_z x (-m K v) of the body velocity v.
  */
-[[nodiscard]] auto referenceControlOf(double t, const Vec3<double>& drag = Vec3<double>{0.0})
-    -> ModelControl<double> {
+[[nodiscard]] auto referenceControlOf(
+    double t, const Vec3<double>& drag = Vec3<double>{0.0}, double height = 0.0
+) -> ModelControl<double> {
     constexpr double kStep{1.0e-4};
     const Vec3<double> omega{referenceOmegaOf(t, drag)};
     const Vec3<double> alpha{
         (referenceOmegaOf(t + kStep, drag) - referenceOmegaOf(t - kStep, drag)) * (0.5 / kStep)
     };
+    const Quaternion<double> attitude{referenceAttitudeOf(t, drag)};
+    const Vec3<double> body_velocity{attitude.conjugated().rotate(referencePositionOf(t, 1))};
+    const Vec3<double> drag_force{
+        Vec3<double>{
+            drag.x() * body_velocity.x(), drag.y() * body_velocity.y(), drag.z() * body_velocity.z()
+        } *
+        -kMass<double>
+    };
+    const Vec3<double> drag_moment{Vec3<double>{0.0, 0.0, height}.cross(drag_force)};
     const Vec3<double> inertia{kInertiaXx<double>, kInertiaYy<double>, kInertiaZz<double>};
     const Vec3<double> momentum{
         inertia.x() * omega.x(), inertia.y() * omega.y(), inertia.z() * omega.z()
     };
     const Vec3<double> torque{
         Vec3<double>{inertia.x() * alpha.x(), inertia.y() * alpha.y(), inertia.z() * alpha.z()} +
-        omega.cross(momentum)
+        omega.cross(momentum) - drag_moment
     };
     return ModelControl<double>{
         torque.x(), torque.y(), torque.z(),
-        kMass<double> *
-            (referencePositionOf(t, 2) + Vec3<double>{0.0, 0.0, kGravity<double>} +
-             dragAccelerationOf(referenceAttitudeOf(t, drag), referencePositionOf(t, 1), drag))
-                .euclidean()
+        kMass<double> * (referencePositionOf(t, 2) + Vec3<double>{0.0, 0.0, kGravity<double>} +
+                         dragAccelerationOf(attitude, referencePositionOf(t, 1), drag))
+                            .euclidean()
     };
 }
 
@@ -993,12 +1006,14 @@ template <std::floating_point T, bool A>
 }
 
 /**
- * @brief The start of the reference under its own controls, an adaptive horizon at kHorizon.
+ * @brief The start of the reference under its own controls, an adaptive horizon at kHorizon, the
+ * drag K per unit mass acting at the given height of the rotor hubs.
  */
 template <std::floating_point T, bool A>
-[[nodiscard]] auto onTheReference(const Vec3<double>& drag = Vec3<double>{0.0}) -> State<T, A> {
+[[nodiscard]] auto onTheReference(const Vec3<double>& drag = Vec3<double>{0.0}, double height = 0.0)
+    -> State<T, A> {
     State<T, A> state{withHorizon(referenceTargetAt<T, A>(0.0, drag), kHorizon<T>)};
-    const ModelControl<double> control{referenceControlOf(0.0, drag)};
+    const ModelControl<double> control{referenceControlOf(0.0, drag, height)};
     state.torque_x() = static_cast<T>(control.torque_x());
     state.torque_y() = static_cast<T>(control.torque_y());
     state.torque_z() = static_cast<T>(control.torque_z());
@@ -1273,12 +1288,14 @@ TEST_CASE_TEMPLATE(
     const Controller<T, kAdaptive> controller{controllerOf<T, kAdaptive>(draggedModel<T>())};
     auto [data, in, out] = zpp::bits::data_in_out();
     REQUIRE(out(controller).code == std::errc{});
-    // A default constructed controller has unit weights and a unit, unbounded model without drag,
-    // a fixed one a unit horizon and an adaptive one no bounds on its horizon, none of which
-    // agrees with the original, so every field checked below has to have come through the archive.
+    // A default constructed controller has unit weights and a unit, unbounded model without drag
+    // and with its hubs at the center of mass, a fixed one a unit horizon and an adaptive one no
+    // bounds on its horizon, none of which agrees with the original, so every field checked below
+    // has to have come through the archive.
     Controller<T, kAdaptive> restored{};
     REQUIRE(in(restored).code == std::errc{});
     CHECK_EQ(restored.model().mass(), kMass<T>);
+    CHECK_EQ(restored.model().height(), kHeight<T>);
     CHECK_EQ(restored.model().inertia_xx(), kInertiaXx<T>);
     CHECK_EQ(restored.model().inertia_yy(), kInertiaYy<T>);
     CHECK_EQ(restored.model().inertia_zz(), kInertiaZz<T>);
@@ -1517,8 +1534,8 @@ TEST_CASE_TEMPLATE(
     // cost() and the rates share their residuals, so the residuals are spelled out here once more,
     // straight from the formulas documented with DynamicsFlowController::tangent() and in terms of
     // math::Vec3 and math::Quaternion. The two sides arrange the arithmetic differently and round
-    // differently. Every state is checked without drag and with it, the drag terms written out in
-    // the vector form documented there.
+    // differently. Every state is checked without drag and with it, the drag terms and the moment
+    // N v of the drag written out in the vector form documented there.
     using T = P::value_type;
     constexpr bool kAdaptive{P::kAdaptive};
     const State<T, kAdaptive> target{targetOf<T, kAdaptive>()};
@@ -1542,6 +1559,14 @@ TEST_CASE_TEMPLATE(
                 model.drag_zz() / kMass<T> * a.z()
             };
         };
+        // N a = h e_z x (-D a): the moment of the drag at the rotor hubs for the body velocity
+        // a, and its derivative for a = v'.
+        const auto moment = [&](const Vec3<T>& a) -> Vec3<T> {
+            return (up * model.height())
+                .cross(-Vec3<T>{
+                    model.drag_xx() * a.x(), model.drag_yy() * a.y(), model.drag_zz() * a.z()
+                });
+        };
         for (const State<T, kAdaptive>& state : statesOf<T, kAdaptive>()) {
             const T tau{horizonOf(controller, state)};
             const Quaternion<T> q{attitudeOf(state)};
@@ -1549,12 +1574,14 @@ TEST_CASE_TEMPLATE(
             const Vec3<T> omega{omegaOf(state)};
             const Vec3<T> torque{state.torque_x(), state.torque_y(), state.torque_z()};
             const T lift{state.thrust() / kMass<T>};
-            const Vec3<T> alpha{over_inertia(torque - omega.cross(times_inertia(omega)))};
-            const Vec3<T> alpha_dot{over_inertia(
-                -(alpha.cross(times_inertia(omega)) + omega.cross(times_inertia(alpha)))
-            )};
             const Vec3<T> b{q.conjugated().rotate(up)};
             const Vec3<T> v1{-omega.cross(velocity) + up * lift - b * g - dragged(velocity)};
+            const Vec3<T> alpha{
+                over_inertia(torque + moment(velocity) - omega.cross(times_inertia(omega)))
+            };
+            const Vec3<T> alpha_dot{over_inertia(
+                moment(v1) - (alpha.cross(times_inertia(omega)) + omega.cross(times_inertia(alpha)))
+            )};
             const Vec3<T> v2{
                 -alpha.cross(velocity) - omega.cross(v1) + omega.cross(b) * g - dragged(v1)
             };
@@ -1743,6 +1770,7 @@ TEST_CASE_TEMPLATE(
         const DynamicsModel<T> dragged{withDrag(model)};
         const DynamicsModel<double> exact{
             static_cast<double>(dragged.mass()),
+            static_cast<double>(dragged.height()),
             static_cast<double>(dragged.inertia_xx()),
             static_cast<double>(dragged.inertia_yy()),
             static_cast<double>(dragged.inertia_zz()),
@@ -2395,8 +2423,10 @@ TEST_CASE_TEMPLATE(
 
     // The two runs above once more, the plant and the model of the controller both meeting the
     // body drag, and the reference flown under it: the drag tilts its thrust axis into the wind
-    // of the flight and raises its thrust (see referenceAttitudeOf()). The prediction carries the
-    // drag, so the loop is held to the same bounds as without it.
+    // of the flight and raises its thrust (see referenceAttitudeOf()), and its moment shifts the
+    // torques that turn it (see referenceControlOf()), though not its attitude, which the thrust
+    // axis sets. The prediction carries the drag and its moment, so the loop is held to the same
+    // bounds as without them, but for one: see FromOnTheReferenceWithDrag.
     const Controller<T, kAdaptive> dragged{controllerOf<T, kAdaptive>(draggedModel<T>())};
 
     SUBCASE("FromOffTheReferenceWithDrag") {
@@ -2440,8 +2470,17 @@ TEST_CASE_TEMPLATE(
         const Reference<T, kAdaptive> dragged_reference{referenceOf<T, kAdaptive>(
             h * static_cast<T>(kNumSteps) + kMaxPreview<T> + static_cast<T>(0.5), dragPerUnitMass()
         )};
-        const State<T, kAdaptive> start{onTheReference<T, kAdaptive>(dragPerUnitMass())};
-        const T settled_distance{static_cast<T>(0.02)};
+        // The moment of the drag follows the velocity, so the torques the reference takes ramp
+        // with its acceleration, -N v', where without the moment they barely change. The controls
+        // only move as the gradient of the cost drives them and hold still in the prediction, so
+        // they lag behind the ramp, by more the higher the hubs sit: with Runge-Kutta the loop
+        // stays within 0.3 cm of the simultaneous points without the moment and within 1.5 cm
+        // with it, and with forward Euler, whose own error adds to that, within 2.5 cm. Hence
+        // 3 cm here rather than the 2 cm of FromOnTheReference.
+        const State<T, kAdaptive> start{
+            onTheReference<T, kAdaptive>(dragPerUnitMass(), kHeight<double>)
+        };
+        const T settled_distance{static_cast<T>(0.03)};
         const ClosedLoop<T, kAdaptive> loop{
             runClosedLoop(dragged, start, dragged_reference, h, kNumSteps)
         };
@@ -2686,16 +2725,9 @@ TEST_CASE_TEMPLATE(
     SUBCASE("ControllerRejectsAModelWithoutGravity") {
         // The unit time of the cost, T0 = sqrt(L0 / g), is taken from gravity.
         const DynamicsModel<T> weightless{
-            kMass<T>,
-            kInertiaXx<T>,
-            kInertiaYy<T>,
-            kInertiaZz<T>,
-            static_cast<T>(0.0),
-            static_cast<T>(0.0),
-            static_cast<T>(0.0),
-            lowerBound<T>(),
-            upperBound<T>(),
-            static_cast<T>(0.0)
+            kMass<T>,        static_cast<T>(0.0), kInertiaXx<T>,       kInertiaYy<T>,
+            kInertiaZz<T>,   static_cast<T>(0.0), static_cast<T>(0.0), static_cast<T>(0.0),
+            lowerBound<T>(), upperBound<T>(),     static_cast<T>(0.0)
         };
         CHECK_THROWS_AS(
             static_cast<void>(controllerOf<T, kAdaptive>(weightless)), std::invalid_argument
