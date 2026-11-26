@@ -6,6 +6,4 @@ basjoo_cxx_library(
   DEPS
     zpp_bits
     bicycle_kinematics_model
-    math_dense_arithmetic_base
-    math_integrate_mode
 )
