@@ -5,7 +5,5 @@ basjoo_cxx_library(
     "dynamics_flow_controller.hpp"
   DEPS
     zpp_bits
-    math_dense_arithmetic_base
-    math_integrate_mode
     quadrotor_dynamics_model
 )

@@ -1,7 +1,7 @@
 /**
  * @file quadrotor/controllers/dynamics_flow_controller.hpp
  * @author Houchen Li (houchen_li@hotmail.com)
- * @brief Flow controller of DynamicsModel with a fixed or an adaptive preview horizon.
+ * @brief Tracking controller of DynamicsModel minimizing a preview cost by Gauss-Newton.
  * @version 0.1
  * @date 2026-11-13
  *
@@ -18,426 +18,107 @@
 #include <concepts>
 #include <cstddef>
 #include <format>
+#include <initializer_list>
 #include <limits>
-#include <mdspan>
 #include <span>
 #include <stdexcept>
 #include <utility>
 
 #include "zpp_bits.h"
 
-#include "basjoo/math/dense/dense_arithmetic_base.hpp"
-#include "basjoo/math/integrate_mode.hpp"
 #include "basjoo/quadrotor/models/dynamics_model.hpp"
 
 namespace basjoo::quadrotor {
 
 /**
- * @brief Plant state of DynamicsModel together with the four controls driving it and, when
- * Adaptive is true, the horizon they are steered over.
+ * @brief Tracking controller of DynamicsModel that picks the four controls minimizing a tracking
+ * cost over a preview horizon.
  *
- * x, y, z, u, v, w, qx, qy, qz, qw, omega_x, omega_y and omega_z are the plant state, the fields of
- * DynamicsModelState in its order, and torque_x, torque_y, torque_z and thrust the controls, the
- * fields of DynamicsModelControl. tau, present only when Adaptive is true, is the horizon of the
- * prediction the controls are steered by (see DynamicsFlowController::tangent()). The controls, and
- * the horizon where there is one, evolve over time alongside the plant, along the flow of
- * DynamicsFlowController::tangent(), which is what makes this a controller rather than a model.
+ * control() returns the torques and the thrust that, held over the horizon tau, lower towards its
+ * minimum within the bounds of the model the tracking cost
  *
- * The fields are stored flat, so that the state is a vector in the sense of VecArithmetic and the
- * integrators and the piecewise functions combine it field by field. Default construction gives
- * the default plant state, at rest at the origin under the identity attitude, with all four
- * controls zero and, where there is one, a horizon of one.
- */
-template <std::floating_point T, bool Adaptive = false>
-class DynamicsFlowControllerState;
-
-/**
- * @brief State of a DynamicsFlowController whose horizon is fixed: the plant state and the four
- * controls.
+ *     J = (w0 |Rr|^2 / L0^2 + w1 T0^2 |Rv|^2 / L0^2 + w2 |Rq|^2 + w3 T0^2 |Rw|^2) / 2,
+ *
+ * which compares a one step prediction of the plant over the horizon, the body drag of the model
+ * included, against the target state. Lengths are measured in L0 = sqrt(J_xx / m), speeds in
+ * L0 / T0 and angular velocities in 1 / T0, where T0 = sqrt(L0 / g), so every term is
+ * dimensionless: L0 and T0 are the length and the time the mass, the roll inertia and gravity make
+ * up, and L0 = g T0^2. Neither unit moves with the horizon. The prediction is the Taylor expansion
+ * of the flow of DynamicsModel under the four controls held over the horizon, each residual taken
+ * to the order at which every control that reaches it has appeared: the position to tau^4 and the
+ * body velocity to tau^3, where the torques first tilt the thrust, the attitude to tau^2 and the
+ * angular velocity to tau. The expansion is exact through those orders, the terms in which the
+ * thrust multiplies a torque included, which leaves every residual affine in the thrust for given
+ * torques and in the torques for a given thrust:
+ *
+ *     alpha = J^-1 (torque + N v - omega x J omega),
+ *     alpha' = J^-1 (N v' - alpha x J omega - omega x J alpha),
+ *     lift = thrust / m,   b = R^T e_z,   f = lift e_z - K v,
+ *     A = R f - g e_z,   A' = R (omega x f - K v'),
+ *     A'' = R (omega x (omega x f) + alpha x f - 2 omega x K v' - K v''),
+ *     v' = -omega x v + lift e_z - g b - K v,
+ *     v'' = -alpha x v - omega x v' + g omega x b - K v',
+ *     v''' = -alpha' x v - 2 alpha x v' - omega x v'' + g alpha x b - g omega x (omega x b)
+ *            - K v'',
+ *     q' = q (omega, 0) / 2,   q'' = q (alpha, 0) / 2 - |omega|^2 q / 4,
+ *     Rr = r - r_ref + tau R v + tau^2/2 A + tau^3/6 A' + tau^4/24 A'',
+ *     Rv = v - v_ref + tau v' + tau^2/2 v'' + tau^3/6 v''',
+ *     Rq = 2 (q + tau q' + tau^2/2 q'' - s q_ref),   Rw = omega - omega_ref + tau alpha.
+ *
+ * r is the position in the world frame, v the velocity in the body frame, q the attitude, a unit
+ * quaternion, omega the angular velocity in the body frame, J the inertia tensor, K = D / m the
+ * body drag of the model per unit mass, N = -h [e_z]x D the moment the drag exerts per unit body
+ * velocity, acting at the height h of the rotor hubs, so that N v = h e_z x (-D v), and f the force
+ * per unit mass that the thrust and the drag exert, in the body frame. The velocities are compared
+ * field by field, in the body frames of the prediction and of the target. s, the sign of
+ * q . q_ref, picks out of q_ref and -q_ref, one rotation either way, the one nearer the attitude,
+ * so that Rq is the difference of two neighbouring quaternions, about the angle between them in
+ * radians while that is small. The attitude of the target is taken as it comes, as an interpolated
+ * one is off unit norm. Without drag, under a fixed attitude and a constant thrust the prediction
+ * is exact outright; drag turns the velocity into an exponential decay, which the expansion follows
+ * through its orders only.
+ *
+ * The residuals are therefore bilinear in the controls, R = c + B torque + b thrust +
+ * thrust M torque, and exactly quadratic along any step d from the controls u,
+ * R(u + alpha d) = R0 + alpha R1 + alpha^2 R2, which makes J a quartic in alpha. control() takes
+ * kGaussNewtonIterations Gauss-Newton iterations from the initial control clamped into the bounds.
+ * Every iteration minimizes over the box of the bounds the quadratic model of J that the Jacobian
+ * of the residuals at u makes, by the primal active-set method on the Cholesky factor of its 4 x 4
+ * Gauss-Newton Hessian. That Hessian is positive definite for a positive w3 and a positive w0 + w1
+ * as long as the thrust reaches the position or the velocity, which only angular velocities of
+ * about 3 / tau undo. The iteration then moves along the step d to that minimizer as far, alpha
+ * within [0, 1], as J falls most, at the minimum of the quartic, found exactly. Large residuals
+ * make a full Gauss-Newton step overshoot, which would raise J and leave successive calls swinging
+ * between two controls; with the line search J never rises.
+ *
+ * In a closed loop the initial control is to be the result of the call before, which makes every
+ * call one real-time iteration (Diehl, Bock and Schloeder, 2005): the iterations carry on from call
+ * to call as the plant and the target move, and follow the minimizer as long as it moves little
+ * between the calls. Repeated calls on one state and target, each starting from the result of the
+ * one before, converge to the minimizer, and a call that starts at it stays there. The default
+ * initial control, zero, is a poor start, as it puts the thrust on its lower bound: the first call
+ * is better started from the hover thrust m g without torques.
+ *
+ * control() always returns controls within the bounds, which may be infinite on either side, and
+ * cost() clamps the controls it is handed into them before it weighs the prediction they make.
+ *
+ * The target is the state the reference reaches at the time the prediction looks ahead to, t + tau
+ * for a call at t. Waypoints sparser than the calls are to be interpolated at that time: the
+ * nearest waypoint lies up to half their spacing off it, which shifts the target along track.
  */
 template <std::floating_point T>
-class DynamicsFlowControllerState<T, false> final : public ::basjoo::math::DenseArithmeticBase {
-  public:
-    using value_type = T;
-    using size_type = std::size_t;
-    using index_type = std::size_t;
-    using rank_type = std::size_t;
-    using extents_type = std::extents<index_type, 17>;
-    using pointer = value_type*;
-    using const_pointer = const value_type*;
-
-    constexpr DynamicsFlowControllerState() noexcept = default;
-
-    // Every field set to v, the attitude included. Generic code builds the zero of a value type as
-    // value_type{0.0}.
-    constexpr explicit DynamicsFlowControllerState(value_type v) noexcept
-        : m_data{v, v, v, v, v, v, v, v, v, v, v, v, v, v, v, v, v} {}
-
-    // The fields in storage order, one parameter each.
-    // NOLINTBEGIN(readability-function-size)
-    constexpr DynamicsFlowControllerState(
-        value_type x, value_type y, value_type z, value_type u, value_type v, value_type w,
-        value_type qx, value_type qy, value_type qz, value_type qw, value_type omega_x,
-        value_type omega_y, value_type omega_z, value_type torque_x, value_type torque_y,
-        value_type torque_z, value_type thrust
-    ) noexcept
-        : m_data{x,  y,       z,       u,       v,        w,        qx,       qy,    qz,
-                 qw, omega_x, omega_y, omega_z, torque_x, torque_y, torque_z, thrust} {}
-    // NOLINTEND(readability-function-size)
-
-    [[using gnu: const, always_inline, leaf]]
-    static constexpr auto rank() noexcept -> rank_type {
-        return 1;
-    }
-
-    [[using gnu: const, always_inline, leaf]]
-    static constexpr auto extent([[maybe_unused]] rank_type r) noexcept -> index_type {
-        return size();
-    }
-
-    [[using gnu: const, always_inline, leaf]]
-    static constexpr auto size() noexcept -> size_type {
-        return 17;
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto data() noexcept -> pointer {
-        return m_data.data();
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto data() const noexcept -> const_pointer {
-        return m_data.data();
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto operator[](index_type i) noexcept -> value_type& {
-        return data()[i];
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto operator[](index_type i) const noexcept -> const value_type& {
-        return data()[i];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto x(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[0];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto y(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[1];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto z(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[2];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto u(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[3];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto v(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[4];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto w(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[5];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qx(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[6];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qy(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[7];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qz(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[8];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qw(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[9];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto omega_x(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[10];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto omega_y(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[11];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto omega_z(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[12];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto torque_x(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[13];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto torque_y(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[14];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto torque_z(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[15];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto thrust(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[16];
-    }
-
-  private:
-    friend zpp::bits::access;
-    using serialize = zpp::bits::members<1>;
-
-    // x, y, z, u, v, w, qx, qy, qz, qw, omega_x, omega_y, omega_z, torque_x, torque_y, torque_z and
-    // thrust, in this order.
-    std::array<value_type, 17> m_data{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                      1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-};
-
-/**
- * @brief State of a DynamicsFlowController whose horizon adapts: the plant state, the four
- * controls and the horizon.
- */
-template <std::floating_point T>
-class DynamicsFlowControllerState<T, true> final : public ::basjoo::math::DenseArithmeticBase {
-  public:
-    using value_type = T;
-    using size_type = std::size_t;
-    using index_type = std::size_t;
-    using rank_type = std::size_t;
-    using extents_type = std::extents<index_type, 18>;
-    using pointer = value_type*;
-    using const_pointer = const value_type*;
-
-    constexpr DynamicsFlowControllerState() noexcept = default;
-
-    // Every field set to v, the attitude and the horizon included. Generic code builds the zero of
-    // a value type as value_type{0.0}.
-    constexpr explicit DynamicsFlowControllerState(value_type v) noexcept
-        : m_data{v, v, v, v, v, v, v, v, v, v, v, v, v, v, v, v, v, v} {}
-
-    // The fields in storage order, one parameter each.
-    // NOLINTBEGIN(readability-function-size)
-    constexpr DynamicsFlowControllerState(
-        value_type x, value_type y, value_type z, value_type u, value_type v, value_type w,
-        value_type qx, value_type qy, value_type qz, value_type qw, value_type omega_x,
-        value_type omega_y, value_type omega_z, value_type torque_x, value_type torque_y,
-        value_type torque_z, value_type thrust, value_type tau
-    ) noexcept
-        : m_data{x,  y,       z,       u,       v,        w,        qx,       qy,     qz,
-                 qw, omega_x, omega_y, omega_z, torque_x, torque_y, torque_z, thrust, tau} {}
-    // NOLINTEND(readability-function-size)
-
-    [[using gnu: const, always_inline, leaf]]
-    static constexpr auto rank() noexcept -> rank_type {
-        return 1;
-    }
-
-    [[using gnu: const, always_inline, leaf]]
-    static constexpr auto extent([[maybe_unused]] rank_type r) noexcept -> index_type {
-        return size();
-    }
-
-    [[using gnu: const, always_inline, leaf]]
-    static constexpr auto size() noexcept -> size_type {
-        return 18;
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto data() noexcept -> pointer {
-        return m_data.data();
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto data() const noexcept -> const_pointer {
-        return m_data.data();
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto operator[](index_type i) noexcept -> value_type& {
-        return data()[i];
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr auto operator[](index_type i) const noexcept -> const value_type& {
-        return data()[i];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto x(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[0];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto y(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[1];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto z(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[2];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto u(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[3];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto v(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[4];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto w(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[5];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qx(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[6];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qy(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[7];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qz(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[8];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto qw(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[9];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto omega_x(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[10];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto omega_y(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[11];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto omega_z(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[12];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto torque_x(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[13];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto torque_y(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[14];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto torque_z(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[15];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto thrust(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[16];
-    }
-
-    template <typename Self>
-    [[using gnu: pure, always_inline]]
-    constexpr auto tau(this Self&& self) noexcept -> decltype(auto) {
-        return self.m_data[17];
-    }
-
-  private:
-    friend zpp::bits::access;
-    using serialize = zpp::bits::members<1>;
-
-    // x, y, z, u, v, w, qx, qy, qz, qw, omega_x, omega_y, omega_z, torque_x, torque_y, torque_z,
-    // thrust and tau, in this order.
-    std::array<value_type, 18> m_data{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                      1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0};
-};
-
-/**
- * @brief Tracking controller of DynamicsModel whose four controls flow down a tracking cost
- * alongside the plant.
- *
- * Every integrator steps the plant under the controls the state carries and steps the controls
- * along the preconditioned negative gradient of a cost that compares a one step prediction of the
- * plant over a horizon tau, the body drag of the model included, against a target (see
- * tangent()). With Adaptive false the horizon is a constant of the controller. With Adaptive true
- * it is a field of the state, kept within bounds the controller carries, and descends the same cost
- * alongside the controls, and at the horizon a state carries the controls are steered exactly as by
- * the controller with that fixed horizon.
- */
-template <std::floating_point T, bool Adaptive = false>
 class DynamicsFlowController final {
   public:
     using value_type = T;
     using model_type = ::basjoo::quadrotor::DynamicsModel<value_type>;
+    using state_type = model_type::state_type;
+    using control_type = model_type::control_type;
 
-    using state_type = DynamicsFlowControllerState<value_type, Adaptive>;
+    /**
+     * @brief Gauss-Newton iterations every call of control() takes, each with an exact line
+     * search.
+     */
+    static constexpr std::size_t kGaussNewtonIterations{1};
 
     DynamicsFlowController() noexcept = default;
     DynamicsFlowController(const DynamicsFlowController& other) noexcept = delete;
@@ -448,30 +129,46 @@ class DynamicsFlowController final {
     ~DynamicsFlowController() noexcept = default;
 
     /**
-     * @brief Builds a controller from the plant model, the four cost weights and the horizon.
+     * @brief Builds a controller from the plant model and the four cost weights.
      *
      * The model carries the mass, the height of the rotor hubs, the inertia, the body drag, the
      * hard bounds on the four controls and gravity, and model() hands it back. The weights weigh in
      * turn the position, body velocity, attitude and angular velocity residuals of the prediction
-     * against the target, so the controls of any target are ignored. Every term is made
-     * dimensionless by the length L0 = sqrt(J_xx / m) and the time T0 = sqrt(L0 / g) of the model
-     * before it is weighed, so the four weights are pure numbers and directly comparable with each
-     * other, which is why gravity has to be positive. One weight covers the three components of a
-     * vector together, which leaves the cost independent of how the world frame is turned about its
-     * vertical. See tangent() for the cost they enter.
+     * against the target. Every term is made dimensionless by the length L0 = sqrt(J_xx / m) and
+     * the time T0 = sqrt(L0 / g) of the model before it is weighed, so the four weights are pure
+     * numbers and directly comparable with each other, which is why gravity has to be positive. One
+     * weight covers the three components of a vector together, which leaves the cost independent
+     * of how the world frame is turned about its vertical. The weights have to be finite and
+     * non-negative, that of the angular velocity positive and those of the position and the
+     * velocity not both zero, which keeps the Gauss-Newton Hessian of J positive definite.
      */
     explicit DynamicsFlowController(
-        model_type model, std::span<const value_type, 4> weights, value_type tau
+        model_type model, std::span<const value_type, 4> weights
     ) noexcept(!BASJOO_CHECK_PARAMS)
-        requires(!Adaptive)
-        : m_model{std::move(model)}, m_tau{tau} {
+        : m_model{std::move(model)} {
+        std::ranges::copy_n(weights.begin(), 4, m_weights.begin());
 #if BASJOO_CHECK_PARAMS == 1
-        if (!(tau > 0.0)) [[unlikely]] {
+        const auto& [w0, w1, w2, w3]{m_weights};
+        if (!(std::isfinite(w0) && w0 >= 0.0 && std::isfinite(w1) && w1 >= 0.0 &&
+              std::isfinite(w2) && w2 >= 0.0 && std::isfinite(w3) && w3 >= 0.0)) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
                     "Invalid arguments detected! basjoo::quadrotor::DynamicsFlowController "
-                    "requires a positive horizon: tau = {0:f}.",
-                    tau
+                    "requires finite, non-negative weights: weights = [{0:f}, {1:f}, {2:f}, "
+                    "{3:f}].",
+                    w0, w1, w2, w3
+                )
+            );
+        }
+        if (!(w3 > 0.0 && w0 + w1 > 0.0)) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! basjoo::quadrotor::DynamicsFlowController "
+                    "requires a positive weight on the angular velocity residual and weights on "
+                    "the position and velocity residuals that are not both zero, which keep the "
+                    "Gauss-Newton Hessian of the cost positive definite: weights = [{0:f}, {1:f}, "
+                    "{2:f}, {3:f}].",
+                    w0, w1, w2, w3
                 )
             );
         }
@@ -486,47 +183,6 @@ class DynamicsFlowController final {
             );
         }
 #endif
-        std::ranges::copy_n(weights.begin(), 4, m_weights.begin());
-    }
-
-    /**
-     * @brief Builds a controller whose horizon adapts from the plant model, the four cost weights
-     * and the bounds the horizon is kept within.
-     *
-     * The horizon comes with the state instead, and the controls and the horizon of any target are
-     * ignored. The weights are those of the controller with a fixed horizon. The upper bound may be
-     * infinite, while a lower bound of zero leaves the horizon free to sink as far as the checks of
-     * the integrators let it.
-     */
-    explicit DynamicsFlowController(
-        model_type model, std::span<const value_type, 4> weights, value_type tau_lower_bound,
-        value_type tau_upper_bound
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        requires Adaptive
-        : m_model{std::move(model)}, m_tau_lower{tau_lower_bound}, m_tau_upper{tau_upper_bound} {
-#if BASJOO_CHECK_PARAMS == 1
-        if (!(0.0 <= tau_lower_bound && tau_lower_bound <= tau_upper_bound)) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! basjoo::quadrotor::DynamicsFlowController "
-                    "requires horizon bounds with 0 <= tau_lower_bound <= tau_upper_bound: "
-                    "tau_lower_bound = {0:f} while tau_upper_bound = {1:f}.",
-                    tau_lower_bound, tau_upper_bound
-                )
-            );
-        }
-        if (!(m_model.gravity() > 0.0)) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! basjoo::quadrotor::DynamicsFlowController "
-                    "requires a model with a positive gravity, which the unit time of its cost "
-                    "T0 = sqrt(L0 / g) is taken from: gravity = {0:f}.",
-                    m_model.gravity()
-                )
-            );
-        }
-#endif
-        std::ranges::copy_n(weights.begin(), 4, m_weights.begin());
     }
 
     [[using gnu: pure, always_inline]]
@@ -540,430 +196,244 @@ class DynamicsFlowController final {
     }
 
     /**
-     * @brief Horizon of the prediction the controls are steered by. Only a controller whose
-     * horizon is fixed has one of its own.
-     */
-    [[using gnu: pure, always_inline]]
-    constexpr auto tau() const noexcept -> value_type
-        requires(!Adaptive)
-    {
-        return m_tau;
-    }
-
-    /**
-     * @brief Lowest horizon a state is clamped to. Only a controller whose horizon adapts has one.
-     */
-    [[using gnu: pure, always_inline]]
-    constexpr auto tau_lower_bound() const noexcept -> value_type
-        requires Adaptive
-    {
-        return m_tau_lower;
-    }
-
-    /**
-     * @brief Highest horizon a state is clamped to. Only a controller whose horizon adapts has one.
-     */
-    [[using gnu: pure, always_inline]]
-    constexpr auto tau_upper_bound() const noexcept -> value_type
-        requires Adaptive
-    {
-        return m_tau_upper;
-    }
-
-    /**
-     * @brief Advances the closed loop by one step of length h with forward Euler.
+     * @brief Controls that lower the cost J against the target over the horizon tau towards its
+     * minimum within the bounds of the model, by kGaussNewtonIterations Gauss-Newton iterations
+     * from initial_control.
      *
-     * The plant, the controls and, when Adaptive is true, the horizon all take one Euler step
-     * along tangent() evaluated at the start of the step, which leaves the plant where
-     * DynamicsModel::forwardEuler() puts it under the controls the step starts with, its attitude
-     * normalized at the end of the step as there. The controls are then clamped into the bounds the
-     * model carries, and an adaptive horizon into the bounds of the controller. The horizon the
-     * step starts with has to span at least the step.
-     */
-    [[using gnu: always_inline]]
-    auto forwardEuler(
-        state_type initial_state, const state_type& target_state, value_type h
-    ) const noexcept(!BASJOO_CHECK_PARAMS) -> state_type {
-#if BASJOO_CHECK_PARAMS == 1
-        // |q|^2 within sqrt(epsilon) of one, about half the digits.
-        const value_type attitude_sqr{
-            initial_state.qx() * initial_state.qx() + initial_state.qy() * initial_state.qy() +
-            initial_state.qz() * initial_state.qz() + initial_state.qw() * initial_state.qw()
-        };
-        if (!(std::abs(attitude_sqr - static_cast<value_type>(1.0)) <=
-              std::sqrt(std::numeric_limits<value_type>::epsilon()))) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::forwardEuler() requires the "
-                    "attitude of initial_state to be a unit quaternion: |q|^2 = {0:f}.",
-                    attitude_sqr
-                )
-            );
-        }
-        if (h <= 0.0) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::forwardEuler() requires a positive "
-                    "time step: h = {0:f}.",
-                    h
-                )
-            );
-        }
-        if (!(horizonOf(initial_state) >= h)) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::forwardEuler() requires the "
-                    "horizon to span at least the time step: tau = {0:f} while h = {1:f}.",
-                    horizonOf(initial_state), h
-                )
-            );
-        }
-#endif
-        initial_state += tangent(initial_state, target_state, horizonOf(initial_state)) * h;
-        const value_type norm{std::sqrt(
-            initial_state.qx() * initial_state.qx() + initial_state.qy() * initial_state.qy() +
-            initial_state.qz() * initial_state.qz() + initial_state.qw() * initial_state.qw()
-        )};
-        initial_state.qx() /= norm;
-        initial_state.qy() /= norm;
-        initial_state.qz() /= norm;
-        initial_state.qw() /= norm;
-        initial_state.torque_x() = std::clamp(
-            initial_state.torque_x(), m_model.control_lower_bound().torque_x(),
-            m_model.control_upper_bound().torque_x()
-        );
-        initial_state.torque_y() = std::clamp(
-            initial_state.torque_y(), m_model.control_lower_bound().torque_y(),
-            m_model.control_upper_bound().torque_y()
-        );
-        initial_state.torque_z() = std::clamp(
-            initial_state.torque_z(), m_model.control_lower_bound().torque_z(),
-            m_model.control_upper_bound().torque_z()
-        );
-        initial_state.thrust() = std::clamp(
-            initial_state.thrust(), m_model.control_lower_bound().thrust(),
-            m_model.control_upper_bound().thrust()
-        );
-        if constexpr (Adaptive) {
-            initial_state.tau() = std::clamp(initial_state.tau(), m_tau_lower, m_tau_upper);
-        }
-        return initial_state;
-    }
-
-    /**
-     * @brief Advances the closed loop by one step of length h with the classic fourth order
-     * Runge-Kutta scheme.
-     *
-     * Unlike forwardEuler(), the controls and, when Adaptive is true, the horizon keep moving
-     * inside the step: every stage evaluates tangent() afresh on the state that stage has reached,
-     * so the plant at each stage runs under the controls of that stage, clamped into the bounds the
-     * model carries, as is the result of the step. The target is the point of the reference the
-     * horizon looks ahead to from the start of the step, and it is held over the step while the
-     * vehicle moves on towards it, so every stage looks ahead over its horizon, clamped into the
-     * bounds where it adapts, less its stage time, which is what is left to reach that point from
-     * where the stage sits. The stage time enters the stages alone: an adaptive horizon itself
-     * moves by its rate only, and is clamped into its bounds at the end of the step. The stages are
-     * left off unit norm, which tangent() takes, and only the attitude of the step is normalized.
-     * The horizon the step starts with has to span more than the step, which keeps the target
-     * ahead of the last stage as well.
-     *
-     * Only one target comes in per step, so against a reference that moves on over the step the
-     * closed loop is followed to first order in h only, as it is by forwardEuler(): fourth order
-     * would take the reference points the later stages look ahead to as well.
-     */
-    [[using gnu: always_inline]]
-    auto rungeKutta(
-        state_type initial_state, const state_type& target_state, value_type h
-    ) const noexcept(!BASJOO_CHECK_PARAMS) -> state_type {
-#if BASJOO_CHECK_PARAMS == 1
-        // |q|^2 within sqrt(epsilon) of one, about half the digits.
-        const value_type attitude_sqr{
-            initial_state.qx() * initial_state.qx() + initial_state.qy() * initial_state.qy() +
-            initial_state.qz() * initial_state.qz() + initial_state.qw() * initial_state.qw()
-        };
-        if (!(std::abs(attitude_sqr - static_cast<value_type>(1.0)) <=
-              std::sqrt(std::numeric_limits<value_type>::epsilon()))) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::rungeKutta() requires the attitude "
-                    "of initial_state to be a unit quaternion: |q|^2 = {0:f}.",
-                    attitude_sqr
-                )
-            );
-        }
-        if (h <= 0.0) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::rungeKutta() requires a positive "
-                    "time step: h = {0:f}.",
-                    h
-                )
-            );
-        }
-        if (!(horizonOf(initial_state) > h)) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::rungeKutta() requires the horizon "
-                    "to span more than the time step: tau = {0:f} while h = {1:f}.",
-                    horizonOf(initial_state), h
-                )
-            );
-        }
-#endif
-        const state_type k1{tangent(initial_state, target_state, horizonOf(initial_state)) * h};
-        const state_type s2{initial_state + k1 * kHalf};
-        const state_type k2{tangent(s2, target_state, horizonOf(s2) - h * kHalf) * h};
-        const state_type s3{initial_state + k2 * kHalf};
-        const state_type k3{tangent(s3, target_state, horizonOf(s3) - h * kHalf) * h};
-        const state_type s4{initial_state + k3};
-        const state_type k4{tangent(s4, target_state, horizonOf(s4) - h) * h};
-        initial_state += k1 * kSixth + k2 * kThird + k3 * kThird + k4 * kSixth;
-        const value_type norm{std::sqrt(
-            initial_state.qx() * initial_state.qx() + initial_state.qy() * initial_state.qy() +
-            initial_state.qz() * initial_state.qz() + initial_state.qw() * initial_state.qw()
-        )};
-        initial_state.qx() /= norm;
-        initial_state.qy() /= norm;
-        initial_state.qz() /= norm;
-        initial_state.qw() /= norm;
-        initial_state.torque_x() = std::clamp(
-            initial_state.torque_x(), m_model.control_lower_bound().torque_x(),
-            m_model.control_upper_bound().torque_x()
-        );
-        initial_state.torque_y() = std::clamp(
-            initial_state.torque_y(), m_model.control_lower_bound().torque_y(),
-            m_model.control_upper_bound().torque_y()
-        );
-        initial_state.torque_z() = std::clamp(
-            initial_state.torque_z(), m_model.control_lower_bound().torque_z(),
-            m_model.control_upper_bound().torque_z()
-        );
-        initial_state.thrust() = std::clamp(
-            initial_state.thrust(), m_model.control_lower_bound().thrust(),
-            m_model.control_upper_bound().thrust()
-        );
-        if constexpr (Adaptive) {
-            initial_state.tau() = std::clamp(initial_state.tau(), m_tau_lower, m_tau_upper);
-        }
-        return initial_state;
-    }
-
-    /**
-     * @brief Marches the state through a sequence of steps with the chosen integrator.
-     *
-     * Step i tracks target_states[i] over hs[i]. An empty trace records nothing. Otherwise it has
-     * to hold one more state than there are steps: trace[0] receives the initial state and
-     * trace[i + 1] the state after step i, so the last element equals the return value.
-     */
-    template <::basjoo::math::IntegrateMode Mode>
-    auto evolve(
-        state_type initial_state, std::span<const state_type> target_states,
-        std::span<const value_type> hs, std::span<state_type> trace = {}
-    ) const noexcept(!BASJOO_CHECK_PARAMS) -> state_type {
-#if BASJOO_CHECK_PARAMS == 1
-        if (target_states.size() != hs.size()) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::evolve() requires the two input "
-                    "spans to have identical sizes: target_states.size() = {0:d} while hs.size() = "
-                    "{1:d}.",
-                    target_states.size(), hs.size()
-                )
-            );
-        }
-        if (!trace.empty() && trace.size() != target_states.size() + 1) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! "
-                    "basjoo::quadrotor::DynamicsFlowController::evolve() requires the trace to be "
-                    "empty or one longer than the inputs: trace.size() = {0:d} while "
-                    "target_states.size() = {1:d}.",
-                    trace.size(), target_states.size()
-                )
-            );
-        }
-#endif
-        const std::size_t size{target_states.size()};
-        const bool tracing{!trace.empty()};
-        if (tracing) {
-            trace[0] = initial_state;
-        }
-        for (std::size_t i{0}; i < size; ++i) {
-            if constexpr (Mode == ::basjoo::math::IntegrateMode::FORWARD_EULER) {
-                initial_state = forwardEuler(std::move(initial_state), target_states[i], hs[i]);
-            } else if constexpr (Mode == ::basjoo::math::IntegrateMode::RUNGE_KUTTA) {
-                initial_state = rungeKutta(std::move(initial_state), target_states[i], hs[i]);
-            } else {
-                static_assert(false, "Unknown basjoo::math::IntegrateMode.");
-            }
-            if (tracing) {
-                trace[i + 1] = initial_state;
-            }
-        }
-        return initial_state;
-    }
-
-    /**
-     * @brief Tangent vector of the closed loop flow at the given state.
-     *
-     * State doubles as its own tangent space here, so the returned object is not a state. Its
-     * first thirteen fields are the plant flow, the same as DynamicsModel::tangent() returns under
-     * the four controls of the given state. Its four control fields, and its tau field when
-     * Adaptive is true, carry the controller down the tracking cost
-     *
-     *     J = (w0 |Rr|^2 / L0^2 + w1 T0^2 |Rv|^2 / L0^2 + w2 |Rq|^2 + w3 T0^2 |Rw|^2) / 2,
-     *
-     * which compares a one step prediction of the plant over the horizon tau against the target
-     * state, ignoring the controls and the horizon of the target. Lengths are measured in
-     * L0 = sqrt(J_xx / m), speeds in L0 / T0 and angular velocities in 1 / T0, where
-     * T0 = sqrt(L0 / g), so every term is dimensionless: L0 and T0 are the length and the time the
-     * mass, the roll inertia and gravity make up, and L0 = g T0^2. Neither unit moves with the
-     * horizon. The prediction is the Taylor expansion of the flow of DynamicsModel under the four
-     * controls held over the horizon, each residual taken to the order at which every control that
-     * reaches it has appeared: the position to tau^4 and the body velocity to tau^3, where the
-     * torques first tilt the thrust, the attitude to tau^2 and the angular velocity to tau. The
-     * expansion is exact through those orders, the terms in which the thrust multiplies a torque
-     * included, which leaves every residual affine in the thrust for given torques and in the
-     * torques for a given thrust:
-     *
-     *     alpha = J^-1 (torque + N v - omega x J omega),
-     *     alpha' = J^-1 (N v' - alpha x J omega - omega x J alpha),
-     *     lift = thrust / m,   b = R^T e_z,   f = lift e_z - K v,
-     *     A = R f - g e_z,   A' = R (omega x f - K v'),
-     *     A'' = R (omega x (omega x f) + alpha x f - 2 omega x K v' - K v''),
-     *     v' = -omega x v + lift e_z - g b - K v,
-     *     v'' = -alpha x v - omega x v' + g omega x b - K v',
-     *     v''' = -alpha' x v - 2 alpha x v' - omega x v'' + g alpha x b - g omega x (omega x b)
-     *            - K v'',
-     *     q' = q (omega, 0) / 2,   q'' = q (alpha, 0) / 2 - |omega|^2 q / 4,
-     *     Rr = r - r_ref + tau R v + tau^2/2 A + tau^3/6 A' + tau^4/24 A'',
-     *     Rv = v - v_ref + tau v' + tau^2/2 v'' + tau^3/6 v''',
-     *     Rq = 2 (q + tau q' + tau^2/2 q'' - s q_ref),   Rw = omega - omega_ref + tau alpha.
-     *
-     * r is the position in the world frame, v the velocity in the body frame, q the attitude,
-     * omega the angular velocity in the body frame, J the inertia tensor, K = D / m the body drag
-     * of the model per unit mass, N = -h [e_z]x D the moment the drag exerts per unit body
-     * velocity, acting at the height h of the rotor hubs, so that N v = h e_z x (-D v), and f the
-     * force per unit mass that the thrust and the drag exert, in the body frame. The velocities are
-     * compared field by field, in the body frames of the prediction and of the target. s, the sign
-     * of q . q_ref, picks out of q_ref and -q_ref, one rotation either way, the one nearer the
-     * attitude, so that Rq is the difference of two neighbouring quaternions, about the angle
-     * between them in radians while that is small. Without drag, under a fixed attitude and a
-     * constant thrust the prediction is exact outright; drag turns the velocity into an exponential
-     * decay, which the expansion follows through its orders only.
-     *
-     * The controls follow the preconditioned negative gradient
-     *
-     *     d(torque_i)/dt = -(J_ii^2 / (T0^2 tau^3)) dJ/d(torque_i),
-     *     d(thrust)/dt = -(m^2 g^2 T0^2 / tau^3) dJ/d(thrust):
-     *
-     * an Euler step of length h moves a torque by exactly w3 h / tau times the Newton step of the
-     * angular velocity term alone, and, while the vehicle neither rotates nor is torqued and meets
-     * no drag along its z axis, the thrust by w1 h / tau times that of the velocity term alone, so
-     * a unit weight is a full Newton step once the step spans the whole horizon. In the
-     * dimensionless controls torque_i T0^2 / J_ii and thrust / (m g) and the dimensionless time
-     * t / T0, all four preconditioners read (T0 / tau)^3. Without drag, measured in L0 and T0, the
-     * closed loop about hover depends on the weights and on tau / T0 alone: the inertias cancel
-     * against the preconditioners, and gravity comes to one; drag adds K T0. Its horizontal part
-     * runs from the torques through the angular velocity and the attitude into the position, which
-     * the position term reaches at tau^4 / 24 only, so the velocity and attitude terms are what
-     * damp it. At tau = 2.5 T0, unit weights leave the loop all but undamped, its slowest mode
-     * decaying as exp(-0.008 t / T0), while the weights 0.1, 1.5, 6.5 and 0.2 leave its slowest
-     * mode decaying as exp(-0.061 t / T0) and no pair damped at a ratio below 0.59. Nothing holds
-     * the controls back but the residuals they feed into, so an Euler step needs the horizon to
-     * outlast it: along a vertical line with the velocity weighed alone and no drag, the vertical
-     * velocity error decays under forwardEuler() only for tau > h, which is why that takes no
-     * horizon shorter than the step.
-     *
-     * When Adaptive is true the horizon descends the same cost,
-     *
-     *     dtau/dt = -tau dJ/dtau,
-     *
-     * preconditioned by itself, and every integrator clamps it into [tau_lower_bound(),
-     * tau_upper_bound()] at the end of a step, as tangent() and cost() clamp the horizon of the
-     * state before they use it. As the units do not move with the horizon, dJ/dtau weighs the
-     * residuals against their derivatives by the horizon alone. Off the reference those are large,
-     * so the horizon runs to a bound within a fraction of a second and tends to stay on one while
-     * the offset closes: there the bounds set the horizon rather than the flow. Nothing in the cost
-     * ties the horizon to the time the target actually lies ahead: without drag, flying level and
-     * straight at a target with its velocity and attitude, without rotating, at the hover thrust
-     * and without torques, a distance d short of it, tau = d / |v| zeroes every residual and all
-     * five rates whatever d. The loop therefore does not close an along track offset, and the
-     * horizon takes it up instead, as far as its bounds let it. A caller that takes the target the
-     * horizon of the state ahead along the reference, rather than a fixed time ahead, ties the two
-     * together, and the loop then does close the offset.
-     *
-     * Waypoints sparser than the step are to be interpolated at the time the horizon looks ahead
-     * to: the nearest waypoint lies up to half their spacing off that time, which shifts the target
-     * along track, and an adaptive horizon takes that offset up like any other.
-     *
-     * Both the plant and the cost act on the four controls of the given state clamped into the
-     * bounds the model carries and, when Adaptive is true, on its horizon clamped into the bounds
-     * of the controller: whatever the caller hands in, and however far an intermediate stage of
-     * rungeKutta() has wandered, the flow comes out as it would at the state within the bounds.
-     */
-    [[using gnu: always_inline]]
-    auto tangent(const state_type& state, const state_type& target_state) const noexcept(
-        !Adaptive || !BASJOO_CHECK_PARAMS
-    ) -> state_type {
-        return tangent(state, target_state, horizonOf(state));
-    }
-
-    /**
-     * @brief Tracking cost J that tangent() carries the controller down, at the given state against
-     * the target.
-     *
-     * J compares the one step prediction over the horizon, the controller's own or, when Adaptive
-     * is true, the one the state carries, against the target state, whose controls and horizon it
-     * ignores. tangent() lists its terms and the residuals they weigh. As there, the four controls
-     * of the given state enter clamped into the bounds the model carries, and an adaptive horizon
-     * clamped into the bounds of the controller.
+     * initial_control is clamped into the bounds first, and J of the result never exceeds J there.
+     * In a closed loop it is to be the result of the call before (see the class documentation).
+     * tau has to be positive and the attitude of the state a unit quaternion, while the target is
+     * taken as it comes.
      */
     [[using gnu: flatten, leaf]]
-    auto cost(const state_type& state, const state_type& target_state) const noexcept(
-        !Adaptive || !BASJOO_CHECK_PARAMS
-    ) -> value_type {
+    auto control(
+        const state_type& state, const state_type& target_state, value_type tau,
+        const control_type& initial_control = control_type{}
+    ) const noexcept(!BASJOO_CHECK_PARAMS) -> control_type {
 #if BASJOO_CHECK_PARAMS == 1
-        if constexpr (Adaptive) {
-            if (!(horizonOf(state) > 0.0)) [[unlikely]] {
-                throw std::invalid_argument(
-                    std::format(
-                        "Invalid arguments detected! "
-                        "basjoo::quadrotor::DynamicsFlowController::cost() requires a positive "
-                        "horizon: tau = {0:f}.",
-                        horizonOf(state)
-                    )
-                );
-            }
+        if (!(std::isfinite(tau) && tau > 0.0)) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! "
+                    "basjoo::quadrotor::DynamicsFlowController::control() requires a finite, "
+                    "positive horizon: tau = {0:f}.",
+                    tau
+                )
+            );
+        }
+        // |q|^2 within sqrt(epsilon) of one, about half the digits.
+        const value_type attitude_sqr{
+            state.qx() * state.qx() + state.qy() * state.qy() + state.qz() * state.qz() +
+            state.qw() * state.qw()
+        };
+        if (!(std::abs(attitude_sqr - static_cast<value_type>(1.0)) <=
+              std::sqrt(std::numeric_limits<value_type>::epsilon()))) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! "
+                    "basjoo::quadrotor::DynamicsFlowController::control() requires the attitude "
+                    "of state to be a unit quaternion: |q|^2 = {0:f}.",
+                    attitude_sqr
+                )
+            );
+        }
+        if (!(std::isfinite(initial_control.torque_x()) &&
+              std::isfinite(initial_control.torque_y()) &&
+              std::isfinite(initial_control.torque_z()) && std::isfinite(initial_control.thrust())))
+            [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! "
+                    "basjoo::quadrotor::DynamicsFlowController::control() requires a finite "
+                    "initial_control: torque_x = {0:f}, torque_y = {1:f}, torque_z = {2:f}, "
+                    "thrust = {3:f}.",
+                    initial_control.torque_x(), initial_control.torque_y(),
+                    initial_control.torque_z(), initial_control.thrust()
+                )
+            );
         }
 #endif
-        const value_type tau{horizonOf(state)};
-        const Expansion expansion{expand(state, target_state, tau)};
+        const control_type& lower{m_model.control_lower_bound()};
+        const control_type& upper{m_model.control_upper_bound()};
+        control_type controls{
+            std::clamp(initial_control.torque_x(), lower.torque_x(), upper.torque_x()),
+            std::clamp(initial_control.torque_y(), lower.torque_y(), upper.torque_y()),
+            std::clamp(initial_control.torque_z(), lower.torque_z(), upper.torque_z()),
+            std::clamp(initial_control.thrust(), lower.thrust(), upper.thrust())
+        };
+        for (std::size_t iteration{0}; iteration < kGaussNewtonIterations; ++iteration) {
+            const Expansion expansion{expand(state, target_state, tau, controls)};
+            const Residuals& r0{expansion.value};
+            const Residuals& by_x{expansion.by_torque_x};
+            const Residuals& by_y{expansion.by_torque_y};
+            const Residuals& by_z{expansion.by_torque_z};
+            const Residuals& by_t{expansion.by_thrust};
+            const value_type h_xy{weigh(by_x, by_y)};
+            const value_type h_xz{weigh(by_x, by_z)};
+            const value_type h_xt{weigh(by_x, by_t)};
+            const value_type h_yz{weigh(by_y, by_z)};
+            const value_type h_yt{weigh(by_y, by_t)};
+            const value_type h_zt{weigh(by_z, by_t)};
+            const matrix_type hessian{weigh(by_x, by_x), h_xy, h_xz, h_xt, h_xy,
+                                      weigh(by_y, by_y), h_yz, h_yt, h_xz, h_yz,
+                                      weigh(by_z, by_z), h_zt, h_xt, h_yt, h_zt,
+                                      weigh(by_t, by_t)};
+            const vector_type gradient{
+                weigh(r0, by_x), weigh(r0, by_y), weigh(r0, by_z), weigh(r0, by_t)
+            };
+            // The Gauss-Newton step d within the bounds and the residuals along it: R1 = A d, and
+            // R2 = R(u + d) - R0 - R1 from the residuals at the end of the step.
+            const control_type full{boxQp(hessian, gradient, controls, lower, upper)};
+            const value_type dx{full.torque_x() - controls.torque_x()};
+            const value_type dy{full.torque_y() - controls.torque_y()};
+            const value_type dz{full.torque_z() - controls.torque_z()};
+            const value_type dt{full.thrust() - controls.thrust()};
+            const Residuals r1{
+                .x = dx * by_x.x + dy * by_y.x + dz * by_z.x + dt * by_t.x,
+                .y = dx * by_x.y + dy * by_y.y + dz * by_z.y + dt * by_t.y,
+                .z = dx * by_x.z + dy * by_y.z + dz * by_z.z + dt * by_t.z,
+                .u = dx * by_x.u + dy * by_y.u + dz * by_z.u + dt * by_t.u,
+                .v = dx * by_x.v + dy * by_y.v + dz * by_z.v + dt * by_t.v,
+                .w = dx * by_x.w + dy * by_y.w + dz * by_z.w + dt * by_t.w,
+                .qx = dx * by_x.qx + dy * by_y.qx + dz * by_z.qx + dt * by_t.qx,
+                .qy = dx * by_x.qy + dy * by_y.qy + dz * by_z.qy + dt * by_t.qy,
+                .qz = dx * by_x.qz + dy * by_y.qz + dz * by_z.qz + dt * by_t.qz,
+                .qw = dx * by_x.qw + dy * by_y.qw + dz * by_z.qw + dt * by_t.qw,
+                .omega_x =
+                    dx * by_x.omega_x + dy * by_y.omega_x + dz * by_z.omega_x + dt * by_t.omega_x,
+                .omega_y =
+                    dx * by_x.omega_y + dy * by_y.omega_y + dz * by_z.omega_y + dt * by_t.omega_y,
+                .omega_z =
+                    dx * by_x.omega_z + dy * by_y.omega_z + dz * by_z.omega_z + dt * by_t.omega_z
+            };
+            const Expansion at_full{expand(state, target_state, tau, full)};
+            const Residuals& rf{at_full.value};
+            const Residuals r2{
+                .x = rf.x - r0.x - r1.x,
+                .y = rf.y - r0.y - r1.y,
+                .z = rf.z - r0.z - r1.z,
+                .u = rf.u - r0.u - r1.u,
+                .v = rf.v - r0.v - r1.v,
+                .w = rf.w - r0.w - r1.w,
+                .qx = rf.qx - r0.qx - r1.qx,
+                .qy = rf.qy - r0.qy - r1.qy,
+                .qz = rf.qz - r0.qz - r1.qz,
+                .qw = rf.qw - r0.qw - r1.qw,
+                .omega_x = rf.omega_x - r0.omega_x - r1.omega_x,
+                .omega_y = rf.omega_y - r0.omega_y - r1.omega_y,
+                .omega_z = rf.omega_z - r0.omega_z - r1.omega_z
+            };
+            const value_type alpha{stepLength(
+                weigh(r0, r1), weigh(r1, r1) + kTwo * weigh(r0, r2), weigh(r1, r2), weigh(r2, r2)
+            )};
+            // The full step keeps the bounds boxQp() holds exact. A shorter one stays inside the
+            // box, which is convex, but for rounding, and none at all leaves the controls as they
+            // are.
+            controls =
+                alpha == kOne
+                    ? full
+                    : control_type{
+                          std::clamp(
+                              controls.torque_x() + alpha * dx, lower.torque_x(), upper.torque_x()
+                          ),
+                          std::clamp(
+                              controls.torque_y() + alpha * dy, lower.torque_y(), upper.torque_y()
+                          ),
+                          std::clamp(
+                              controls.torque_z() + alpha * dz, lower.torque_z(), upper.torque_z()
+                          ),
+                          std::clamp(controls.thrust() + alpha * dt, lower.thrust(), upper.thrust())
+                      };
+        }
+        return controls;
+    }
+
+    /**
+     * @brief Tracking cost J of the given controls against the target over the horizon tau.
+     *
+     * J compares the one step prediction over tau under the controls, clamped into the bounds of
+     * the model, against the target state; the controls default to zero. The class documentation
+     * lists its terms and the residuals they weigh. The arguments are held to what control()
+     * requires.
+     */
+    [[using gnu: flatten, leaf]]
+    auto cost(
+        const state_type& state, const state_type& target_state, value_type tau,
+        const control_type& control = control_type{}
+    ) const noexcept(!BASJOO_CHECK_PARAMS) -> value_type {
+#if BASJOO_CHECK_PARAMS == 1
+        if (!(std::isfinite(tau) && tau > 0.0)) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! "
+                    "basjoo::quadrotor::DynamicsFlowController::cost() requires a finite, "
+                    "positive horizon: tau = {0:f}.",
+                    tau
+                )
+            );
+        }
+        // |q|^2 within sqrt(epsilon) of one, about half the digits.
+        const value_type attitude_sqr{
+            state.qx() * state.qx() + state.qy() * state.qy() + state.qz() * state.qz() +
+            state.qw() * state.qw()
+        };
+        if (!(std::abs(attitude_sqr - static_cast<value_type>(1.0)) <=
+              std::sqrt(std::numeric_limits<value_type>::epsilon()))) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! "
+                    "basjoo::quadrotor::DynamicsFlowController::cost() requires the attitude of "
+                    "state to be a unit quaternion: |q|^2 = {0:f}.",
+                    attitude_sqr
+                )
+            );
+        }
+        if (!(std::isfinite(control.torque_x()) && std::isfinite(control.torque_y()) &&
+              std::isfinite(control.torque_z()) && std::isfinite(control.thrust()))) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! "
+                    "basjoo::quadrotor::DynamicsFlowController::cost() requires a finite control: "
+                    "torque_x = {0:f}, torque_y = {1:f}, torque_z = {2:f}, thrust = {3:f}.",
+                    control.torque_x(), control.torque_y(), control.torque_z(), control.thrust()
+                )
+            );
+        }
+#endif
+        const Expansion expansion{expand(state, target_state, tau, control)};
         return kHalf * weigh(expansion.value, expansion.value);
     }
 
   private:
     friend zpp::bits::access;
-    using serialize = zpp::bits::members<5>;
+    using serialize = zpp::bits::members<2>;
+
+    static constexpr std::size_t kNumControls{4};
+    // The active-set method of boxQp() took three iterations at most on the tens of thousands of
+    // problems it was tried on, which this cap leaves ample room above.
+    static constexpr std::size_t kMaxActiveSetIterations{4 * kNumControls + 8};
+    // Halvings of the bisection in stepLength(), which take an interval of length one down to
+    // about the rounding of value_type.
+    static constexpr std::size_t kBisections{std::same_as<value_type, float> ? 24 : 50};
+
+    // The four controls torque_x, torque_y, torque_z and thrust as a vector, and a matrix over
+    // them, stored row by row.
+    using vector_type = std::array<value_type, kNumControls>;
+    using matrix_type = std::array<value_type, kNumControls * kNumControls>;
 
     static constexpr value_type kHalf{static_cast<value_type>(0.5)};
     static constexpr value_type kQuarter{static_cast<value_type>(0.25)};
-    static constexpr value_type kThird{static_cast<value_type>(1.0 / 3.0)};
     static constexpr value_type kSixth{static_cast<value_type>(1.0 / 6.0)};
     static constexpr value_type kTwentyFourth{static_cast<value_type>(1.0 / 24.0)};
+    static constexpr value_type kTwoThirds{static_cast<value_type>(2.0 / 3.0)};
     static constexpr value_type kOne{static_cast<value_type>(1.0)};
     static constexpr value_type kTwo{static_cast<value_type>(2.0)};
+    static constexpr value_type kThree{static_cast<value_type>(3.0)};
+    static constexpr value_type kSix{static_cast<value_type>(6.0)};
 
     /**
-     * @brief One value per plant field: a residual of the prediction, a partial derivative of the
-     * residuals, or the plant flow.
+     * @brief One value per plant field: a residual of the prediction or a partial derivative of the
+     * residuals.
      */
     struct Residuals final {
         value_type x{0.0};
@@ -982,41 +452,24 @@ class DynamicsFlowController final {
     };
 
     /**
-     * @brief What expand() derives at a state: the plant flow, the residuals at the horizon and
-     * their partial derivatives by the four controls and by the horizon, the last left at zero
-     * unless Adaptive is true.
+     * @brief What expand() derives: the residuals at the horizon and their partial derivatives by
+     * the four controls.
      */
     struct Expansion final {
-        Residuals flow{};
         Residuals value{};
         Residuals by_torque_x{};
         Residuals by_torque_y{};
         Residuals by_torque_z{};
         Residuals by_thrust{};
-        Residuals by_tau{};
     };
-
-    /**
-     * @brief Horizon the prediction runs over at the given state: the controller's own, or the one
-     * the state carries, clamped into the bounds of the controller, when Adaptive is true.
-     */
-    [[using gnu: pure, always_inline]]
-    constexpr auto horizonOf([[maybe_unused]] const state_type& state) const noexcept
-        -> value_type {
-        if constexpr (Adaptive) {
-            return std::clamp(state.tau(), m_tau_lower, m_tau_upper);
-        } else {
-            return m_tau;
-        }
-    }
 
     /**
      * @brief Weighted inner product of two sets of residuals, lengths measured in L0 and times in
      * T0 of the model.
      *
      * weigh(R, R) is twice the cost J. Paired with a partial derivative of the residuals by a
-     * control, or by the horizon, it is the matching partial derivative of J, as neither unit
-     * moves with the horizon.
+     * control it is the matching partial derivative of J, and two such partial derivatives make up
+     * the matching entry of the Gauss-Newton Hessian of J.
      */
     [[using gnu: pure, always_inline]]
     auto weigh(const Residuals& lhs, const Residuals& rhs) const noexcept -> value_type {
@@ -1035,36 +488,34 @@ class DynamicsFlowController final {
     }
 
     /**
-     * @brief Residuals of the prediction over tau against the target, their partial derivatives
-     * and the plant flow, all under the four controls of the state clamped into the bounds.
+     * @brief Residuals of the prediction over tau against the target and their partial derivatives
+     * by the four controls, the controls clamped into the bounds.
      *
      * Every residual is a polynomial of degree four at most in tau whose coefficients are affine in
      * the thrust for given torques and in the torques for a given thrust, so its partial derivative
-     * by a control follows from those of the coefficients, taken at the other controls of the
-     * state, and its derivative by the horizon, which only an adaptive horizon needs, from the
-     * powers of tau. The coefficients of tau make up the plant flow itself, which tangent() hands
-     * on as it is. The rotation and the plant flow are spelled out as DynamicsModel::tangent()
-     * spells them.
+     * by a control follows from those of the coefficients, taken at the other controls. The
+     * rotation and the plant flow are spelled out as DynamicsModel::tangent() spells them.
      */
     // NOLINTBEGIN(readability-function-size)
     [[using gnu: pure, always_inline]]
     auto expand(
-        const state_type& state, const state_type& target_state, value_type tau
+        const state_type& state, const state_type& target_state, value_type tau,
+        const control_type& control
     ) const noexcept -> Expansion {
         const value_type torque_x{std::clamp(
-            state.torque_x(), m_model.control_lower_bound().torque_x(),
+            control.torque_x(), m_model.control_lower_bound().torque_x(),
             m_model.control_upper_bound().torque_x()
         )};
         const value_type torque_y{std::clamp(
-            state.torque_y(), m_model.control_lower_bound().torque_y(),
+            control.torque_y(), m_model.control_lower_bound().torque_y(),
             m_model.control_upper_bound().torque_y()
         )};
         const value_type torque_z{std::clamp(
-            state.torque_z(), m_model.control_lower_bound().torque_z(),
+            control.torque_z(), m_model.control_lower_bound().torque_z(),
             m_model.control_upper_bound().torque_z()
         )};
         const value_type thrust{std::clamp(
-            state.thrust(), m_model.control_lower_bound().thrust(),
+            control.thrust(), m_model.control_lower_bound().thrust(),
             m_model.control_upper_bound().thrust()
         )};
         const value_type m{m_model.mass()};
@@ -1309,9 +760,7 @@ class DynamicsFlowController final {
 
         const value_type tau2{tau * tau};
         const value_type tau4{tau2 * tau2};
-        Expansion expansion{
-            .flow =
-                {vx, vy, vz, v1_x, v1_y, v1_z, q1_x, q1_y, q1_z, q1_w, alpha_x, alpha_y, alpha_z},
+        return Expansion{
             .value =
                 {state.x() - target_state.x() +
                      tau * (vx + tau * (kHalf * a0_x +
@@ -1369,126 +818,266 @@ class DynamicsFlowController final {
             // dv''' = (omega x (omega x e_z) - 2 alpha x e_z + omega x K e_z + K (omega x e_z) +
             // K^2 e_z) / m; neither the attitude nor the angular velocity depends on it, as
             // N e_z = 0 leaves its share of v' out of alpha'.
-            .by_thrust =
-                {tau2 * (kHalf * r02 + tau * (kSixth * c1_x + tau * kTwentyFourth * c2_x)) / m,
-                 tau2 * (kHalf * r12 + tau * (kSixth * c1_y + tau * kTwentyFourth * c2_y)) / m,
-                 tau2 * (kHalf * r22 + tau * (kSixth * c1_z + tau * kTwentyFourth * c2_z)) / m,
-                 tau2 *
-                     (-kHalf * omega_y +
-                      tau * kSixth *
-                          (omega_x * omega_z - kTwo * alpha_y + (drag_z + drag_x) * omega_y)) /
-                     m,
-                 tau2 *
-                     (kHalf * omega_x +
-                      tau * kSixth *
-                          (omega_y * omega_z + kTwo * alpha_x - (drag_z + drag_y) * omega_x)) /
-                     m,
-                 tau * (kOne + tau * (-kHalf * drag_z + tau * kSixth * e2_z)) / m,
-                 static_cast<value_type>(0.0), static_cast<value_type>(0.0),
-                 static_cast<value_type>(0.0), static_cast<value_type>(0.0),
-                 static_cast<value_type>(0.0), static_cast<value_type>(0.0),
-                 static_cast<value_type>(0.0)},
-            .by_tau = {}
+            .by_thrust = {
+                tau2 * (kHalf * r02 + tau * (kSixth * c1_x + tau * kTwentyFourth * c2_x)) / m,
+                tau2 * (kHalf * r12 + tau * (kSixth * c1_y + tau * kTwentyFourth * c2_y)) / m,
+                tau2 * (kHalf * r22 + tau * (kSixth * c1_z + tau * kTwentyFourth * c2_z)) / m,
+                tau2 *
+                    (-kHalf * omega_y +
+                     tau * kSixth *
+                         (omega_x * omega_z - kTwo * alpha_y + (drag_z + drag_x) * omega_y)) /
+                    m,
+                tau2 *
+                    (kHalf * omega_x +
+                     tau * kSixth *
+                         (omega_y * omega_z + kTwo * alpha_x - (drag_z + drag_y) * omega_x)) /
+                    m,
+                tau * (kOne + tau * (-kHalf * drag_z + tau * kSixth * e2_z)) / m,
+                static_cast<value_type>(0.0), static_cast<value_type>(0.0),
+                static_cast<value_type>(0.0), static_cast<value_type>(0.0),
+                static_cast<value_type>(0.0), static_cast<value_type>(0.0),
+                static_cast<value_type>(0.0)
+            }
         };
-        if constexpr (Adaptive) {
-            // The derivatives of the four polynomials in tau, term by term.
-            expansion.by_tau = {
-                vx + tau * (a0_x + tau * (kHalf * a1_x + tau * kSixth * a2_x)),
-                vy + tau * (a0_y + tau * (kHalf * a1_y + tau * kSixth * a2_y)),
-                vz + tau * (a0_z + tau * (kHalf * a1_z + tau * kSixth * a2_z)),
-                v1_x + tau * (v2_x + tau * kHalf * v3_x),
-                v1_y + tau * (v2_y + tau * kHalf * v3_y),
-                v1_z + tau * (v2_z + tau * kHalf * v3_z),
-                kTwo * (q1_x + tau * q2_x),
-                kTwo * (q1_y + tau * q2_y),
-                kTwo * (q1_z + tau * q2_z),
-                kTwo * (q1_w + tau * q2_w),
-                alpha_x,
-                alpha_y,
-                alpha_z
-            };
-        }
-        return expansion;
     }
     // NOLINTEND(readability-function-size)
 
     /**
-     * @brief tangent() looking ahead over tau instead of the horizon at the given state, so that
-     * the later stages of rungeKutta() look ahead over what is left of it.
+     * @brief Minimizer of q(x) = x^T h x / 2 + g^T x, x the step from the origin, over the box
+     * lower <= origin + x <= upper, by the primal active-set method from x = 0.
+     *
+     * h has to be symmetric positive definite and the origin has to lie in the box, either side of
+     * which may be infinite. Every iteration minimizes q over the components no bound holds, those
+     * held kept where they are, on the Cholesky factor of h with the rows and columns of the held
+     * components replaced by those of the identity. It then moves towards that minimizer as far as
+     * the box lets the free components go, and holds the one that blocks the move on its bound.
+     * After a move that nothing blocks, the iterate minimizes q on its face, so the multipliers of
+     * the held components, their entries of h x + g, decide: the one that points out of the box
+     * most is freed, and with none left the iterate is the minimizer. That is Algorithm 16.3 of
+     * Nocedal and Wright, Numerical Optimization, specialized to bounds, which checks the
+     * multipliers once a move comes out at zero instead: here the full move that precedes that one
+     * stands in for it, which takes no tolerance. A pivot of the factor that is not positive, which
+     * the checks of the weights rule out short of angular velocities of about 3 / tau, ends the
+     * method at the current iterate. The result is origin + x, a component held on a bound coming
+     * out as that bound exactly, which origin + x need not round to.
      */
-    [[using gnu: flatten, leaf, hot]]
-    auto tangent(
-        const state_type& state, const state_type& target_state, value_type tau
-    ) const noexcept(!Adaptive || !BASJOO_CHECK_PARAMS) -> state_type {
-#if BASJOO_CHECK_PARAMS == 1
-        if constexpr (Adaptive) {
-            if (!(tau > 0.0)) [[unlikely]] {
-                throw std::invalid_argument(
-                    std::format(
-                        "Invalid arguments detected! "
-                        "basjoo::quadrotor::DynamicsFlowController::tangent() requires a positive "
-                        "horizon: tau = {0:f}.",
-                        tau
-                    )
-                );
+    // NOLINTBEGIN(readability-function-cognitive-complexity)
+    [[using gnu: pure, always_inline]]
+    static auto boxQp(
+        const matrix_type& hessian, const vector_type& gradient, const control_type& origin,
+        const control_type& lower, const control_type& upper
+    ) noexcept -> control_type {
+        // Subscripts go through pointers, as in the dense kernels, and every loop keeps its index
+        // below kNumControls.
+        const value_type* const h{hessian.data()};
+        const value_type* const g{gradient.data()};
+        // The box of the step, which holds zero.
+        vector_type lower_step{};
+        vector_type upper_step{};
+        value_type* const lo{lower_step.data()};
+        value_type* const up{upper_step.data()};
+        for (std::size_t i{0}; i < kNumControls; ++i) {
+            lo[i] = lower.data()[i] - origin.data()[i];
+            up[i] = upper.data()[i] - origin.data()[i];
+        }
+        vector_type step{};
+        value_type* const x{step.data()};
+        // The bound that holds each component: 0 none, -1 the lower and 1 the upper one.
+        std::array<int, kNumControls> holds{};
+        int* const held{holds.data()};
+        for (std::size_t iteration{0}; iteration < kMaxActiveSetIterations; ++iteration) {
+            // h_FF x_F = -(g_F + h_FH x_H) for the free components F, the held ones H kept, by
+            // the Cholesky factor l l^T and the two triangular solves.
+            matrix_type factor{};
+            value_type* const l{factor.data()};
+            bool definite{true};
+            for (std::size_t r{0}; definite && r < kNumControls; ++r) {
+                for (std::size_t c{0}; definite && c <= r; ++c) {
+                    value_type sum{
+                        held[r] == 0 && held[c] == 0 ? h[r * kNumControls + c]
+                                                     : static_cast<value_type>(r == c ? 1.0 : 0.0)
+                    };
+                    for (std::size_t k{0}; k < c; ++k) {
+                        sum -= l[r * kNumControls + k] * l[c * kNumControls + k];
+                    }
+                    if (c < r) {
+                        l[r * kNumControls + c] = sum / l[c * kNumControls + c];
+                    } else if (sum > 0.0) {
+                        l[r * kNumControls + r] = std::sqrt(sum);
+                    } else {
+                        definite = false;
+                    }
+                }
+            }
+            if (!definite) {
+                break;
+            }
+            vector_type minimum{};
+            value_type* const m{minimum.data()};
+            for (std::size_t r{0}; r < kNumControls; ++r) {
+                value_type sum{x[r]};
+                if (held[r] == 0) {
+                    sum = -g[r];
+                    for (std::size_t j{0}; j < kNumControls; ++j) {
+                        if (held[j] != 0) {
+                            sum -= h[r * kNumControls + j] * x[j];
+                        }
+                    }
+                }
+                for (std::size_t k{0}; k < r; ++k) {
+                    sum -= l[r * kNumControls + k] * m[k];
+                }
+                m[r] = sum / l[r * kNumControls + r];
+            }
+            for (std::size_t r{kNumControls}; r-- > 0;) {
+                for (std::size_t k{r + 1}; k < kNumControls; ++k) {
+                    m[r] -= l[k * kNumControls + r] * m[k];
+                }
+                m[r] /= l[r * kNumControls + r];
+            }
+            // Towards the minimizer as far as the box lets the free components go, which an
+            // infinite bound never stops. A held component stays where it is.
+            value_type alpha{1.0};
+            std::size_t blocking{kNumControls};
+            for (std::size_t i{0}; i < kNumControls; ++i) {
+                if (held[i] == 0 && (m[i] > up[i] || m[i] < lo[i])) {
+                    const value_type bound{m[i] > up[i] ? up[i] : lo[i]};
+                    const value_type ratio{(bound - x[i]) / (m[i] - x[i])};
+                    if (ratio < alpha) {
+                        alpha = std::max(ratio, static_cast<value_type>(0.0));
+                        blocking = i;
+                    }
+                }
+            }
+            for (std::size_t i{0}; i < kNumControls; ++i) {
+                x[i] += alpha * (m[i] - x[i]);
+            }
+            if (blocking < kNumControls) {
+                held[blocking] = m[blocking] > up[blocking] ? 1 : -1;
+                x[blocking] = held[blocking] > 0 ? up[blocking] : lo[blocking];
+                continue;
+            }
+            // The iterate minimizes q on its face. A lower bound holds rightly where the
+            // multiplier (h x + g)_i is non-negative, an upper one where it is non-positive.
+            std::size_t worst{kNumControls};
+            value_type violation{0.0};
+            for (std::size_t i{0}; i < kNumControls; ++i) {
+                if (held[i] != 0) {
+                    value_type multiplier{g[i]};
+                    for (std::size_t j{0}; j < kNumControls; ++j) {
+                        multiplier += h[i * kNumControls + j] * x[j];
+                    }
+                    const value_type outward{held[i] < 0 ? -multiplier : multiplier};
+                    if (outward > violation) {
+                        violation = outward;
+                        worst = i;
+                    }
+                }
+            }
+            if (worst == kNumControls) {
+                break;
+            }
+            held[worst] = 0;
+        }
+        control_type result{};
+        for (std::size_t i{0}; i < kNumControls; ++i) {
+            result.data()[i] =
+                held[i] > 0 ? upper.data()[i]
+                : held[i] < 0
+                    ? lower.data()[i]
+                    : std::clamp(origin.data()[i] + x[i], lower.data()[i], upper.data()[i]);
+        }
+        return result;
+    }
+    // NOLINTEND(readability-function-cognitive-complexity)
+
+    /**
+     * @brief Step length alpha within [0, 1] at which the quartic phi(alpha) = 2 J(u + alpha d) is
+     * least, from its coefficients.
+     *
+     * Along a step d the residuals are R0 + alpha R1 + alpha^2 R2 exactly, so with c_ij the weighed
+     * products of R_i and R_j and curvature = c11 + 2 c02,
+     *
+     *     phi(alpha) - phi(0) = alpha (2 c01 + alpha (curvature + alpha (2 c12 + alpha c22))),
+     *     phi'(alpha) / 2 = c01 + alpha (curvature + alpha (3 c12 + 2 alpha c22)),
+     *     phi''(alpha) / 2 = curvature + 6 alpha (c12 + alpha c22).
+     *
+     * The roots of phi'' inside (0, 1) cut the interval into pieces on each of which phi' is
+     * monotone, so it has one root at most there, which bisection finds wherever phi' changes sign
+     * across the piece. The least of phi at those roots and at alpha = 1 is the minimum, unless it
+     * fails to fall below phi(0), when the step is not taken at all. c22 is never negative, and it
+     * is divided by only where positive, as c12 only where not zero.
+     */
+    [[using gnu: const, always_inline]]
+    static auto stepLength(
+        value_type c01, value_type curvature, value_type c12, value_type c22
+    ) noexcept -> value_type {
+        // The ends of the pieces in increasing order, 0 first and 1 last. Subscripts go through a
+        // pointer, as in boxQp().
+        std::array<value_type, 4> storage{};
+        value_type* const ends{storage.data()};
+        std::size_t num_ends{1};
+        if (c22 > 0.0) {
+            // phi'' / 12 = c22 alpha^2 + c12 alpha + curvature / 6.
+            const value_type discriminant{c12 * c12 - kTwoThirds * c22 * curvature};
+            if (discriminant > 0.0) {
+                const value_type root{std::sqrt(discriminant)};
+                for (const value_type alpha :
+                     {(-c12 - root) / (kTwo * c22), (-c12 + root) / (kTwo * c22)}) {
+                    if (alpha > 0.0 && alpha < 1.0) {
+                        ends[num_ends] = alpha;
+                        ++num_ends;
+                    }
+                }
             }
         }
-#endif
-        const Expansion expansion{expand(state, target_state, tau)};
-        const value_type m{m_model.mass()};
-        const value_type jxx{m_model.inertia_xx()};
-        const value_type jyy{m_model.inertia_yy()};
-        const value_type jzz{m_model.inertia_zz()};
-        const value_type g{m_model.gravity()};
-        const value_type length{std::sqrt(jxx / m)};
-        const value_type tau3{tau * tau * tau};
-        const value_type torque_scale{length / g * tau3}; // T0^2 tau^3, T0^2 = L0 / g
-        const value_type torque_x_rate{
-            -jxx * jxx * weigh(expansion.value, expansion.by_torque_x) / torque_scale
-        };
-        const value_type torque_y_rate{
-            -jyy * jyy * weigh(expansion.value, expansion.by_torque_y) / torque_scale
-        };
-        const value_type torque_z_rate{
-            -jzz * jzz * weigh(expansion.value, expansion.by_torque_z) / torque_scale
-        };
-        const value_type thrust_rate{
-            -m * m * g * length * weigh(expansion.value, expansion.by_thrust) / tau3
-        };
-        const Residuals& flow{expansion.flow};
-        if constexpr (Adaptive) {
-            const value_type tau_rate{-tau * weigh(expansion.value, expansion.by_tau)};
-            return state_type{flow.x,       flow.y,        flow.z,        flow.u,
-                              flow.v,       flow.w,        flow.qx,       flow.qy,
-                              flow.qz,      flow.qw,       flow.omega_x,  flow.omega_y,
-                              flow.omega_z, torque_x_rate, torque_y_rate, torque_z_rate,
-                              thrust_rate,  tau_rate};
-        } else {
-            return state_type{flow.x,       flow.y,        flow.z,        flow.u,
-                              flow.v,       flow.w,        flow.qx,       flow.qy,
-                              flow.qz,      flow.qw,       flow.omega_x,  flow.omega_y,
-                              flow.omega_z, torque_x_rate, torque_y_rate, torque_z_rate,
-                              thrust_rate};
+        if (c22 == 0.0 && c12 != 0.0) {
+            // phi'' / 2 = curvature + 6 c12 alpha.
+            const value_type alpha{-curvature / (kSix * c12)};
+            if (alpha > 0.0 && alpha < 1.0) {
+                ends[num_ends] = alpha;
+                ++num_ends;
+            }
         }
+        ends[num_ends] = kOne;
+        ++num_ends;
+        value_type best{kOne};
+        value_type best_fall{kTwo * c01 + curvature + kTwo * c12 + c22};
+        for (std::size_t piece{0}; piece + 1 < num_ends; ++piece) {
+            value_type low{ends[piece]};
+            value_type high{ends[piece + 1]};
+            const bool falling{
+                c01 + low * (curvature + low * (kThree * c12 + kTwo * low * c22)) < 0.0
+            };
+            if (falling ==
+                (c01 + high * (curvature + high * (kThree * c12 + kTwo * high * c22)) < 0.0)) {
+                continue;
+            }
+            for (std::size_t bisection{0}; bisection < kBisections; ++bisection) {
+                const value_type middle{kHalf * (low + high)};
+                if ((c01 + middle * (curvature + middle * (kThree * c12 + kTwo * middle * c22)) <
+                     0.0) == falling) {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            const value_type alpha{kHalf * (low + high)};
+            const value_type fall{
+                alpha * (kTwo * c01 + alpha * (curvature + alpha * (kTwo * c12 + alpha * c22)))
+            };
+            if (fall < best_fall) {
+                best = alpha;
+                best_fall = fall;
+            }
+        }
+        return best_fall < 0.0 ? best : static_cast<value_type>(0.0);
     }
 
     model_type m_model{};
     std::array<value_type, 4> m_weights{
         static_cast<value_type>(1.0), static_cast<value_type>(1.0), static_cast<value_type>(1.0),
         static_cast<value_type>(1.0)
-    };
-    // NaN and unused when Adaptive is true, where the state carries the horizon.
-    value_type m_tau{
-        Adaptive ? std::numeric_limits<value_type>::quiet_NaN() : static_cast<value_type>(1.0)
-    };
-    // The bounds an adaptive horizon is kept within, by default none at all. NaN and unused when
-    // Adaptive is false.
-    value_type m_tau_lower{
-        Adaptive ? static_cast<value_type>(0.0) : std::numeric_limits<value_type>::quiet_NaN()
-    };
-    value_type m_tau_upper{
-        Adaptive ? std::numeric_limits<value_type>::infinity()
-                 : std::numeric_limits<value_type>::quiet_NaN()
     };
 };
 
