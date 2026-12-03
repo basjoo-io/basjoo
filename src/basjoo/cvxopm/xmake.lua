@@ -14,6 +14,7 @@ target("cvxopm_result")
     add_includedirs("../..")
     add_headerfiles("result.hpp")
     add_packages("zpp_bits", {public = true})
+    add_deps("math_concepts")
 target_end()
 
 target("cvxopm_info")

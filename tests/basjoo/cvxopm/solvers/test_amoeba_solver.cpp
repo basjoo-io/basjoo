@@ -12,7 +12,12 @@
 
 #include "basjoo/cvxopm/solvers/amoeba_solver.hpp"
 
+#include <cstddef>
+#include <cstdlib>
+#include <memory_resource>
+#include <new>
 #include <utility>
+#include <vector>
 
 #include "basjoo/cvxopm/problems/dense_problem.hpp"
 #include "basjoo/math/dense/vector.hpp"
@@ -22,10 +27,66 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-owning-memory,readability-inconsistent-declaration-parameter-name)
+// Counts every global operator new of this binary, so that ZeroAllocationTest can check that
+// solve() allocates nothing for fixed-size parameters.
+namespace {
+std::size_t g_num_news{0};
+} // namespace
+
+auto operator new(std::size_t size) -> void* {
+    ++g_num_news;
+    if (void* ptr{std::malloc(size)}; ptr != nullptr) {
+        return ptr;
+    }
+    throw std::bad_alloc();
+}
+auto operator new(std::size_t size, std::align_val_t align) -> void* {
+    ++g_num_news;
+    const auto alignment{static_cast<std::size_t>(align)};
+#ifdef _MSC_VER
+    void* ptr{_aligned_malloc(size, alignment)};
+#else
+    void* ptr{std::aligned_alloc(alignment, (size + alignment - 1) / alignment * alignment)};
+#endif
+    if (ptr != nullptr) {
+        return ptr;
+    }
+    throw std::bad_alloc();
+}
+auto operator delete(void* ptr) noexcept -> void { std::free(ptr); }
+auto operator delete(void* ptr, [[maybe_unused]] std::size_t size) noexcept -> void {
+    std::free(ptr);
+}
+auto operator delete(void* ptr, [[maybe_unused]] std::align_val_t align) noexcept -> void {
+#ifdef _MSC_VER
+    _aligned_free(ptr);
+#else
+    std::free(ptr);
+#endif
+}
+auto operator delete(
+    void* ptr, [[maybe_unused]] std::size_t size, [[maybe_unused]] std::align_val_t align
+) noexcept -> void {
+    ::operator delete(ptr, align);
+}
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-owning-memory,readability-inconsistent-declaration-parameter-name)
+
 namespace basjoo::cvxopm {
 
-TEST_CASE_TEMPLATE("QuadraticTest", T, float, double, long double) {
-    ::basjoo::math::QuadraticMdFunction<::basjoo::math::pmr::Vector<T>> quadratic_mdfunction(2);
+template <typename P>
+constexpr auto ndims() -> std::size_t {
+    constexpr std::size_t e{P::extents_type::static_extent(0)};
+    return e == std::dynamic_extent ? 4 : e;
+}
+
+TEST_CASE_TEMPLATE(
+    "QuadraticTest", P, ::basjoo::math::pmr::Vector<float>, ::basjoo::math::pmr::Vector<double>,
+    ::basjoo::math::pmr::Vector<long double>, ::basjoo::math::Vec2<float>,
+    ::basjoo::math::Vec2<double>, ::basjoo::math::Vec2<long double>
+) {
+    using T = typename P::value_type;
+    ::basjoo::math::QuadraticMdFunction<P> quadratic_mdfunction(2);
 
     quadratic_mdfunction.updateBias(1.0);
     quadratic_mdfunction.updateLinearCoeff(0, -2.0);
@@ -34,13 +95,13 @@ TEST_CASE_TEMPLATE("QuadraticTest", T, float, double, long double) {
     quadratic_mdfunction.updateQuadraticCoeff(0, 1, 1.0);
     quadratic_mdfunction.updateQuadraticCoeff(1, 1, 1.0);
 
-    const DenseProblem<T> dense_problem(
+    const DenseProblem<P> dense_problem(
         ::basjoo::math::makeMdFunctionProxy(std::move(quadratic_mdfunction))
     );
 
-    const AmoebaSolver<T> amoeba_solver{Settings<T>{.eps_abs{1E-6}}};
+    const AmoebaSolver<P> amoeba_solver{Settings<T>{.eps_abs{1E-6}}};
 
-    ::basjoo::math::pmr::Vector<T> x0({0.5, 0.5});
+    P x0({0.5, 0.5});
 
     const auto [result, info] = amoeba_solver.solve(dense_problem, std::move(x0));
 
@@ -49,22 +110,101 @@ TEST_CASE_TEMPLATE("QuadraticTest", T, float, double, long double) {
     CHECK_EQ(result.prim_vars[1], doctest::Approx(2.0).epsilon(4E-4));
 }
 
-TEST_CASE_TEMPLATE("RosenBrockTest", T, float, double, long double) {
-    const DenseProblem<T> dense_problem(
-        ::basjoo::math::makeMdFunctionProxy(
-            ::basjoo::math::RosenbrockFunction<::basjoo::math::pmr::Vector<T>>(1.0, 100.0)
-        )
+TEST_CASE_TEMPLATE(
+    "RosenBrockTest", P, ::basjoo::math::pmr::Vector<float>, ::basjoo::math::pmr::Vector<double>,
+    ::basjoo::math::pmr::Vector<long double>, ::basjoo::math::Vec2<float>,
+    ::basjoo::math::Vec2<double>, ::basjoo::math::Vec2<long double>
+) {
+    using T = typename P::value_type;
+    const DenseProblem<P> dense_problem(
+        ::basjoo::math::makeMdFunctionProxy(::basjoo::math::RosenbrockFunction<P>(1.0, 100.0))
     );
 
-    const AmoebaSolver<T> amoeba_solver{Settings<T>{.eps_abs{1E-6}}};
+    const AmoebaSolver<P> amoeba_solver{Settings<T>{.eps_abs{1E-6}}};
 
-    ::basjoo::math::pmr::Vector<T> x0({0.5, 0.5});
+    P x0({0.5, 0.5});
 
     const auto [result, info] = amoeba_solver.solve(dense_problem, std::move(x0));
 
     CHECK_LE(info.iter, 140);
     CHECK_EQ(result.prim_vars[0], doctest::Approx(1.0).epsilon(4E-2));
     CHECK_EQ(result.prim_vars[1], doctest::Approx(1.0).epsilon(7E-2));
+}
+
+// f(x) = (x - c)^T A (x - c) + 1 with A = I + 0.25 (sub- and super-diagonal), c_i = (i + 1) / 2:
+// a positive definite quadratic of minimizer c, solved from the default start (zeros).
+TEST_CASE_TEMPLATE(
+    "QuadraticNdTest", P, ::basjoo::math::pmr::Vector<float>, ::basjoo::math::pmr::Vector<double>,
+    ::basjoo::math::Vec3<float>, ::basjoo::math::Vec3<double>,
+    ::basjoo::math::Vector<float, std::size_t, 5>, ::basjoo::math::Vector<double, std::size_t, 5>
+) {
+    using T = typename P::value_type;
+    const std::size_t n{ndims<P>()};
+    std::vector<T> c(n);
+    for (std::size_t i{0}; i < n; ++i) {
+        c[i] = static_cast<T>(0.5) * static_cast<T>(i + 1);
+    }
+    ::basjoo::math::QuadraticMdFunction<P> quadratic_mdfunction(n);
+    T bias{1.0};
+    for (std::size_t i{0}; i < n; ++i) {
+        quadratic_mdfunction.updateQuadraticCoeff(i, i, 1.0);
+        T linear{static_cast<T>(-2.0) * c[i]};
+        bias += c[i] * c[i];
+        if (i + 1 < n) {
+            quadratic_mdfunction.updateQuadraticCoeff(i, i + 1, 0.5);
+            linear -= static_cast<T>(0.5) * c[i + 1];
+            bias += static_cast<T>(0.5) * c[i] * c[i + 1];
+        }
+        if (i > 0) {
+            linear -= static_cast<T>(0.5) * c[i - 1];
+        }
+        quadratic_mdfunction.updateLinearCoeff(i, linear);
+    }
+    quadratic_mdfunction.updateBias(bias);
+
+    const DenseProblem<P> dense_problem(
+        ::basjoo::math::makeMdFunctionProxy(std::move(quadratic_mdfunction))
+    );
+    const AmoebaSolver<P> solver{Settings<T>{.eps_abs{1E-6}}};
+    const auto [result, info] = solver.solve(dense_problem);
+
+    MESSAGE("iter = " << info.iter);
+    for (std::size_t i{0}; i < n; ++i) {
+        CHECK_EQ(result.prim_vars[i], doctest::Approx(c[i]).epsilon(2E-2));
+    }
+}
+
+// With a fixed-size parameter and a null memory resource, solve() must not allocate. The proxy of a
+// QuadraticMdFunction does not fit inline and allocates once, in make_proxy, before the window.
+TEST_CASE_TEMPLATE(
+    "ZeroAllocationTest", P, ::basjoo::math::Vec2<float>, ::basjoo::math::Vec2<double>,
+    ::basjoo::math::Vec3<float>, ::basjoo::math::Vec3<double>,
+    ::basjoo::math::Vector<float, std::size_t, 5>, ::basjoo::math::Vector<double, std::size_t, 5>
+) {
+    using T = typename P::value_type;
+    constexpr std::size_t n{P::extent(0)};
+    ::basjoo::math::QuadraticMdFunction<P> quadratic_mdfunction(n);
+    for (std::size_t i{0}; i < n; ++i) {
+        quadratic_mdfunction.updateQuadraticCoeff(i, i, 1.0);
+        quadratic_mdfunction.updateLinearCoeff(i, -static_cast<T>(i + 1));
+    }
+    const DenseProblem<P> dense_problem(
+        ::basjoo::math::makeMdFunctionProxy(std::move(quadratic_mdfunction))
+    );
+    const AmoebaSolver<P> solver{
+        Settings<T>{.eps_abs{1E-6}, .memory_resource = std::pmr::null_memory_resource()}
+    };
+    const P prim_vars_0(n, static_cast<T>(1.0), typename P::allocator_type{});
+
+    const std::size_t num_news{g_num_news};
+    const auto [result, info] = solver.solve(dense_problem, prim_vars_0);
+    [[maybe_unused]] const auto [result_0, info_0] = solver.solve(dense_problem);
+    CHECK_EQ(g_num_news, num_news);
+
+    for (std::size_t i{0}; i < n; ++i) {
+        const T expected{static_cast<T>(0.5) * static_cast<T>(i + 1)};
+        CHECK_EQ(result.prim_vars[i], doctest::Approx(expected).epsilon(2E-2));
+    }
 }
 
 } // namespace basjoo::cvxopm

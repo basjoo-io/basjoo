@@ -54,34 +54,34 @@ class OsqpProblemTestFixture {
     }
 
   protected:
-    OsqpProblem<double, int> osqp_problem;
+    OsqpProblem<::basjoo::math::pmr::Vector<double>, int> osqp_problem;
 };
 
 TEST_CASE_FIXTURE(OsqpProblemTestFixture, "Basic") {
-    std::vector<double> state_vec;
+    ::basjoo::math::pmr::Vector<double> state_vec;
     double exact_cost{0.0};
     SUBCASE("state_0") {
-        state_vec = std::vector<double>{0.0, 0.0};
+        state_vec = ::basjoo::math::pmr::Vector<double>{0.0, 0.0};
         exact_cost = 0.0;
         CHECK_FALSE(osqp_problem.validate(state_vec));
     }
 
     SUBCASE("state_1") {
-        state_vec = std::vector<double>{0.462, 0.538};
+        state_vec = ::basjoo::math::pmr::Vector<double>{0.462, 0.538};
         exact_cost = state_vec[0] * state_vec[0] * 2.0 + state_vec[1] * state_vec[1] +
                      state_vec[0] * state_vec[1] + state_vec[0] + state_vec[1];
         CHECK(osqp_problem.validate(state_vec));
     }
 
     SUBCASE("state_2") {
-        state_vec = std::vector<double>{0.462, 0.538 + ::basjoo::math::kEpsilon};
+        state_vec = ::basjoo::math::pmr::Vector<double>{0.462, 0.538 + ::basjoo::math::kEpsilon};
         exact_cost = state_vec[0] * state_vec[0] * 2.0 + state_vec[1] * state_vec[1] +
                      state_vec[0] * state_vec[1] + state_vec[0] + state_vec[1];
         CHECK_FALSE(osqp_problem.validate(state_vec));
     }
 
     SUBCASE("state_3") {
-        state_vec = std::vector<double>{0.462 - ::basjoo::math::kEpsilon, 0.538};
+        state_vec = ::basjoo::math::pmr::Vector<double>{0.462 - ::basjoo::math::kEpsilon, 0.538};
         exact_cost = state_vec[0] * state_vec[0] * 2.0 + state_vec[1] * state_vec[1] +
                      state_vec[0] * state_vec[1] + state_vec[0] + state_vec[1];
         CHECK_FALSE(osqp_problem.validate(state_vec));
@@ -96,11 +96,11 @@ TEST_CASE_FIXTURE(OsqpProblemTestFixture, "Serialization") {
     auto [data, out] = zpp::bits::data_out();
     out(osqp_problem).or_throw();
 
-    OsqpProblem<double, int> other_problem;
+    OsqpProblem<::basjoo::math::pmr::Vector<double>, int> other_problem;
     auto in = zpp::bits::in(data);
     in(other_problem).or_throw();
 
-    const std::vector<double> state_vec{0.462, 0.538};
+    const ::basjoo::math::pmr::Vector<double> state_vec{0.462, 0.538};
     const double exact_cost = state_vec[0] * state_vec[0] * 2.0 + state_vec[1] * state_vec[1] +
                               state_vec[0] * state_vec[1] + state_vec[0] + state_vec[1];
     CHECK(other_problem.validate(state_vec));

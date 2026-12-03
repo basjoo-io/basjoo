@@ -3,10 +3,13 @@ basjoo_cxx_library(
     cvxopm_osqp_problem
   HDRS
     "osqp_problem.hpp"
+  SRCS
+    "osqp_problem.cpp"
   DEPS
+    "$<IF:$<BOOL:${BUILD_SHARED_LIBS}>,osqp,osqpstatic>"
     zpp_bits
-    common_aligned_allocator
     math_concepts
+    math_vector
     math_dok_matrix
     math_lil_matrix
 )
@@ -18,6 +21,6 @@ basjoo_cxx_library(
     "dense_problem.hpp"
   DEPS
     zpp_bits
-    math_vector
+    math_concepts
     math_mdfunction_proxy
 )

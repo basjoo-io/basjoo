@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <limits>
 #include <memory>
+#include <memory_resource>
 #include <new>
 #include <type_traits>
 
@@ -64,6 +65,10 @@ class AlignedAllocator {
     constexpr AlignedAllocator(
         [[maybe_unused]] const AlignedAllocator<U, Alignment>& other
     ) noexcept {}
+
+    // Accepts and ignores a memory resource, so that code handing a std::pmr::memory_resource* to
+    // a container compiles for this allocator as it does for std::pmr::polymorphic_allocator.
+    constexpr AlignedAllocator([[maybe_unused]] std::pmr::memory_resource* resource) noexcept {}
 
     template <typename U, std::size_t OtherAlignment>
     constexpr auto operator==(

@@ -86,7 +86,9 @@ TEST_CASE("CostTest") {
 
     SUBCASE("VelocityCost") {
         route_line_acc_planner.setVelocityCost(5.0, 20.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(
             cost, doctest::Approx(23026062.22222223 * 20.0 / 20.0 - 500.0)
                       .epsilon(::basjoo::math::kEpsilon)
@@ -95,19 +97,25 @@ TEST_CASE("CostTest") {
 
     SUBCASE("AccelCost") {
         route_line_acc_planner.setAccelCost(10.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(cost, doctest::Approx(672042.0 * 10.0 / 20.0).epsilon(1E-6));
     }
 
     SUBCASE("JerkCost") {
         route_line_acc_planner.setJerkCost(100.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(cost, doctest::Approx(11661.6 * 100.0 / 20.0).epsilon(1E-6));
     }
 
     SUBCASE("SnapCost") {
         route_line_acc_planner.setSnapCost(100.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(cost, doctest::Approx(102.912 * 100.0 / 20.0).epsilon(1E-2));
     }
 
@@ -119,7 +127,9 @@ TEST_CASE("CostTest") {
             state_vec.push_back(std::max(499.126 * sample_ts[i] - 1996.5 - state_vec[i], 0.0));
         }
         route_line_acc_planner.setSoftFences(soft_fences);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(
             cost,
             doctest::Approx(12078.4 * 100.0 / 20.0 + 16309677.90144403 * 10.0 / 20.0).epsilon(1E-2)

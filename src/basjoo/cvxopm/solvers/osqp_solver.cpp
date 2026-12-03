@@ -19,18 +19,20 @@
 
 #include "osqp.h"
 
+#include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/sparse/csc_matrix.hpp"
 
 namespace basjoo::cvxopm {
 
-template <std::floating_point Scalar, std::integral Index>
+template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 [[using gnu: visibility("default")]] [[nodiscard]]
-auto OsqpSolver<Scalar, Index>::solve(
-    const OsqpProblem<Scalar, Index>& osqp_problem, std::span<const Scalar> prim_vars_0,
-    std::span<const Scalar> dual_vars_0
-) const -> std::pair<::basjoo::cvxopm::Result<Scalar>, Info<Scalar, Index>> {
+auto OsqpSolver<ParamType, Index>::solve(
+    const OsqpProblem<param_type, index_type>& osqp_problem, const param_type& prim_vars_0,
+    std::span<const value_type> dual_vars_0
+) const -> std::pair<Result<param_type>, Info<value_type, index_type>> {
 #if BASJOO_CHECK_PARAMS == 1
-    if (!prim_vars_0.empty() && prim_vars_0.size() != osqp_problem.num_variables()) [[unlikely]] {
+    if (prim_vars_0.size() != 0 && prim_vars_0.size() != osqp_problem.num_variables())
+        [[unlikely]] {
         throw std::invalid_argument(
             std::format(
                 "Osqp runtime error detected! Size of prim_vars_0_ and num_vars must be identical: "
@@ -59,37 +61,37 @@ auto OsqpSolver<Scalar, Index>::solve(
         .warm_starting = static_cast<Index>(settings.warm_starting),
         .scaling = static_cast<Index>(settings.scaling),
         .polishing = static_cast<Index>(settings.polishing),
-        .rho = static_cast<Scalar>(settings.rho),
+        .rho = static_cast<value_type>(settings.rho),
         .rho_is_vec = static_cast<Index>(settings.rho_is_vec),
-        .sigma = static_cast<Scalar>(settings.sigma),
-        .alpha = static_cast<Scalar>(settings.alpha),
+        .sigma = static_cast<value_type>(settings.sigma),
+        .alpha = static_cast<value_type>(settings.alpha),
         .cg_max_iter = static_cast<Index>(settings.cg_max_iter),
         .cg_tol_reduction = static_cast<Index>(settings.cg_tol_reduction),
-        .cg_tol_fraction = static_cast<Scalar>(settings.cg_tol_fraction),
+        .cg_tol_fraction = static_cast<value_type>(settings.cg_tol_fraction),
         .cg_precond = static_cast<osqp_precond_type>(settings.cg_precond),
         .adaptive_rho = static_cast<Index>(settings.adaptive_rho),
         .adaptive_rho_interval = static_cast<Index>(settings.adaptive_rho_interval),
-        .adaptive_rho_fraction = static_cast<Scalar>(settings.adaptive_rho_fraction),
-        .adaptive_rho_tolerance = static_cast<Scalar>(settings.adaptive_rho_tolerance),
+        .adaptive_rho_fraction = static_cast<value_type>(settings.adaptive_rho_fraction),
+        .adaptive_rho_tolerance = static_cast<value_type>(settings.adaptive_rho_tolerance),
         .max_iter = static_cast<Index>(settings.max_iter),
-        .eps_abs = static_cast<Scalar>(settings.eps_abs),
-        .eps_rel = static_cast<Scalar>(settings.eps_rel),
-        .eps_prim_inf = static_cast<Scalar>(settings.eps_prim_inf),
-        .eps_dual_inf = static_cast<Scalar>(settings.eps_dual_inf),
+        .eps_abs = static_cast<value_type>(settings.eps_abs),
+        .eps_rel = static_cast<value_type>(settings.eps_rel),
+        .eps_prim_inf = static_cast<value_type>(settings.eps_prim_inf),
+        .eps_dual_inf = static_cast<value_type>(settings.eps_dual_inf),
         .scaled_termination = static_cast<Index>(settings.scaled_termination),
         .check_termination = static_cast<Index>(settings.check_termination),
         .check_dualgap = static_cast<Index>(settings.check_dualgap),
-        .time_limit = static_cast<Scalar>(settings.time_limit),
-        .delta = static_cast<Scalar>(settings.delta),
+        .time_limit = static_cast<value_type>(settings.time_limit),
+        .delta = static_cast<value_type>(settings.delta),
         .polish_refine_iter = static_cast<Index>(settings.polish_refine_iter)
     };
 
     const auto num_vars{static_cast<Index>(osqp_problem.num_variables())};
     const auto num_cons{static_cast<Index>(osqp_problem.num_constraints())};
-    const ::basjoo::math::pmr::CscMatrix<Scalar, Index> objective_matrix{
+    const ::basjoo::math::pmr::CscMatrix<value_type, Index> objective_matrix{
         osqp_problem.m_objective_matrix
     };
-    const ::basjoo::math::pmr::CscMatrix<Scalar, Index> constraint_matrix{
+    const ::basjoo::math::pmr::CscMatrix<value_type, Index> constraint_matrix{
         osqp_problem.m_constraint_matrix
     };
 
@@ -98,7 +100,7 @@ auto OsqpSolver<Scalar, Index>::solve(
         .n = num_vars,
         .p = const_cast<Index*>(objective_matrix.outerIndices().data()),
         .i = const_cast<Index*>(objective_matrix.innerIndices().data()),
-        .x = const_cast<Scalar*>(objective_matrix.values().data()),
+        .x = const_cast<value_type*>(objective_matrix.values().data()),
         .nzmax = static_cast<Index>(objective_matrix.nnzs()),
         .nz = -1,
         .owned = 0
@@ -109,7 +111,7 @@ auto OsqpSolver<Scalar, Index>::solve(
         .n = num_vars,
         .p = const_cast<Index*>(constraint_matrix.outerIndices().data()),
         .i = const_cast<Index*>(constraint_matrix.innerIndices().data()),
-        .x = const_cast<Scalar*>(constraint_matrix.values().data()),
+        .x = const_cast<value_type*>(constraint_matrix.values().data()),
         .nzmax = static_cast<Index>(constraint_matrix.nnzs()),
         .nz = -1,
         .owned = 0
@@ -133,9 +135,9 @@ auto OsqpSolver<Scalar, Index>::solve(
     }
 
     // Set warm start
-    if (!(prim_vars_0.empty() && dual_vars_0.empty())) {
+    if (!(prim_vars_0.size() == 0 && dual_vars_0.empty())) {
         exit_flag = osqp_warm_start(
-            solver.get(), prim_vars_0.empty() ? nullptr : prim_vars_0.data(),
+            solver.get(), prim_vars_0.size() == 0 ? nullptr : prim_vars_0.data(),
             dual_vars_0.empty() ? nullptr : dual_vars_0.data()
         );
         if (exit_flag != 0) [[unlikely]] {
@@ -159,20 +161,22 @@ auto OsqpSolver<Scalar, Index>::solve(
         );
     }
 
-    ::basjoo::cvxopm::Result<Scalar> result{
-        .prim_vars{solver->solution->x, solver->solution->x + num_vars, settings.memory_resource},
+    Result<param_type> result{
+        .prim_vars = param_type(
+            std::span<const value_type>(solver->solution->x, num_vars), settings.memory_resource
+        ),
         .dual_vars{solver->solution->y, solver->solution->y + num_cons, settings.memory_resource},
         .prim_inf_cert{
             solver->solution->prim_inf_cert, solver->solution->prim_inf_cert + num_cons,
             settings.memory_resource
         },
-        .dual_inf_cert{
-            solver->solution->dual_inf_cert, solver->solution->dual_inf_cert + num_vars,
+        .dual_inf_cert = param_type(
+            std::span<const value_type>(solver->solution->dual_inf_cert, num_vars),
             settings.memory_resource
-        },
+        ),
     };
 
-    ::basjoo::cvxopm::Info<Scalar, Index> info{
+    Info<value_type, index_type> info{
         .status{std::to_array(solver->info->status)},
         .status_val = solver->info->status_val,
         .status_polish = solver->info->status_polish,
@@ -196,9 +200,10 @@ auto OsqpSolver<Scalar, Index>::solve(
     return std::make_pair(std::move(result), info);
 }
 
-template auto OsqpSolver<OSQPFloat, OSQPInt>::solve(
-    const OsqpProblem<OSQPFloat, OSQPInt>& osqp_problem, std::span<const OSQPFloat> prim_vars_0,
+template auto OsqpSolver<::basjoo::math::pmr::Vector<OSQPFloat>, OSQPInt>::solve(
+    const OsqpProblem<::basjoo::math::pmr::Vector<OSQPFloat>, OSQPInt>& osqp_problem,
+    const ::basjoo::math::pmr::Vector<OSQPFloat>& prim_vars_0,
     std::span<const OSQPFloat> dual_vars_0
-) const -> std::pair<::basjoo::cvxopm::Result<OSQPFloat>, Info<OSQPFloat, OSQPInt>>;
+) const -> std::pair<Result<::basjoo::math::pmr::Vector<OSQPFloat>>, Info<OSQPFloat, OSQPInt>>;
 
 } // namespace basjoo::cvxopm

@@ -79,7 +79,9 @@ TEST_CASE("CostTest") {
 
     SUBCASE("VelocityCost") {
         route_line_acc_planner.setVelocityCost(5.0, 20.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(
             cost,
             doctest::Approx(2195626.66667 * 20.0 / 20.0 - 500.0).epsilon(::basjoo::math::kEpsilon)
@@ -88,13 +90,17 @@ TEST_CASE("CostTest") {
 
     SUBCASE("AccelCost") {
         route_line_acc_planner.setAccelCost(10.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(cost, doctest::Approx(31347.2 * 10.0 / 20.0).epsilon(math::kEpsilon));
     }
 
     SUBCASE("JerkCost") {
         route_line_acc_planner.setJerkCost(100.0);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(cost, doctest::Approx(180.0 * 100.0 / 20.0).epsilon(1E-6));
     }
 
@@ -106,7 +112,9 @@ TEST_CASE("CostTest") {
             state_vec.push_back(std::max(223.5 * sample_ts[i] - 946.0 - state_vec[i], 0.0));
         }
         route_line_acc_planner.setSoftFences(soft_fences);
-        cost = route_line_acc_planner.osqp_problem().cost(state_vec);
+        cost = route_line_acc_planner.osqp_problem().cost(
+            ::basjoo::math::pmr::Vector<double>(state_vec)
+        );
         CHECK_EQ(
             cost,
             doctest::Approx(2966.67 * 100.0 / 20.0 + 1059109.523809519 * 10.0 / 20.0).epsilon(1E-3)

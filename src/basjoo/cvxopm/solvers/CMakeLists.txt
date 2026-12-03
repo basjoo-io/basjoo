@@ -21,7 +21,7 @@ basjoo_cxx_library(
     "lnsrch_solver.hpp"
     "detail/lnsrch.hpp"
   DEPS
-    math_vector
+    math_concepts
     math_mdfunction_proxy
     cvxopm_dense_problem
     cvxopm_settings
@@ -37,7 +37,7 @@ basjoo_cxx_library(
     "detail/lnsrch.hpp"
     "detail/bfgs.hpp"
   DEPS
-    math_vector
+    math_concepts
     math_matrix
     math_mdfunction_proxy
     cvxopm_dense_problem
@@ -50,11 +50,11 @@ basjoo_cxx_library(
   NAME
     cvxopm_lbfgs_solver
   HDRS
-    "bfgs_solver.hpp"
+    "lbfgs_solver.hpp"
     "detail/lnsrch.hpp"
     "detail/lbfgs.hpp"
   DEPS
-    math_vector
+    math_concepts
     math_mdfunction_proxy
     cvxopm_dense_problem
     cvxopm_settings
@@ -69,7 +69,7 @@ basjoo_cxx_library(
     "amoeba_solver.hpp"
     "detail/amoeba.hpp"
   DEPS
-    math_vector
+    math_concepts
     math_mdfunction_proxy
     cvxopm_dense_problem
     cvxopm_settings

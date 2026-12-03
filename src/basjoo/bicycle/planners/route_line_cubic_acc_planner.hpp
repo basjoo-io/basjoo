@@ -95,8 +95,8 @@ class RouteLineCubicAccPlanner final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto osqp_problem() const noexcept
-        -> const ::basjoo::cvxopm::OsqpProblem<scalar_type, index_type>& {
+    auto osqp_problem() const noexcept -> const ::basjoo::cvxopm::OsqpProblem<
+        ::basjoo::math::pmr::Vector<scalar_type>, index_type>& {
         return m_osqp_problem;
     }
 
@@ -570,7 +570,8 @@ class RouteLineCubicAccPlanner final {
     [[using gnu: pure]]
     auto solve() const
         -> std::pair<Motion<scalar_type>, ::basjoo::cvxopm::Info<scalar_type, index_type>> {
-        const ::basjoo::cvxopm::OsqpSolver<scalar_type, index_type> osqp_solver{m_settings};
+        const ::basjoo::cvxopm::OsqpSolver<::basjoo::math::pmr::Vector<scalar_type>, index_type>
+            osqp_solver{m_settings};
         const auto [osqp_result, osqp_info] = osqp_solver.solve(m_osqp_problem);
         const scalar_type v0{osqp_result.prim_vars[vIndex(0)]};
         const scalar_type vf{osqp_result.prim_vars[vIndex(m_num_samples - 1)]};
@@ -644,7 +645,8 @@ class RouteLineCubicAccPlanner final {
 
     index_type m_num_samples{0};
     scalar_type m_time_scale{0.0};
-    ::basjoo::cvxopm::OsqpProblem<scalar_type, index_type> m_osqp_problem;
+    ::basjoo::cvxopm::OsqpProblem<::basjoo::math::pmr::Vector<scalar_type>, index_type>
+        m_osqp_problem;
     ::basjoo::cvxopm::Settings<scalar_type, index_type> m_settings;
     std::pmr::vector<scalar_type> m_sample_ts;
     std::pmr::vector<scalar_type> m_hs;

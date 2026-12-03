@@ -56,7 +56,7 @@ auto lnsrch(
     value_type alam{1.0}, alam2{0.0}, f{0.0}, f2{0.0};
     while (true) {
         if (alam < alamin) {
-            return T(num_dims, 0.0);
+            return T(num_dims, 0.0, p.get_allocator());
         }
         const T tmpp{p * alam};
         f = func->eval(x0 + tmpp);

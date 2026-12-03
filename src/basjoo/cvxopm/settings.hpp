@@ -82,7 +82,9 @@ struct Settings final {
     Scalar max_step{1.0};    // maximum step size for line search
     Scalar wolfe_rate{1E-4}; // Wolfe rate for line search
 
-    Index lbfgs_max_size{10}; // maximum size of the L-BFGS memory
+    // maximum size of the L-BFGS memory; read only by an LbfgsSolver whose N is
+    // std::dynamic_extent, a fixed N being the size of the memory itself
+    Index lbfgs_max_size{10};
 
     std::pmr::memory_resource* memory_resource{::basjoo::common::pmr::getAlignedMemoryResource()};
 };

@@ -123,8 +123,8 @@ class RouteLineQuinticOffsetPlanner final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto osqp_problem() const noexcept
-        -> const ::basjoo::cvxopm::OsqpProblem<scalar_type, index_type>& {
+    auto osqp_problem() const noexcept -> const ::basjoo::cvxopm::OsqpProblem<
+        ::basjoo::math::pmr::Vector<scalar_type>, index_type>& {
         return m_osqp_problem;
     }
 
@@ -1090,7 +1090,8 @@ class RouteLineQuinticOffsetPlanner final {
 
     auto solve() const
         -> std::pair<Path<value_type>, ::basjoo::cvxopm::Info<scalar_type, index_type>> {
-        const ::basjoo::cvxopm::OsqpSolver<scalar_type, index_type> osqp_solver{m_settings};
+        const ::basjoo::cvxopm::OsqpSolver<::basjoo::math::pmr::Vector<scalar_type>, index_type>
+            osqp_solver{m_settings};
         const auto [osqp_result, osqp_info] = osqp_solver.solve(m_osqp_problem);
         const scalar_type ddx0{osqp_result.prim_vars[ddxIndex(0)]};
         const scalar_type ddxf{osqp_result.prim_vars[ddxIndex(m_num_samples - 1)]};
@@ -1205,7 +1206,8 @@ class RouteLineQuinticOffsetPlanner final {
 
     index_type m_num_samples;
     scalar_type m_length_scale;
-    ::basjoo::cvxopm::OsqpProblem<scalar_type, index_type> m_osqp_problem;
+    ::basjoo::cvxopm::OsqpProblem<::basjoo::math::pmr::Vector<scalar_type>, index_type>
+        m_osqp_problem;
     ::basjoo::cvxopm::Settings<scalar_type, index_type> m_settings;
     ::basjoo::math::pmr::PiecewiseQuinticCurve<value_type> m_sketch_curve;
     std::pmr::vector<value_type> m_sample_points;

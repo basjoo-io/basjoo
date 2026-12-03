@@ -16,17 +16,17 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/math/dense/vector.hpp"
+#include "basjoo/math/concepts.hpp"
 #include "basjoo/math/mdfunctions/mdfunction_proxy.hpp"
 
 namespace basjoo::cvxopm {
 
-template <std::floating_point Scalar, std::integral Index = int>
+template <::basjoo::math::VecArithmetic ParamType, std::integral Index = int>
 class DenseProblem final {
   public:
-    using value_type = Scalar;
+    using param_type = ParamType;
+    using value_type = typename param_type::value_type;
     using index_type = Index;
-    using param_type = ::basjoo::math::pmr::Vector<value_type>;
     using size_type = typename param_type::size_type;
 
     DenseProblem() noexcept = default;

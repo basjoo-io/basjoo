@@ -111,9 +111,10 @@ const auto [s, l]   = curve.inverse(Vec2d{1.0, 1.0}); // 笛卡尔坐标 → Fre
 #include "basjoo/cvxopm/solvers/osqp_solver.hpp"
 
 using namespace basjoo::cvxopm;
+using Param = basjoo::math::pmr::Vector<double>; // OSQP 只为这一参数类型编译
 
 // min 2x₀² + x₁² + x₀x₁ + x₀ + x₁   s.t.  x₀ + x₁ = 1,  0 ≤ x₀, x₁ ≤ 0.7
-OsqpProblem<double, int> problem(2, 3);
+OsqpProblem<Param> problem(2, 3);
 problem.updateQuadCostTerm(0, 0, 2.0);
 problem.updateQuadCostTerm(1, 1, 1.0);
 problem.updateQuadCostTerm(0, 1, 1.0);
@@ -123,7 +124,7 @@ problem.updateConstraintTerm(0, {{0, 1.0}, {1, 1.0}}, 1.0, 1.0);
 problem.updateConstraintTerm(1, {{0, 1.0}}, 0.0, 0.7);
 problem.updateConstraintTerm(2, {{1, 1.0}}, 0.0, 0.7);
 
-const OsqpSolver<double, int> solver{Settings<double, int>{.polishing = true}};
+const OsqpSolver<Param> solver{Settings<double, int>{.polishing = true}};
 const auto [result, info] = solver.solve(problem); // result.prim_vars ≈ {0.3, 0.7}
 ```
 
@@ -132,15 +133,18 @@ const auto [result, info] = solver.solve(problem); // result.prim_vars ≈ {0.3,
 ```cpp
 #include "basjoo/cvxopm/problems/dense_problem.hpp"
 #include "basjoo/cvxopm/solvers/lbfgs_solver.hpp"
+#include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/mdfunctions/rosenbrock_function.hpp"
 
 using namespace basjoo;
+// 固定尺寸的参数与固定为 10 对的 L-BFGS 记忆：solve() 不做任何内存分配。
+using Param = math::Vec2<double>;
 
-const cvxopm::DenseProblem<double> problem(
-    math::makeMdFunctionProxy(math::RosenbrockFunction<math::pmr::Vector<double>>(1.0, 100.0))
+const cvxopm::DenseProblem<Param> problem(
+    math::makeMdFunctionProxy(math::RosenbrockFunction<Param>(1.0, 100.0))
 );
-const cvxopm::LbfgsSolver<double> solver{cvxopm::Settings<double>{.eps_abs{1E-6}}};
-const auto [result, info] = solver.solve(problem, math::pmr::Vector<double>({-1.0, 1.0}));
+const cvxopm::LbfgsSolver<Param, int, 10> solver{cvxopm::Settings<double>{.eps_abs = 1E-6}};
+const auto [result, info] = solver.solve(problem, Param{-1.0, 1.0});
 // result.prim_vars ≈ {1.0, 1.0}
 ```
 

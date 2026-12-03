@@ -13,22 +13,29 @@
 #pragma once
 
 #include <algorithm>
-#include <deque>
+#include <array>
+#include <cstddef>
 #include <format>
 #include <memory_resource>
+#include <span>
+#include <type_traits>
+#include <vector>
 
 #include "basjoo/math/concepts.hpp"
 
 namespace basjoo::cvxopm::detail {
 
-template <::basjoo::math::VecArithmetic T>
+// N is the number of (p, dg) pairs kept: the pairs live inline when N is fixed, and in a buffer of
+// m pairs allocated once when N is std::dynamic_extent. Either way the buffer is a ring: once full,
+// each update overwrites the oldest pair.
+template <::basjoo::math::VecArithmetic T, std::size_t N = std::dynamic_extent>
 class LbfgsHessinv final {
   public:
     struct BfgsNode final {
         T p;
         T dg;
-        typename T::value_type rho;
-        typename T::value_type alpha;
+        typename T::value_type rho{0.0};
+        typename T::value_type alpha{0.0};
     };
 
     using param_type = T;
@@ -36,6 +43,8 @@ class LbfgsHessinv final {
     using size_type = typename param_type::size_type;
     using value_type = BfgsNode;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
+    using storage_type = std::conditional_t<
+        N == std::dynamic_extent, std::vector<BfgsNode, allocator_type>, std::array<BfgsNode, N>>;
 
     LbfgsHessinv() noexcept = default;
     LbfgsHessinv(const LbfgsHessinv& other) noexcept = delete;
@@ -46,12 +55,22 @@ class LbfgsHessinv final {
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
-        return m_bfgs_nodes.get_allocator();
+        if constexpr (N == std::dynamic_extent) {
+            return m_bfgs_nodes.get_allocator();
+        } else {
+            return allocator_type{};
+        }
     }
 
+    // m is ignored when N is fixed.
     [[using gnu: always_inline]]
     LbfgsHessinv(size_type n, size_type m, const allocator_type& alloc = {}) noexcept
-        : m_num_dims{n}, m_num_nodes{m}, m_bfgs_nodes(alloc) {}
+        : m_num_dims{n}, m_num_nodes{N == std::dynamic_extent ? m : N}, m_bfgs_nodes() {
+        if constexpr (N == std::dynamic_extent) {
+            m_bfgs_nodes = storage_type(alloc);
+            m_bfgs_nodes.reserve(m_num_nodes);
+        }
+    }
 
     [[using gnu: pure, always_inline]]
     auto nrows() const noexcept -> size_type {
@@ -78,17 +97,20 @@ class LbfgsHessinv final {
             );
         }
 #endif
-        if (m_bfgs_nodes.empty()) {
+        if (m_num_pairs == 0) {
             return x;
         }
 
-        for (auto it = m_bfgs_nodes.rbegin(); it != m_bfgs_nodes.rend(); ++it) {
-            it->alpha = x.dot(it->p) * it->rho;
-            x -= it->dg * it->alpha;
+        // newest to oldest
+        for (size_type k{m_num_pairs}; k-- > 0;) {
+            BfgsNode& node{m_bfgs_nodes[(m_oldest + k) % m_num_nodes]};
+            node.alpha = x.dot(node.p) * node.rho;
+            x -= node.dg * node.alpha;
         }
-        // x /= m_bfgs_nodes.back().rho * m_bfgs_nodes.back().dg.dot(m_bfgs_nodes.back().dg);
-        for (auto it = m_bfgs_nodes.cbegin(); it != m_bfgs_nodes.cend(); ++it) {
-            x += it->p * (it->alpha - x.dot(it->dg) * it->rho);
+        // oldest to newest
+        for (size_type k{0}; k < m_num_pairs; ++k) {
+            const BfgsNode& node{m_bfgs_nodes[(m_oldest + k) % m_num_nodes]};
+            x += node.p * (node.alpha - x.dot(node.dg) * node.rho);
         }
 
         return x;
@@ -110,24 +132,32 @@ class LbfgsHessinv final {
             );
         }
 #endif
-        if (m_bfgs_nodes.size() == m_num_nodes) {
-            m_bfgs_nodes.pop_front();
-        }
         const scalar_type pdg = p.dot(dg);
-        m_bfgs_nodes.emplace_back(
-            BfgsNode{
-                std::move(p), std::move(dg), static_cast<scalar_type>(1.0) / pdg,
-                static_cast<scalar_type>(0.0)
+        BfgsNode node{
+            std::move(p), std::move(dg), static_cast<scalar_type>(1.0) / pdg,
+            static_cast<scalar_type>(0.0)
+        };
+        if (m_num_pairs < m_num_nodes) {
+            if constexpr (N == std::dynamic_extent) {
+                m_bfgs_nodes.push_back(std::move(node));
+            } else {
+                m_bfgs_nodes[m_num_pairs] = std::move(node);
             }
-        );
+            ++m_num_pairs;
+        } else {
+            m_bfgs_nodes[m_oldest] = std::move(node);
+            m_oldest = (m_oldest + 1) % m_num_nodes;
+        }
 
         return;
     }
 
   private:
-    size_type m_num_dims;
-    size_type m_num_nodes;
-    std::deque<BfgsNode, allocator_type> m_bfgs_nodes;
+    size_type m_num_dims{0};
+    size_type m_num_nodes{0};
+    size_type m_num_pairs{0}; // pairs stored, at most m_num_nodes
+    size_type m_oldest{0};    // slot of the oldest pair once the ring is full
+    storage_type m_bfgs_nodes;
 };
 
 } // namespace basjoo::cvxopm::detail

@@ -52,11 +52,13 @@ class OsqpSolverTestFixture {
     }
 
   protected:
-    OsqpProblem<double, int> osqp_problem;
+    OsqpProblem<::basjoo::math::pmr::Vector<double>, int> osqp_problem;
 };
 
 TEST_CASE_FIXTURE(OsqpSolverTestFixture, "ColdStart") {
-    const OsqpSolver<double, int> solver{Settings<double, int>{.polishing = true}};
+    const OsqpSolver<::basjoo::math::pmr::Vector<double>, int> solver{
+        Settings<double, int>{.polishing = true}
+    };
     const auto [result, info] = solver.solve(osqp_problem);
 
     CHECK_EQ(solver.settings.polishing, true);
@@ -69,10 +71,12 @@ TEST_CASE_FIXTURE(OsqpSolverTestFixture, "ColdStart") {
 }
 
 TEST_CASE_FIXTURE(OsqpSolverTestFixture, "WarmStart") {
-    const std::vector<double> prim_vars_0{0.3, 0.7};
+    const ::basjoo::math::pmr::Vector<double> prim_vars_0{0.3, 0.7};
     const std::vector<double> dual_vars_0{-2.9, 0.0, 0.2};
 
-    const OsqpSolver<double, int> solver{Settings<double, int>{.polishing = true}};
+    const OsqpSolver<::basjoo::math::pmr::Vector<double>, int> solver{
+        Settings<double, int>{.polishing = true}
+    };
     const auto [result, info] = solver.solve(osqp_problem, prim_vars_0, dual_vars_0);
 
     CHECK_EQ(result.prim_vars[0], doctest::Approx(0.3).epsilon(1e-7));

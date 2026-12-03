@@ -18,6 +18,7 @@ basjoo_cxx_library(
     "result.hpp"
   DEPS
     zpp_bits
+    math_concepts
 )
 
 basjoo_cxx_library(
