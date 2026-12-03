@@ -907,4 +907,15 @@ consteval auto constantMatrices() -> bool {
 }
 static_assert(constantMatrices());
 
+TEST_CASE_TEMPLATE(
+    "fixed-size matrices zero every element on default construction", T,
+    Matrix<double, std::size_t, 3, 4, std::layout_left>,
+    Matrix<float, std::size_t, 16, 16, std::layout_right>,
+    Matrix<std::complex<double>, std::size_t, 16, 16, std::layout_left>
+) {
+    using V = typename T::value_type;
+    constexpr T d; // a constexpr object must have every element initialized
+    CHECK_EQ(d, T(T::nrows(), T::ncols(), V(0.0)));
+}
+
 } // namespace basjoo::math

@@ -84,23 +84,18 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
         return allocator_type{};
     }
 
-    // Leaves x, y and z uninitialized; only the padding is set, to zero.
     [[using gnu: always_inline]]
-    constexpr Vector() noexcept {
-        m_data[3] = value_type(0.0);
-    }
+    constexpr Vector() noexcept = default;
 
     [[using gnu: always_inline]]
-    constexpr explicit Vector([[maybe_unused]] const allocator_type& alloc) noexcept
-        : m_data{} {}
+    constexpr explicit Vector([[maybe_unused]] const allocator_type& alloc) noexcept {}
 
     // The sized constructors of the generic container protocol take the allocator without a
     // default, so bare scalar arguments always mean element values, whatever the scalar type.
     [[using gnu: always_inline]]
     constexpr explicit Vector(
         [[maybe_unused]] size_type count, [[maybe_unused]] const allocator_type& alloc
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (count != static_cast<size_type>(extent(0))) [[unlikely]] {
             throw std::invalid_argument("Vector constructor: size mismatches!");
@@ -125,8 +120,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
         requires std::convertible_to<std::ranges::range_reference_t<R>, value_type>
     [[using gnu: always_inline]] constexpr explicit Vector(
         R&& rg, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (std::ranges::size(rg) != static_cast<size_type>(extent(0))) [[unlikely]] {
             throw std::invalid_argument("Vector constructor: size mismatches!");
@@ -145,8 +139,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
                  (T::rank() == 2)
     [[using gnu: always_inline]] constexpr explicit Vector(
         const T& matrix_like, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
         using other_index_type = typename T::index_type;
 
 #if BASJOO_CHECK_PARAMS == 1
@@ -2209,7 +2202,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     using serialize = zpp::bits::members<1>;
 
     // x, y, z and the padding, which stays zero; serialization writes all four.
-    std::array<value_type, 4> m_data;
+    std::array<value_type, 4> m_data{};
 };
 
 template <ScalarArithmetic Scalar, std::integral Index = std::size_t>

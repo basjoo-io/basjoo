@@ -64,14 +64,12 @@ class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorB
     }
 
     [[using gnu: always_inline]]
-    constexpr explicit Vector([[maybe_unused]] const allocator_type& alloc) noexcept
-        : m_data{} {}
+    constexpr explicit Vector([[maybe_unused]] const allocator_type& alloc) noexcept {}
 
     [[using gnu: always_inline]]
     constexpr explicit Vector(
         [[maybe_unused]] size_type count, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (count != size()) [[unlikely]] {
             throw std::invalid_argument("Vector constructor: size mismatches!");
@@ -83,8 +81,7 @@ class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorB
     constexpr explicit Vector(
         [[maybe_unused]] size_type count, const_reference value,
         [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (count != size()) [[unlikely]] {
             throw std::invalid_argument("Vector constructor: size mismatches!");
@@ -96,8 +93,7 @@ class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorB
     [[using gnu: always_inline]]
     constexpr Vector(
         std::initializer_list<value_type> list, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (list.size() != size()) [[unlikely]] {
             throw std::invalid_argument("Vector constructor: size mismatches!");
@@ -111,8 +107,7 @@ class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorB
             std::ranges::iterator_t<R>, std::ranges::iterator_t<storage_type>>
     [[using gnu: always_inline]] constexpr explicit Vector(
         R&& rg, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (std::ranges::size(rg) != size()) [[unlikely]] {
             throw std::invalid_argument("Vector constructor: size mismatches!");
@@ -126,8 +121,7 @@ class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorB
                  (T::rank() == 2)
     [[using gnu: always_inline]] constexpr explicit Vector(
         const T& matrix_like, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
         using other_index_type = typename T::index_type;
 
 #if BASJOO_CHECK_PARAMS == 1
@@ -293,7 +287,7 @@ class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorB
     friend zpp::bits::access;
     using serialize = zpp::bits::members<1>;
 
-    storage_type m_data;
+    storage_type m_data{};
 };
 
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc>

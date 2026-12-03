@@ -88,7 +88,7 @@ TEST_CASE_TEMPLATE("Quaternion stores x, y, z, w in the order it takes them", T,
     static_assert(QuaternionArithmetic<Q>);
     static_assert(!QuaternionArithmetic<Vector<T, std::size_t, 3>> && !QuaternionArithmetic<T>);
     static_assert(!VecArithmetic<Q> && !MatArithmetic<Q> && !GeneralArithmetic<Q>);
-    static_assert(std::is_trivially_copyable_v<Q> && std::is_trivially_default_constructible_v<Q>);
+    static_assert(std::is_trivially_copyable_v<Q> && std::is_nothrow_default_constructible_v<Q>);
     static_assert(sizeof(Q) == 4 * sizeof(T) && alignof(Q) == 4 * sizeof(T));
     // Only a 3x3 matrix of the same scalar takes a quaternion.
     static_assert(ConvertsFrom<Matrix<T, std::size_t, 3, 3>, Q>);
@@ -693,5 +693,11 @@ consteval auto constantQuaternion() -> bool {
     return q.w() == 2.0 && q.z() == 2.0 && r == Q{0.0, 0.0, 8.0, 0.0} && q.euclideanSqr() == 8.0;
 }
 static_assert(constantQuaternion());
+
+TEST_CASE_TEMPLATE("Quaternion zeroes x, y, z, w on default construction", T, float, double) {
+    using Q = Quaternion<T>;
+    constexpr Q d; // a constexpr object must have every element initialized
+    CHECK_EQ(d, Q(T(0.0), T(0.0), T(0.0), T(0.0)));
+}
 
 } // namespace basjoo::math

@@ -814,7 +814,7 @@ class alignas(4 * sizeof(Scalar)) Quaternion final : public DenseArithmeticBase 
     friend zpp::bits::access;
     using serialize = zpp::bits::members<1>;
 
-    std::array<value_type, 4> m_data;
+    std::array<value_type, 4> m_data{};
 };
 
 template <typename T>

@@ -525,4 +525,14 @@ TEST_CASE_TEMPLATE(
     }
 }
 
+TEST_CASE_TEMPLATE(
+    "Vec3 zeroes its elements and padding on default construction", T, Vec3<std::int32_t>, Vec3s,
+    Vec3d, Vec3c, Vec3z
+) {
+    using V = typename T::value_type;
+    constexpr T d; // a constexpr object must have every element initialized
+    CHECK_EQ(d, T(0.0, 0.0, 0.0));
+    CHECK_EQ(d[3], V(0.0));
+}
+
 } // namespace basjoo::math

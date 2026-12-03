@@ -410,4 +410,12 @@ TEST_CASE_TEMPLATE(
     }
 }
 
+TEST_CASE_TEMPLATE(
+    "Vec2 zeroes both elements on default construction", T, Vec2<std::int32_t>, Vec2s, Vec2d, Vec2c,
+    Vec2z
+) {
+    constexpr T d; // a constexpr object must have every element initialized
+    CHECK_EQ(d, T(0.0, 0.0));
+}
+
 } // namespace basjoo::math

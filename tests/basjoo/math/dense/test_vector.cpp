@@ -611,4 +611,14 @@ consteval auto constantDynamicVector() -> bool {
 }
 static_assert(constantDynamicVector());
 
+TEST_CASE_TEMPLATE(
+    "fixed-size vectors zero every element on default construction", T,
+    Vector<float, std::size_t, 16>, Vector<double, std::size_t, 5>,
+    Vector<std::complex<double>, std::size_t, 16>, Vector<double, int, 16>
+) {
+    using V = typename T::value_type;
+    constexpr T d; // a constexpr object must have every element initialized
+    CHECK_EQ(d, T(T::size(), V(0.0)));
+}
+
 } // namespace basjoo::math

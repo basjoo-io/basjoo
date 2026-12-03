@@ -65,15 +65,13 @@ class alignas(detail::kInlineAlignment<Scalar, NRows * NCols>) Matrix final
     }
 
     [[using gnu: always_inline]]
-    constexpr explicit Matrix([[maybe_unused]] const allocator_type& alloc) noexcept
-        : m_data{} {}
+    constexpr explicit Matrix([[maybe_unused]] const allocator_type& alloc) noexcept {}
 
     [[using gnu: always_inline]]
     constexpr explicit Matrix(
         [[maybe_unused]] index_type rows, [[maybe_unused]] index_type cols,
         [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (rows != nrows() || cols != ncols()) [[unlikely]] {
             throw std::invalid_argument("Matrix constructor: mismatch matrix sizes detected.");
@@ -85,8 +83,7 @@ class alignas(detail::kInlineAlignment<Scalar, NRows * NCols>) Matrix final
     constexpr explicit Matrix(
         [[maybe_unused]] index_type rows, [[maybe_unused]] index_type cols, const_reference value,
         [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
 #if BASJOO_CHECK_PARAMS == 1
         if (rows != nrows() || cols != ncols()) [[unlikely]] {
             throw std::invalid_argument("Matrix constructor: mismatch matrix sizes detected.");
@@ -100,8 +97,7 @@ class alignas(detail::kInlineAlignment<Scalar, NRows * NCols>) Matrix final
                  (T::rank() == 2)
     [[using gnu: always_inline]] constexpr explicit Matrix(
         const T& matrix_like, [[maybe_unused]] const allocator_type& alloc = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
-        : m_data{} {
+    ) noexcept(!BASJOO_CHECK_PARAMS) {
         using other_index_type = typename T::index_type;
 
 #if BASJOO_CHECK_PARAMS == 1
@@ -286,7 +282,7 @@ class alignas(detail::kInlineAlignment<Scalar, NRows * NCols>) Matrix final
         };
     }
 
-    storage_type m_data;
+    storage_type m_data{};
 };
 
 template <ScalarArithmetic Scalar, std::integral Index, DenseLayout Layout, Allocatory Alloc>

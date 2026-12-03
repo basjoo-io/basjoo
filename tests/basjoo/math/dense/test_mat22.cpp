@@ -580,4 +580,13 @@ TEST_CASE_TEMPLATE(
     }
 }
 
+TEST_CASE_TEMPLATE(
+    "Mat22 zeroes every element on default construction", T, Mat22<std::int64_t>, Mat22s, Mat22d,
+    Mat22z, Mat22<double, std::size_t, std::layout_right>
+) {
+    using V = typename T::value_type;
+    constexpr T d; // a constexpr object must have every element initialized
+    CHECK_EQ(d, T(V(0.0), V(0.0), V(0.0), V(0.0)));
+}
+
 } // namespace basjoo::math
