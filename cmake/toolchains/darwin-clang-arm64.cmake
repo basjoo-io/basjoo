@@ -18,6 +18,8 @@ set(CMAKE_Fortran_COMPILER_WORKS True CACHE BOOL "Fortran compiler works")
 
 set(CMAKE_C_FLAGS "-march=armv8-a -mtune=generic -pipe -fPIC -fexceptions -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -Wall -Wextra -Wpedantic -Wno-psabi" CACHE STRING "C compiler flags")
 set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -stdlib=libc++" CACHE STRING "C++ compiler flags")
+# The hardened libc++ adds run-time checks that keep some loops from vectorizing; to turn it on:
+# set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -stdlib=libc++ -Wp,-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST" CACHE STRING "C++ compiler flags")
 set(CMAKE_Fortran_FLAGS "-march=armv8-a -mtune=generic -fPIC -fno-omit-frame-pointer -pedantic" CACHE STRING "Fortran compiler flags")
 
 execute_process(

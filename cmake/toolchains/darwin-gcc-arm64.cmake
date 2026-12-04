@@ -22,7 +22,9 @@ set(CMAKE_Fortran_COMPILE_OPTIONS_IPO "-flto=auto;-fno-fat-lto-objects" CACHE ST
 set(CMAKE_Fortran_LINK_OPTIONS_IPO "-flto=auto;-flto-partition=none" CACHE STRING "Fortran linker IPO flags")
 
 set(CMAKE_C_FLAGS "-march=armv8-a -mtune=generic -pipe -fPIC -fexceptions -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -Wall -Wextra -Wpedantic -Wno-maybe-uninitialized -Wno-psabi" CACHE STRING "C compiler flags")
-set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -Wp,-D_GLIBCXX_ASSERTIONS" CACHE STRING "C++ compiler flags")
+set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS}" CACHE STRING "C++ compiler flags")
+# The hardened libstdc++ adds run-time checks that keep some loops from vectorizing; to turn it on:
+# set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -Wp,-D_GLIBCXX_ASSERTIONS" CACHE STRING "C++ compiler flags")
 set(CMAKE_Fortran_FLAGS "${CMAKE_C_FLAGS} -frecursive" CACHE STRING "Fortran compiler flags")
 
 set(CMAKE_EXE_LINKER_FLAGS "-Wno-psabi" CACHE STRING "Executable linker flags")

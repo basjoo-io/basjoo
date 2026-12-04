@@ -17,7 +17,9 @@ set(CMAKE_Fortran_COMPILER gfortran CACHE FILEPATH "GNU Fortran compiler")
 set(CMAKE_LINKER_TYPE BFD CACHE STRING "GNU BFD Linker")
 
 set(CMAKE_C_FLAGS "-march=x86-64-v3 -mtune=generic -pipe -fPIC -fexceptions -fstack-clash-protection -fcf-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-plt -Wall -Wextra -Wpedantic -Wno-maybe-uninitialized -Wno-psabi" CACHE STRING "C compiler flags")
-set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -Wp,-D_GLIBCXX_ASSERTIONS" CACHE STRING "C++ compiler flags")
+set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS}" CACHE STRING "C++ compiler flags")
+# The hardened libstdc++ adds run-time checks that keep some loops from vectorizing; to turn it on:
+# set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -Wp,-D_GLIBCXX_ASSERTIONS" CACHE STRING "C++ compiler flags")
 set(CMAKE_Fortran_FLAGS "${CMAKE_C_FLAGS} -frecursive" CACHE STRING "Fortran compiler flags")
 
 set(CMAKE_EXE_LINKER_FLAGS "-Wno-psabi" CACHE STRING "Executable linker flags")

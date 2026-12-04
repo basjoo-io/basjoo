@@ -20,6 +20,8 @@ set(CMAKE_LINKER_TYPE LLD CACHE STRING "LLVM Linker")
 
 set(CMAKE_C_FLAGS "-march=x86-64-v3 -mtune=generic -pipe -fPIC -fexceptions -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-plt -Wall -Wextra -Wpedantic -Wno-psabi" CACHE STRING "C compiler flags")
 set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -stdlib=libc++" CACHE STRING "C++ compiler flags")
+# The hardened libc++ adds run-time checks that keep some loops from vectorizing; to turn it on:
+# set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -stdlib=libc++ -Wp,-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST" CACHE STRING "C++ compiler flags")
 set(CMAKE_Fortran_FLAGS "-march=x86-64-v3 -mtune=generic -fPIC -fno-omit-frame-pointer -pedantic" CACHE STRING "Fortran compiler flags")
 
 set(CMAKE_EXE_LINKER_FLAGS "-stdlib=libc++ -rtlib=compiler-rt --unwindlib=libunwind -lc++abi -Wno-psabi" CACHE STRING "Executable linker flags")

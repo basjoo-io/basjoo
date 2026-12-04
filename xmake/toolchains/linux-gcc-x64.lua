@@ -36,7 +36,9 @@ toolchain("linux-gcc-x64")
             "-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer", "-fno-plt",
             "-Wpedantic", "-Wno-maybe-uninitialized", "-Wno-psabi",
         }
-        local base_cxxflags = {"-Wp,-D_GLIBCXX_ASSERTIONS"}
+        -- The hardened libstdc++ adds run-time checks that keep some loops from vectorizing; to turn
+        -- it on: local base_cxxflags = {"-Wp,-D_GLIBCXX_ASSERTIONS"}
+        local base_cxxflags = {}
         local base_fcflags = {"-march=x86-64-v3", "-mtune=generic", "-fPIC", "-fno-omit-frame-pointer", "-frecursive"}
         local base_ldflags = {"-Wno-psabi"}
 

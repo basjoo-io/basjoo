@@ -35,6 +35,8 @@ toolchain("linux-clang-x64")
             "-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer", "-fno-plt",
             "-Wpedantic", "-Wno-psabi",
         }
+        -- The hardened libc++ adds run-time checks that keep some loops from vectorizing; to turn it
+        -- on: local base_cxxflags = {"-stdlib=libc++", "-Wp,-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"}
         local base_cxxflags = {"-stdlib=libc++"}
         local base_fcflags = {"-march=x86-64-v3", "-mtune=generic", "-fPIC", "-fno-omit-frame-pointer"}
         local base_ldflags = {
