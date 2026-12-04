@@ -361,6 +361,8 @@ TEST_CASE_TEMPLATE(
             check_close(a.euclideanSqr(), static_cast<V>(a.x() * a.x() + a.y() * a.y()));
         }
         check_close(a.dot(b), static_cast<V>(a.x() * b.x() + a.y() * b.y()));
+        // Inherited from VectorBase: the squared norm of the difference.
+        CHECK_EQ(a.euclideanSqrTo(b), (a - b).euclideanSqr());
     }
 
     SUBCASE("the product with a matrix of two rows, under both layouts and every width") {

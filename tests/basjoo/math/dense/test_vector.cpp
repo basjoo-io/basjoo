@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
@@ -545,6 +546,43 @@ TEST_CASE("std::format prints [a, b, c] and applies the spec to every element") 
     std::ostringstream oss;
     oss << v;
     CHECK_EQ(oss.str(), std::format("{}", v));
+}
+
+// clang-format off
+TEST_CASE_TEMPLATE("euclideanSqrTo and euclideanTo are the squared and plain distance", T,
+    Vector<float, std::size_t, 16>, Vector<double, std::size_t, std::dynamic_extent>,
+    Vector<std::complex<double>, std::size_t, std::dynamic_extent>) {
+    // clang-format on
+    using value_type = typename T::value_type;
+
+    T a(kNRows);
+    T b(kNRows);
+    double expected{0.0};
+    for (std::size_t i{0}; i < kNRows; ++i) {
+        if constexpr (std::is_floating_point_v<value_type>) {
+            a[i] = static_cast<value_type>(kRealValues[i]);
+            b[i] = static_cast<value_type>(kImagValues[i]);
+            expected += (kRealValues[i] - kImagValues[i]) * (kRealValues[i] - kImagValues[i]);
+        } else {
+            a[i] = value_type(kRealValues[i], kImagValues[i]);
+            b[i] = value_type(kImagValues[i], -kRealValues[i]);
+            expected += std::norm(a[i] - b[i]);
+        }
+    }
+
+    if constexpr (T::rank_dynamic() == 0) {
+        static_assert(noexcept(a.euclideanSqrTo(b)) && noexcept(a.euclideanTo(b)));
+    }
+    CHECK_EQ(a.euclideanSqrTo(b), doctest::Approx(expected).epsilon(1E-6));
+    CHECK_EQ(a.euclideanTo(b), doctest::Approx(std::sqrt(expected)).epsilon(1E-6));
+    CHECK_EQ(a.euclideanSqrTo(b), b.euclideanSqrTo(a));
+    CHECK_EQ(a.euclideanSqrTo(a), 0.0);
+#if BASJOO_CHECK_PARAMS == 1
+    if constexpr (T::rank_dynamic() != 0) {
+        CHECK_THROWS_AS(a.euclideanSqrTo(T(kNRows - 1)), std::invalid_argument);
+        CHECK_THROWS_AS(a.euclideanTo(T(kNRows - 1)), std::invalid_argument);
+    }
+#endif
 }
 
 TEST_CASE("identicalTo is false for vectors of different sizes") {

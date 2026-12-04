@@ -474,6 +474,8 @@ TEST_CASE_TEMPLATE(
             );
         }
         check_close(a.dot(b), static_cast<V>(a.x() * b.x() + a.y() * b.y() + a.z() * b.z()));
+        // Inherited from VectorBase: the squared norm of the difference.
+        CHECK_EQ(a.euclideanSqrTo(b), (a - b).euclideanSqr());
     }
 
     SUBCASE("the product with a matrix of three rows, under both layouts and every width") {

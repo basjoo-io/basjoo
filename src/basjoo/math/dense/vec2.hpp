@@ -1271,11 +1271,6 @@ class alignas(2 * sizeof(Scalar)) Vector<Scalar, Index, 2, Alloc> final : public
             return static_cast<norm_type>(x() * x() + y() * y());
         }
     }
-    [[using gnu: pure, always_inline, leaf, hot]]
-    constexpr auto euclideanSqrTo(const Vector& obj) const noexcept
-        -> detail::DenseNormTraitT<value_type> {
-        return operator-(obj).euclideanSqr();
-    }
     // |<*this, obj>| within tol^2, the inner product conjugating *this. The bound is inclusive, so
     // that an integer tol, 1E-8 truncated to 0 by default, asks for an exactly zero product.
     [[using gnu: pure, always_inline, hot]]

@@ -305,6 +305,24 @@ class VectorBase : public DenseArithmeticBase {
 
     template <typename Self>
     [[using gnu: always_inline, hot]]
+    constexpr auto euclideanSqrTo(
+        this const Self& self, const std::same_as<Self> auto& obj
+    ) noexcept(!BASJOO_CHECK_PARAMS || Self::rank_dynamic() == 0)
+        -> detail::DenseNormTraitT<typename Self::value_type> {
+#if BASJOO_CHECK_PARAMS == 1
+        // Two fixed-size vectors of one type have one extent: only a dynamic one is checked, so
+        // that the call stays noexcept for fixed sizes.
+        if constexpr (Self::rank_dynamic() != 0) {
+            if (self.extent(0) != obj.extent(0)) [[unlikely]] {
+                throw std::invalid_argument("Vectors must have the same size.");
+            }
+        }
+#endif
+        return (self - obj).euclideanSqr();
+    }
+
+    template <typename Self>
+    [[using gnu: always_inline, hot]]
     constexpr auto euclideanTo(this const Self& self, const std::same_as<Self> auto& obj) noexcept(
         !BASJOO_CHECK_PARAMS || Self::rank_dynamic() == 0
     ) -> detail::DenseNormTraitT<typename Self::value_type> {
