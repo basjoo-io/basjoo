@@ -58,9 +58,24 @@ class alignas(4 * sizeof(Scalar)) Quaternion final : public DenseArithmeticBase 
 
     [[using gnu: always_inline]]
     constexpr Quaternion() noexcept = default;
+    // On GCC the object is assembled in registers and stored at once, through a vector type of the
+    // scalar: stored element by element, a following load of the whole object (a copy, a SIMD
+    // kernel) could not be forwarded from the narrow stores still in flight and would wait for them
+    // to retire. Clang keeps such objects in registers and stores them faster element by element.
     [[using gnu: always_inline]]
     constexpr Quaternion(value_type cx, value_type cy, value_type cz, value_type cw) noexcept
-        : m_data{cx, cy, cz, cw} {}
+        : m_data{cx, cy, cz, cw} {
+#if defined(__GNUC__) && !defined(__clang__)
+        // GCC drops the element-wise stores above, which this store overwrites.
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float> || std::is_same_v<value_type, double>) {
+                using whole_type [[gnu::vector_size(4 * sizeof(value_type)), gnu::may_alias]] =
+                    value_type;
+                *reinterpret_cast<whole_type*>(m_data.data()) = whole_type{cx, cy, cz, cw};
+            }
+        }
+#endif
+    }
     [[using gnu: always_inline]]
     constexpr Quaternion(const Quaternion& other) noexcept = default;
     [[using gnu: always_inline]]

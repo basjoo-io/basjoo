@@ -77,12 +77,28 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
     constexpr ~Matrix() noexcept = default;
 
     // The elements in row-major reading order, whatever the storage layout.
+    // On GCC the object is assembled in registers and stored at once, through a vector type of the
+    // scalar: stored element by element, a following load of the whole object (a copy, a SIMD
+    // kernel) could not be forwarded from the narrow stores still in flight and would wait for them
+    // to retire. Clang keeps such objects in registers and stores them faster element by element.
     [[using gnu: always_inline]]
-    constexpr Matrix(value_type m00, value_type m01, value_type m10, value_type m11) noexcept
-        : m_data{
-              std::is_same_v<layout_type, std::layout_left> ? storage_type{m00, m10, m01, m11}
-                                                            : storage_type{m00, m01, m10, m11}
-          } {}
+    constexpr Matrix(value_type m00, value_type m01, value_type m10, value_type m11) noexcept {
+        constexpr bool kLeft{std::is_same_v<layout_type, std::layout_left>};
+        // The second and third slots in storage order.
+        const value_type e1{kLeft ? m10 : m01};
+        const value_type e2{kLeft ? m01 : m10};
+#if defined(__GNUC__) && !defined(__clang__)
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float> || std::is_same_v<value_type, double>) {
+                using whole_type [[gnu::vector_size(4 * sizeof(value_type)), gnu::may_alias]] =
+                    value_type;
+                *reinterpret_cast<whole_type*>(m_data.data()) = whole_type{m00, e1, e2, m11};
+                return;
+            }
+        }
+#endif
+        m_data = storage_type{m00, e1, e2, m11};
+    }
 
     [[using gnu: const, always_inline, leaf]]
     static constexpr auto get_allocator() noexcept -> allocator_type {
@@ -1616,6 +1632,125 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
     constexpr auto selfInversed() noexcept(!BASJOO_CHECK_PARAMS) -> Matrix&
         requires(!std::integral<value_type>)
     {
+        // Under either layout, the storage (s0, s1, s2, s3) inverts to (s3, -s1, -s2, s0) / det
+        // with det = s0 s3 - s1 s2: the SIMD kernels swap the outer slots, negate the inner ones
+        // and scale, all in registers, so that the matrix is read and written whole.
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float>) {
+#if defined(__SSE2__) || defined(_M_X64)
+                const __m128 m{_mm_load_ps(data())};
+                const __m128 products{_mm_mul_ps(m, _mm_shuffle_ps(m, m, _MM_SHUFFLE(0, 1, 2, 3)))};
+                const value_type det{_mm_cvtss_f32(_mm_sub_ss(
+                    products, _mm_shuffle_ps(products, products, _MM_SHUFFLE(1, 1, 1, 1))
+                ))};
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                _mm_store_ps(
+                    data(), _mm_mul_ps(
+                                _mm_xor_ps(
+                                    _mm_shuffle_ps(m, m, _MM_SHUFFLE(0, 2, 1, 3)),
+                                    _mm_set_ps(0.0F, -0.0F, -0.0F, 0.0F)
+                                ),
+                                _mm_set1_ps(value_type(1.0) / det)
+                            )
+                );
+                return *this;
+#elif defined(__ARM_NEON)
+                const float32x4_t m{vld1q_f32(data())};
+                const value_type det{
+                    vgetq_lane_f32(m, 0) * vgetq_lane_f32(m, 3) -
+                    vgetq_lane_f32(m, 1) * vgetq_lane_f32(m, 2)
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                // The negated matrix with its outer slots swapped back in.
+                vst1q_f32(
+                    data(), vmulq_n_f32(
+                                vcopyq_laneq_f32(vcopyq_laneq_f32(vnegq_f32(m), 0, m, 3), 3, m, 0),
+                                value_type(1.0) / det
+                            )
+                );
+                return *this;
+#endif
+            } else if constexpr (std::is_same_v<value_type, double>) {
+#if defined(__AVX2__)
+                const __m256d m{_mm256_load_pd(data())};
+                const __m128d lo{_mm256_castpd256_pd128(m)};
+                const __m128d hi{_mm256_extractf128_pd(m, 1)};
+                // (s0 s3, s1 s2)
+                const __m128d products{_mm_mul_pd(lo, _mm_shuffle_pd(hi, hi, 0b01))};
+                const value_type det{
+                    _mm_cvtsd_f64(_mm_sub_sd(products, _mm_unpackhi_pd(products, products)))
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                _mm256_store_pd(
+                    data(), _mm256_mul_pd(
+                                _mm256_xor_pd(
+                                    _mm256_permute4x64_pd(m, _MM_SHUFFLE(0, 2, 1, 3)),
+                                    _mm256_set_pd(0.0, -0.0, -0.0, 0.0)
+                                ),
+                                _mm256_set1_pd(value_type(1.0) / det)
+                            )
+                );
+                return *this;
+#elif defined(__SSE2__) || defined(_M_X64)
+                const __m128d lo{_mm_load_pd(data())};
+                const __m128d hi{_mm_load_pd(data() + 2)};
+                // (s0 s3, s1 s2)
+                const __m128d products{_mm_mul_pd(lo, _mm_shuffle_pd(hi, hi, 0b01))};
+                const value_type det{
+                    _mm_cvtsd_f64(_mm_sub_sd(products, _mm_unpackhi_pd(products, products)))
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const __m128d rdet{_mm_set1_pd(value_type(1.0) / det)};
+                // (s3, -s1) and (-s2, s0)
+                _mm_store_pd(
+                    data(),
+                    _mm_mul_pd(
+                        _mm_xor_pd(_mm_shuffle_pd(hi, lo, 0b11), _mm_set_pd(-0.0, 0.0)), rdet
+                    )
+                );
+                _mm_store_pd(
+                    data() + 2,
+                    _mm_mul_pd(
+                        _mm_xor_pd(_mm_shuffle_pd(hi, lo, 0b00), _mm_set_pd(0.0, -0.0)), rdet
+                    )
+                );
+                return *this;
+#elif defined(__ARM_NEON)
+                const float64x2_t lo{vld1q_f64(data())};
+                const float64x2_t hi{vld1q_f64(data() + 2)};
+                const value_type det{
+                    vgetq_lane_f64(lo, 0) * vgetq_lane_f64(hi, 1) -
+                    vgetq_lane_f64(lo, 1) * vgetq_lane_f64(hi, 0)
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // (s3, -s1) and (-s2, s0): the negated halves with s3 and s0 copied in.
+                vst1q_f64(data(), vmulq_n_f64(vcopyq_laneq_f64(vnegq_f64(lo), 0, hi, 1), rdet));
+                vst1q_f64(data() + 2, vmulq_n_f64(vcopyq_laneq_f64(vnegq_f64(hi), 1, lo, 0), rdet));
+                return *this;
+#endif
+            }
+        }
         const value_type
             det{operator[](0, 0) * operator[](1, 1) - operator[](0, 1) * operator[](1, 0)};
 #if BASJOO_CHECK_PARAMS == 1

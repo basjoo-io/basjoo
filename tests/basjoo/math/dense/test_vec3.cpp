@@ -349,8 +349,8 @@ TEST_CASE("Vec3 offers the size, fill, range and matrix constructors of a static
 }
 
 TEST_CASE_TEMPLATE(
-    "Vec3 stores its three elements and a zero padding in four slots", T, Vec3<std::int32_t>, Vec3d,
-    Vec3z
+    "Vec3 stores its three elements and a zero padding in four slots", T, Vec3<std::int32_t>, Vec3s,
+    Vec3d, Vec3z
 ) {
     using value_type = typename T::value_type;
     static_assert(T::size() == 4 && T::extent(0) == 3);
@@ -533,6 +533,36 @@ TEST_CASE_TEMPLATE(
     constexpr T d; // a constexpr object must have every element initialized
     CHECK_EQ(d, T(0.0, 0.0, 0.0));
     CHECK_EQ(d[3], V(0.0));
+}
+
+TEST_CASE_TEMPLATE(
+    "Vec3 construction and cross agree at run time and in constant evaluation", T, Vec3s, Vec3d
+) {
+    using V = typename T::value_type;
+
+    // Constant evaluation takes the scalar code; the run-time objects below take the SIMD kernels.
+    constexpr T a_ce(1.5, -2.25, 3.0);
+    constexpr T b_ce(-0.75, 4.5, 2.0);
+    constexpr T c_ce{a_ce.cross(b_ce)};
+    const T a(1.5, -2.25, 3.0);
+    const T b(-0.75, 4.5, 2.0);
+
+    SUBCASE("the element-wise constructor fills the four slots as constant evaluation does") {
+        for (std::size_t i{0}; i < T::size(); ++i) {
+            CHECK_EQ(a.data()[i], a_ce.data()[i]);
+        }
+    }
+
+    SUBCASE("cross matches the scalar code and keeps the padding zero") {
+        const T c{a.cross(b)};
+        CHECK_EQ(c.x(), doctest::Approx(c_ce.x()).epsilon(1E-6));
+        CHECK_EQ(c.y(), doctest::Approx(c_ce.y()).epsilon(1E-6));
+        CHECK_EQ(c.z(), doctest::Approx(c_ce.z()).epsilon(1E-6));
+        CHECK_EQ(c[3], V(0.0));
+        // A product written by cross feeds the next SIMD kernel through the whole register.
+        CHECK_EQ(c.dot(a), doctest::Approx(V(0.0)).epsilon(1E-6));
+        CHECK_EQ(a.cross(a), T(0.0, 0.0, 0.0));
+    }
 }
 
 } // namespace basjoo::math

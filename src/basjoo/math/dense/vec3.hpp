@@ -66,9 +66,25 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     [[using gnu: always_inline]]
     constexpr explicit Vector(value_type cv) noexcept
         : m_data{cv, cv, cv, value_type(0.0)} {}
+    // On GCC the object is assembled in registers and stored at once, through a vector type of the
+    // scalar: stored element by element, a following load of the whole object (a copy, a SIMD
+    // kernel) could not be forwarded from the narrow stores still in flight and would wait for them
+    // to retire. Clang keeps such objects in registers and stores them faster element by element.
     [[using gnu: always_inline]]
     constexpr Vector(value_type cx, value_type cy, value_type cz) noexcept
-        : m_data{cx, cy, cz, value_type(0.0)} {}
+        : m_data{cx, cy, cz, value_type(0.0)} {
+#if defined(__GNUC__) && !defined(__clang__)
+        // GCC drops the element-wise stores above, which this store overwrites.
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float> || std::is_same_v<value_type, double>) {
+                using whole_type [[gnu::vector_size(4 * sizeof(value_type)), gnu::may_alias]] =
+                    value_type;
+                *reinterpret_cast<whole_type*>(m_data.data()) =
+                    whole_type{cx, cy, cz, value_type(0.0)};
+            }
+        }
+#endif
+    }
     [[using gnu: always_inline]]
     constexpr Vector(const Vector& other) noexcept = default;
     [[using gnu: always_inline]]
@@ -1659,118 +1675,230 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     }
     // NOLINTEND(readability-function-size, readability-function-cognitive-complexity)
 
+    // The SIMD kernels rotate both operands to (y, z, x) and (z, x, y) and take the two products'
+    // difference in one register; the zero padding of both vectors gives a zero padding of the
+    // result. Without a kernel, the scalar code below writes the three elements one by one.
     [[using gnu: pure, always_inline, hot]]
     constexpr auto cross(const Vector& obj) const noexcept -> Vector {
         Vector result;
-        if constexpr (
-            std::is_same_v<value_type, std::int32_t> || std::is_same_v<value_type, std::uint32_t>
-        ) {
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float>) {
 #if defined(__AVX512F__) && defined(__AVX512VL__)
-            const __m128i lhs{
-                _mm_maskz_load_epi32(0b0111, reinterpret_cast<const std::int32_t*>(data()))
-            };
-            const __m128i rhs{
-                _mm_maskz_load_epi32(0b0111, reinterpret_cast<const std::int32_t*>(obj.data()))
-            };
-            _mm_store_si128(
-                reinterpret_cast<__m128i*>(result.data()),
-                _mm_sub_epi32(
-                    _mm_mullo_epi32(
-                        _mm_shuffle_epi32(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
-                        _mm_shuffle_epi32(rhs, _MM_SHUFFLE(3, 1, 0, 2))
-                    ),
-                    _mm_mullo_epi32(
-                        _mm_shuffle_epi32(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
-                        _mm_shuffle_epi32(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                const __m128 lhs{_mm_maskz_load_ps(0b0111, reinterpret_cast<const float*>(data()))};
+                const __m128 rhs{
+                    _mm_maskz_load_ps(0b0111, reinterpret_cast<const float*>(obj.data()))
+                };
+                _mm_store_ps(
+                    reinterpret_cast<float*>(result.data()),
+                    _mm_sub_ps(
+                        _mm_mul_ps(
+                            _mm_permute_ps(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
+                            _mm_permute_ps(rhs, _MM_SHUFFLE(3, 1, 0, 2))
+                        ),
+                        _mm_mul_ps(
+                            _mm_permute_ps(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
+                            _mm_permute_ps(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                        )
                     )
-                )
-            );
-#else
-            result.x() = y() * obj.z() - z() * obj.y();
-            result.y() = z() * obj.x() - x() * obj.z();
-            result.z() = x() * obj.y() - y() * obj.x();
+                );
+                return result;
+#elif defined(__SSE2__) || defined(_M_X64)
+                const __m128 lhs{_mm_load_ps(data())};
+                const __m128 rhs{_mm_load_ps(obj.data())};
+                _mm_store_ps(
+                    result.data(), _mm_sub_ps(
+                                       _mm_mul_ps(
+                                           _mm_shuffle_ps(lhs, lhs, _MM_SHUFFLE(3, 0, 2, 1)),
+                                           _mm_shuffle_ps(rhs, rhs, _MM_SHUFFLE(3, 1, 0, 2))
+                                       ),
+                                       _mm_mul_ps(
+                                           _mm_shuffle_ps(lhs, lhs, _MM_SHUFFLE(3, 1, 0, 2)),
+                                           _mm_shuffle_ps(rhs, rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                                       )
+                                   )
+                );
+                return result;
+#elif defined(__ARM_NEON)
+                // (y, z | x, w) and (z, x | y, w) from the halves (x, y) and (z, w).
+                const float32x4_t lhs{vld1q_f32(data())};
+                const float32x4_t rhs{vld1q_f32(obj.data())};
+                const float32x2_t lhs_lo{vget_low_f32(lhs)};
+                const float32x2_t lhs_hi{vget_high_f32(lhs)};
+                const float32x2_t rhs_lo{vget_low_f32(rhs)};
+                const float32x2_t rhs_hi{vget_high_f32(rhs)};
+                vst1q_f32(
+                    result.data(),
+                    vsubq_f32(
+                        vmulq_f32(
+                            vcombine_f32(
+                                vext_f32(lhs_lo, lhs_hi, 1), vcopy_lane_f32(lhs_lo, 1, lhs_hi, 1)
+                            ),
+                            vcombine_f32(vtrn1_f32(rhs_hi, rhs_lo), vtrn2_f32(rhs_lo, rhs_hi))
+                        ),
+                        vmulq_f32(
+                            vcombine_f32(vtrn1_f32(lhs_hi, lhs_lo), vtrn2_f32(lhs_lo, lhs_hi)),
+                            vcombine_f32(
+                                vext_f32(rhs_lo, rhs_hi, 1), vcopy_lane_f32(rhs_lo, 1, rhs_hi, 1)
+                            )
+                        )
+                    )
+                );
+                return result;
 #endif
-        } else if constexpr (
-            std::is_same_v<value_type, std::int64_t> || std::is_same_v<value_type, std::uint64_t>
-        ) {
+            } else if constexpr (std::is_same_v<value_type, double>) {
+#if defined(__AVX512F__) && defined(__AVX512VL__)
+                const __m256d lhs{
+                    _mm256_maskz_load_pd(0b0111, reinterpret_cast<const double*>(data()))
+                };
+                const __m256d rhs{
+                    _mm256_maskz_load_pd(0b0111, reinterpret_cast<const double*>(obj.data()))
+                };
+                _mm256_store_pd(
+                    reinterpret_cast<double*>(result.data()),
+                    _mm256_sub_pd(
+                        _mm256_mul_pd(
+                            _mm256_permute4x64_pd(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
+                            _mm256_permute4x64_pd(rhs, _MM_SHUFFLE(3, 1, 0, 2))
+                        ),
+                        _mm256_mul_pd(
+                            _mm256_permute4x64_pd(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
+                            _mm256_permute4x64_pd(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                        )
+                    )
+                );
+                return result;
+#elif defined(__AVX2__)
+                const __m256d lhs{_mm256_load_pd(data())};
+                const __m256d rhs{_mm256_load_pd(obj.data())};
+                _mm256_store_pd(
+                    result.data(), _mm256_sub_pd(
+                                       _mm256_mul_pd(
+                                           _mm256_permute4x64_pd(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
+                                           _mm256_permute4x64_pd(rhs, _MM_SHUFFLE(3, 1, 0, 2))
+                                       ),
+                                       _mm256_mul_pd(
+                                           _mm256_permute4x64_pd(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
+                                           _mm256_permute4x64_pd(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                                       )
+                                   )
+                );
+                return result;
+#elif defined(__SSE2__) || defined(_M_X64)
+                // (y, z | x, w) and (z, x | y, w) from the halves (x, y) and (z, w).
+                const __m128d lhs_lo{_mm_load_pd(data())};
+                const __m128d lhs_hi{_mm_load_pd(data() + 2)};
+                const __m128d rhs_lo{_mm_load_pd(obj.data())};
+                const __m128d rhs_hi{_mm_load_pd(obj.data() + 2)};
+                _mm_store_pd(
+                    result.data(), _mm_sub_pd(
+                                       _mm_mul_pd(
+                                           _mm_shuffle_pd(lhs_lo, lhs_hi, 0b01),
+                                           _mm_shuffle_pd(rhs_hi, rhs_lo, 0b00)
+                                       ),
+                                       _mm_mul_pd(
+                                           _mm_shuffle_pd(lhs_hi, lhs_lo, 0b00),
+                                           _mm_shuffle_pd(rhs_lo, rhs_hi, 0b01)
+                                       )
+                                   )
+                );
+                _mm_store_pd(
+                    result.data() + 2, _mm_sub_pd(
+                                           _mm_mul_pd(
+                                               _mm_shuffle_pd(lhs_lo, lhs_hi, 0b10),
+                                               _mm_shuffle_pd(rhs_lo, rhs_hi, 0b11)
+                                           ),
+                                           _mm_mul_pd(
+                                               _mm_shuffle_pd(lhs_lo, lhs_hi, 0b11),
+                                               _mm_shuffle_pd(rhs_lo, rhs_hi, 0b10)
+                                           )
+                                       )
+                );
+                return result;
+#elif defined(__ARM_NEON)
+                // (y, z | x, w) and (z, x | y, w) from the halves (x, y) and (z, w).
+                const float64x2_t lhs_lo{vld1q_f64(data())};
+                const float64x2_t lhs_hi{vld1q_f64(data() + 2)};
+                const float64x2_t rhs_lo{vld1q_f64(obj.data())};
+                const float64x2_t rhs_hi{vld1q_f64(obj.data() + 2)};
+                vst1q_f64(
+                    result.data(),
+                    vsubq_f64(
+                        vmulq_f64(vextq_f64(lhs_lo, lhs_hi, 1), vtrn1q_f64(rhs_hi, rhs_lo)),
+                        vmulq_f64(vtrn1q_f64(lhs_hi, lhs_lo), vextq_f64(rhs_lo, rhs_hi, 1))
+                    )
+                );
+                vst1q_f64(
+                    result.data() + 2,
+                    vsubq_f64(
+                        vmulq_f64(
+                            vcopyq_laneq_f64(lhs_lo, 1, lhs_hi, 1), vtrn2q_f64(rhs_lo, rhs_hi)
+                        ),
+                        vmulq_f64(
+                            vtrn2q_f64(lhs_lo, lhs_hi), vcopyq_laneq_f64(rhs_lo, 1, rhs_hi, 1)
+                        )
+                    )
+                );
+                return result;
+#endif
+            }
+#if defined(__AVX512F__) && defined(__AVX512VL__)
+            else if constexpr (
+                std::is_same_v<value_type, std::int32_t> ||
+                std::is_same_v<value_type, std::uint32_t>
+            ) {
+                const __m128i lhs{
+                    _mm_maskz_load_epi32(0b0111, reinterpret_cast<const std::int32_t*>(data()))
+                };
+                const __m128i rhs{
+                    _mm_maskz_load_epi32(0b0111, reinterpret_cast<const std::int32_t*>(obj.data()))
+                };
+                _mm_store_si128(
+                    reinterpret_cast<__m128i*>(result.data()),
+                    _mm_sub_epi32(
+                        _mm_mullo_epi32(
+                            _mm_shuffle_epi32(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
+                            _mm_shuffle_epi32(rhs, _MM_SHUFFLE(3, 1, 0, 2))
+                        ),
+                        _mm_mullo_epi32(
+                            _mm_shuffle_epi32(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
+                            _mm_shuffle_epi32(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                        )
+                    )
+                );
+                return result;
+            }
+#endif
 #if defined(__AVX512DQ__) && defined(__AVX512VL__)
-            const __m256i lhs{
-                _mm256_maskz_load_epi64(0b0111, reinterpret_cast<const std::int64_t*>(data()))
-            };
-            const __m256i rhs{
-                _mm256_maskz_load_epi64(0b0111, reinterpret_cast<const std::int64_t*>(obj.data()))
-            };
-            _mm256_store_si256(
-                reinterpret_cast<__m256i*>(result.data()),
-                _mm256_sub_epi64(
-                    _mm256_mullo_epi64(
-                        _mm256_permute4x64_epi64(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
-                        _mm256_permute4x64_epi64(rhs, _MM_SHUFFLE(3, 1, 0, 2))
-                    ),
-                    _mm256_mullo_epi64(
-                        _mm256_permute4x64_epi64(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
-                        _mm256_permute4x64_epi64(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+            else if constexpr (
+                std::is_same_v<value_type, std::int64_t> ||
+                std::is_same_v<value_type, std::uint64_t>
+            ) {
+                const __m256i lhs{
+                    _mm256_maskz_load_epi64(0b0111, reinterpret_cast<const std::int64_t*>(data()))
+                };
+                const __m256i rhs{_mm256_maskz_load_epi64(
+                    0b0111, reinterpret_cast<const std::int64_t*>(obj.data())
+                )};
+                _mm256_store_si256(
+                    reinterpret_cast<__m256i*>(result.data()),
+                    _mm256_sub_epi64(
+                        _mm256_mullo_epi64(
+                            _mm256_permute4x64_epi64(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
+                            _mm256_permute4x64_epi64(rhs, _MM_SHUFFLE(3, 1, 0, 2))
+                        ),
+                        _mm256_mullo_epi64(
+                            _mm256_permute4x64_epi64(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
+                            _mm256_permute4x64_epi64(rhs, _MM_SHUFFLE(3, 0, 2, 1))
+                        )
                     )
-                )
-            );
-#else
-            result.x() = y() * obj.z() - z() * obj.y();
-            result.y() = z() * obj.x() - x() * obj.z();
-            result.z() = x() * obj.y() - y() * obj.x();
+                );
+                return result;
+            }
 #endif
-        } else if constexpr (std::is_same_v<value_type, float>) {
-#if defined(__AVX512F__) && defined(__AVX512VL__)
-            const __m128 lhs{_mm_maskz_load_ps(0b0111, reinterpret_cast<const float*>(data()))};
-            const __m128 rhs{_mm_maskz_load_ps(0b0111, reinterpret_cast<const float*>(obj.data()))};
-            _mm_store_ps(
-                reinterpret_cast<float*>(result.data()),
-                _mm_sub_ps(
-                    _mm_mul_ps(
-                        _mm_permute_ps(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
-                        _mm_permute_ps(rhs, _MM_SHUFFLE(3, 1, 0, 2))
-                    ),
-                    _mm_mul_ps(
-                        _mm_permute_ps(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
-                        _mm_permute_ps(rhs, _MM_SHUFFLE(3, 0, 2, 1))
-                    )
-                )
-            );
-#else
-            result.x() = y() * obj.z() - z() * obj.y();
-            result.y() = z() * obj.x() - x() * obj.z();
-            result.z() = x() * obj.y() - y() * obj.x();
-#endif
-        } else if constexpr (std::is_same_v<value_type, double>) {
-#if defined(__AVX512F__) && defined(__AVX512VL__)
-            const __m256d lhs{
-                _mm256_maskz_load_pd(0b0111, reinterpret_cast<const double*>(data()))
-            };
-            const __m256d rhs{
-                _mm256_maskz_load_pd(0b0111, reinterpret_cast<const double*>(obj.data()))
-            };
-            _mm256_store_pd(
-                reinterpret_cast<double*>(result.data()),
-                _mm256_sub_pd(
-                    _mm256_mul_pd(
-                        _mm256_permute4x64_pd(lhs, _MM_SHUFFLE(3, 0, 2, 1)),
-                        _mm256_permute4x64_pd(rhs, _MM_SHUFFLE(3, 1, 0, 2))
-                    ),
-                    _mm256_mul_pd(
-                        _mm256_permute4x64_pd(lhs, _MM_SHUFFLE(3, 1, 0, 2)),
-                        _mm256_permute4x64_pd(rhs, _MM_SHUFFLE(3, 0, 2, 1))
-                    )
-                )
-            );
-#else
-            result.x() = y() * obj.z() - z() * obj.y();
-            result.y() = z() * obj.x() - x() * obj.z();
-            result.z() = x() * obj.y() - y() * obj.x();
-#endif
-        } else {
-            result.x() = y() * obj.z() - z() * obj.y();
-            result.y() = z() * obj.x() - x() * obj.z();
-            result.z() = x() * obj.y() - y() * obj.x();
         }
+        result.x() = y() * obj.z() - z() * obj.y();
+        result.y() = z() * obj.x() - x() * obj.z();
+        result.z() = x() * obj.y() - y() * obj.x();
         return result;
     }
 

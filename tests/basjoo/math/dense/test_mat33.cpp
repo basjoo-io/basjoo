@@ -435,10 +435,16 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(&c, &b);
     CHECK(c.inversed().identicalTo(a, kTol<T>));
 
-#if BASJOO_CHECK_PARAMS == 1
     using V = typename T::value_type;
     T singular(V(1.0), V(2.0), V(3.0), V(2.0), V(4.0), V(6.0), V(0.5), V(1.0), V(-1.0));
+#if BASJOO_CHECK_PARAMS == 1
     CHECK_THROWS_AS(singular.selfInversed(), std::runtime_error);
+#else
+    // Infinities or NaNs, but the padding stays zero.
+    singular.selfInversed();
+    CHECK_EQ(singular[3], V(0.0));
+    CHECK_EQ(singular[7], V(0.0));
+    CHECK_EQ(singular[11], V(0.0));
 #endif
 }
 

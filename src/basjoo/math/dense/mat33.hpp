@@ -85,18 +85,52 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
     constexpr ~Matrix() noexcept = default;
 
     // The elements in row-major reading order, whatever the storage layout: one parameter each.
+    // On GCC the object is assembled in registers and stored at once, through vector types of the
+    // scalar: stored element by element, a following load of the whole object (a copy, a SIMD
+    // kernel) could not be forwarded from the narrow stores still in flight and would wait for them
+    // to retire. Clang keeps such objects in registers and stores them faster element by element.
     // NOLINTBEGIN(readability-function-size)
     [[using gnu: always_inline]]
     constexpr Matrix(
         value_type m00, value_type m01, value_type m02, value_type m10, value_type m11,
         value_type m12, value_type m20, value_type m21, value_type m22
     ) noexcept {
+        constexpr bool kLeft{std::is_same_v<layout_type, std::layout_left>};
         const value_type pad(0.0);
-        if constexpr (std::is_same_v<layout_type, std::layout_left>) {
-            m_data = storage_type{m00, m10, m20, pad, m01, m11, m21, pad, m02, m12, m22, pad};
-        } else {
-            m_data = storage_type{m00, m01, m02, pad, m10, m11, m12, pad, m20, m21, m22, pad};
+        // Element e of stored vector g: the columns under layout_left, the rows under layout_right.
+        const value_type g01{kLeft ? m10 : m01};
+        const value_type g02{kLeft ? m20 : m02};
+        const value_type g10{kLeft ? m01 : m10};
+        const value_type g12{kLeft ? m21 : m12};
+        const value_type g20{kLeft ? m02 : m20};
+        const value_type g21{kLeft ? m12 : m21};
+#if defined(__GNUC__) && !defined(__clang__)
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float>) {
+                // The 48 bytes as GCC copies them, 32 then 16: a copy's wide load is forwarded
+                // only from a store at least as wide.
+                using lead_type
+                    [[gnu::vector_size(8 * sizeof(value_type)),
+                      gnu::aligned(4 * sizeof(value_type)), gnu::may_alias]] = value_type;
+                using tail_type [[gnu::vector_size(4 * sizeof(value_type)), gnu::may_alias]] =
+                    value_type;
+                *reinterpret_cast<lead_type*>(m_data.data()) =
+                    lead_type{m00, g01, g02, pad, g10, m11, g12, pad};
+                *reinterpret_cast<tail_type*>(m_data.data() + 8) = tail_type{g20, g21, m22, pad};
+                return;
+            } else if constexpr (std::is_same_v<value_type, double>) {
+                using stored_type [[gnu::vector_size(4 * sizeof(value_type)), gnu::may_alias]] =
+                    value_type;
+                *reinterpret_cast<stored_type*>(m_data.data()) = stored_type{m00, g01, g02, pad};
+                *reinterpret_cast<stored_type*>(m_data.data() + 4) =
+                    stored_type{g10, m11, g12, pad};
+                *reinterpret_cast<stored_type*>(m_data.data() + 8) =
+                    stored_type{g20, g21, m22, pad};
+                return;
+            }
         }
+#endif
+        m_data = storage_type{m00, g01, g02, pad, g10, m11, g12, pad, g20, g21, m22, pad};
     }
     // NOLINTEND(readability-function-size)
 
@@ -1305,7 +1339,8 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
     // Stored vector s of the product combines the three stored vectors of one factor with the
     // elements of stored vector s of the other: the columns of *this with those of obj under
     // layout_left, the rows of obj with those of *this under layout_right. Their zero padding sums
-    // to the padding of the product.
+    // to the padding of the product. The real kernels write the three stored vectors out one by
+    // one: GCC leaves a loop over them rolled, which holds a chain of products in memory.
     // NOLINTBEGIN(readability-function-size)
     [[using gnu: pure, always_inline, hot]]
     constexpr auto dot(const Matrix& obj) const noexcept -> Matrix {
@@ -1322,34 +1357,68 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
                 const __m128 v0{_mm_load_ps(vecs)};
                 const __m128 v1{_mm_load_ps(vecs + 4)};
                 const __m128 v2{_mm_load_ps(vecs + 8)};
-                for (std::size_t s{0}; s < 3; ++s) {
-                    const __m128 c{_mm_load_ps(coefs + 4 * s)};
-                    _mm_store_ps(
-                        result.data() + 4 * s,
+                const __m128 c0{_mm_load_ps(coefs)};
+                const __m128 c1{_mm_load_ps(coefs + 4)};
+                const __m128 c2{_mm_load_ps(coefs + 8)};
+                _mm_store_ps(
+                    result.data(),
+                    _mm_add_ps(
                         _mm_add_ps(
-                            _mm_add_ps(
-                                _mm_mul_ps(v0, _mm_shuffle_ps(c, c, _MM_SHUFFLE(0, 0, 0, 0))),
-                                _mm_mul_ps(v1, _mm_shuffle_ps(c, c, _MM_SHUFFLE(1, 1, 1, 1)))
-                            ),
-                            _mm_mul_ps(v2, _mm_shuffle_ps(c, c, _MM_SHUFFLE(2, 2, 2, 2)))
-                        )
-                    );
-                }
+                            _mm_mul_ps(v0, _mm_shuffle_ps(c0, c0, _MM_SHUFFLE(0, 0, 0, 0))),
+                            _mm_mul_ps(v1, _mm_shuffle_ps(c0, c0, _MM_SHUFFLE(1, 1, 1, 1)))
+                        ),
+                        _mm_mul_ps(v2, _mm_shuffle_ps(c0, c0, _MM_SHUFFLE(2, 2, 2, 2)))
+                    )
+                );
+                _mm_store_ps(
+                    result.data() + 4,
+                    _mm_add_ps(
+                        _mm_add_ps(
+                            _mm_mul_ps(v0, _mm_shuffle_ps(c1, c1, _MM_SHUFFLE(0, 0, 0, 0))),
+                            _mm_mul_ps(v1, _mm_shuffle_ps(c1, c1, _MM_SHUFFLE(1, 1, 1, 1)))
+                        ),
+                        _mm_mul_ps(v2, _mm_shuffle_ps(c1, c1, _MM_SHUFFLE(2, 2, 2, 2)))
+                    )
+                );
+                _mm_store_ps(
+                    result.data() + 8,
+                    _mm_add_ps(
+                        _mm_add_ps(
+                            _mm_mul_ps(v0, _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(0, 0, 0, 0))),
+                            _mm_mul_ps(v1, _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(1, 1, 1, 1)))
+                        ),
+                        _mm_mul_ps(v2, _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(2, 2, 2, 2)))
+                    )
+                );
                 return result;
 #elif defined(__ARM_NEON)
                 const float32x4_t v0{vld1q_f32(vecs)};
                 const float32x4_t v1{vld1q_f32(vecs + 4)};
                 const float32x4_t v2{vld1q_f32(vecs + 8)};
-                for (std::size_t s{0}; s < 3; ++s) {
-                    const float32x4_t c{vld1q_f32(coefs + 4 * s)};
-                    vst1q_f32(
-                        result.data() + 4 * s,
-                        vaddq_f32(
-                            vaddq_f32(vmulq_laneq_f32(v0, c, 0), vmulq_laneq_f32(v1, c, 1)),
-                            vmulq_laneq_f32(v2, c, 2)
-                        )
-                    );
-                }
+                const float32x4_t c0{vld1q_f32(coefs)};
+                const float32x4_t c1{vld1q_f32(coefs + 4)};
+                const float32x4_t c2{vld1q_f32(coefs + 8)};
+                vst1q_f32(
+                    result.data(),
+                    vaddq_f32(
+                        vaddq_f32(vmulq_laneq_f32(v0, c0, 0), vmulq_laneq_f32(v1, c0, 1)),
+                        vmulq_laneq_f32(v2, c0, 2)
+                    )
+                );
+                vst1q_f32(
+                    result.data() + 4,
+                    vaddq_f32(
+                        vaddq_f32(vmulq_laneq_f32(v0, c1, 0), vmulq_laneq_f32(v1, c1, 1)),
+                        vmulq_laneq_f32(v2, c1, 2)
+                    )
+                );
+                vst1q_f32(
+                    result.data() + 8,
+                    vaddq_f32(
+                        vaddq_f32(vmulq_laneq_f32(v0, c2, 0), vmulq_laneq_f32(v1, c2, 1)),
+                        vmulq_laneq_f32(v2, c2, 2)
+                    )
+                );
                 return result;
 #endif
             } else if constexpr (std::is_same_v<value_type, double>) {
@@ -1357,55 +1426,143 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
                 const __m256d v0{_mm256_load_pd(vecs)};
                 const __m256d v1{_mm256_load_pd(vecs + 4)};
                 const __m256d v2{_mm256_load_pd(vecs + 8)};
-                for (std::size_t s{0}; s < 3; ++s) {
-                    _mm256_store_pd(
-                        result.data() + 4 * s,
-                        _mm256_add_pd(
-                            _mm256_add_pd(
-                                _mm256_mul_pd(v0, _mm256_set1_pd(coefs[4 * s])),
-                                _mm256_mul_pd(v1, _mm256_set1_pd(coefs[4 * s + 1]))
-                            ),
-                            _mm256_mul_pd(v2, _mm256_set1_pd(coefs[4 * s + 2]))
-                        )
-                    );
-                }
+                _mm256_store_pd(
+                    result.data(), _mm256_add_pd(
+                                       _mm256_add_pd(
+                                           _mm256_mul_pd(v0, _mm256_set1_pd(coefs[0])),
+                                           _mm256_mul_pd(v1, _mm256_set1_pd(coefs[1]))
+                                       ),
+                                       _mm256_mul_pd(v2, _mm256_set1_pd(coefs[2]))
+                                   )
+                );
+                _mm256_store_pd(
+                    result.data() + 4, _mm256_add_pd(
+                                           _mm256_add_pd(
+                                               _mm256_mul_pd(v0, _mm256_set1_pd(coefs[4])),
+                                               _mm256_mul_pd(v1, _mm256_set1_pd(coefs[5]))
+                                           ),
+                                           _mm256_mul_pd(v2, _mm256_set1_pd(coefs[6]))
+                                       )
+                );
+                _mm256_store_pd(
+                    result.data() + 8, _mm256_add_pd(
+                                           _mm256_add_pd(
+                                               _mm256_mul_pd(v0, _mm256_set1_pd(coefs[8])),
+                                               _mm256_mul_pd(v1, _mm256_set1_pd(coefs[9]))
+                                           ),
+                                           _mm256_mul_pd(v2, _mm256_set1_pd(coefs[10]))
+                                       )
+                );
                 return result;
 #elif defined(__SSE2__) || defined(_M_X64)
                 // Each stored vector in the halves (e0, e1) and (e2, 0).
-                for (std::size_t s{0}; s < 3; ++s) {
-                    const __m128d c0{_mm_set1_pd(coefs[4 * s])};
-                    const __m128d c1{_mm_set1_pd(coefs[4 * s + 1])};
-                    const __m128d c2{_mm_set1_pd(coefs[4 * s + 2])};
-                    for (std::size_t h{0}; h < 4; h += 2) {
-                        _mm_store_pd(
-                            result.data() + 4 * s + h,
-                            _mm_add_pd(
-                                _mm_add_pd(
-                                    _mm_mul_pd(_mm_load_pd(vecs + h), c0),
-                                    _mm_mul_pd(_mm_load_pd(vecs + 4 + h), c1)
-                                ),
-                                _mm_mul_pd(_mm_load_pd(vecs + 8 + h), c2)
-                            )
-                        );
-                    }
-                }
+                const __m128d v0_lo{_mm_load_pd(vecs)};
+                const __m128d v0_hi{_mm_load_pd(vecs + 2)};
+                const __m128d v1_lo{_mm_load_pd(vecs + 4)};
+                const __m128d v1_hi{_mm_load_pd(vecs + 6)};
+                const __m128d v2_lo{_mm_load_pd(vecs + 8)};
+                const __m128d v2_hi{_mm_load_pd(vecs + 10)};
+                const __m128d c00{_mm_set1_pd(coefs[0])};
+                const __m128d c01{_mm_set1_pd(coefs[1])};
+                const __m128d c02{_mm_set1_pd(coefs[2])};
+                _mm_store_pd(
+                    result.data(), _mm_add_pd(
+                                       _mm_add_pd(_mm_mul_pd(v0_lo, c00), _mm_mul_pd(v1_lo, c01)),
+                                       _mm_mul_pd(v2_lo, c02)
+                                   )
+                );
+                _mm_store_pd(
+                    result.data() + 2,
+                    _mm_add_pd(
+                        _mm_add_pd(_mm_mul_pd(v0_hi, c00), _mm_mul_pd(v1_hi, c01)),
+                        _mm_mul_pd(v2_hi, c02)
+                    )
+                );
+                const __m128d c10{_mm_set1_pd(coefs[4])};
+                const __m128d c11{_mm_set1_pd(coefs[5])};
+                const __m128d c12{_mm_set1_pd(coefs[6])};
+                _mm_store_pd(
+                    result.data() + 4,
+                    _mm_add_pd(
+                        _mm_add_pd(_mm_mul_pd(v0_lo, c10), _mm_mul_pd(v1_lo, c11)),
+                        _mm_mul_pd(v2_lo, c12)
+                    )
+                );
+                _mm_store_pd(
+                    result.data() + 6,
+                    _mm_add_pd(
+                        _mm_add_pd(_mm_mul_pd(v0_hi, c10), _mm_mul_pd(v1_hi, c11)),
+                        _mm_mul_pd(v2_hi, c12)
+                    )
+                );
+                const __m128d c20{_mm_set1_pd(coefs[8])};
+                const __m128d c21{_mm_set1_pd(coefs[9])};
+                const __m128d c22{_mm_set1_pd(coefs[10])};
+                _mm_store_pd(
+                    result.data() + 8,
+                    _mm_add_pd(
+                        _mm_add_pd(_mm_mul_pd(v0_lo, c20), _mm_mul_pd(v1_lo, c21)),
+                        _mm_mul_pd(v2_lo, c22)
+                    )
+                );
+                _mm_store_pd(
+                    result.data() + 10,
+                    _mm_add_pd(
+                        _mm_add_pd(_mm_mul_pd(v0_hi, c20), _mm_mul_pd(v1_hi, c21)),
+                        _mm_mul_pd(v2_hi, c22)
+                    )
+                );
                 return result;
 #elif defined(__ARM_NEON)
                 // Each stored vector in the halves (e0, e1) and (e2, 0).
-                for (std::size_t s{0}; s < 3; ++s) {
-                    for (std::size_t h{0}; h < 4; h += 2) {
-                        vst1q_f64(
-                            result.data() + 4 * s + h,
-                            vaddq_f64(
-                                vaddq_f64(
-                                    vmulq_n_f64(vld1q_f64(vecs + h), coefs[4 * s]),
-                                    vmulq_n_f64(vld1q_f64(vecs + 4 + h), coefs[4 * s + 1])
-                                ),
-                                vmulq_n_f64(vld1q_f64(vecs + 8 + h), coefs[4 * s + 2])
-                            )
-                        );
-                    }
-                }
+                const float64x2_t v0_lo{vld1q_f64(vecs)};
+                const float64x2_t v0_hi{vld1q_f64(vecs + 2)};
+                const float64x2_t v1_lo{vld1q_f64(vecs + 4)};
+                const float64x2_t v1_hi{vld1q_f64(vecs + 6)};
+                const float64x2_t v2_lo{vld1q_f64(vecs + 8)};
+                const float64x2_t v2_hi{vld1q_f64(vecs + 10)};
+                vst1q_f64(
+                    result.data(),
+                    vaddq_f64(
+                        vaddq_f64(vmulq_n_f64(v0_lo, coefs[0]), vmulq_n_f64(v1_lo, coefs[1])),
+                        vmulq_n_f64(v2_lo, coefs[2])
+                    )
+                );
+                vst1q_f64(
+                    result.data() + 2,
+                    vaddq_f64(
+                        vaddq_f64(vmulq_n_f64(v0_hi, coefs[0]), vmulq_n_f64(v1_hi, coefs[1])),
+                        vmulq_n_f64(v2_hi, coefs[2])
+                    )
+                );
+                vst1q_f64(
+                    result.data() + 4,
+                    vaddq_f64(
+                        vaddq_f64(vmulq_n_f64(v0_lo, coefs[4]), vmulq_n_f64(v1_lo, coefs[5])),
+                        vmulq_n_f64(v2_lo, coefs[6])
+                    )
+                );
+                vst1q_f64(
+                    result.data() + 6,
+                    vaddq_f64(
+                        vaddq_f64(vmulq_n_f64(v0_hi, coefs[4]), vmulq_n_f64(v1_hi, coefs[5])),
+                        vmulq_n_f64(v2_hi, coefs[6])
+                    )
+                );
+                vst1q_f64(
+                    result.data() + 8,
+                    vaddq_f64(
+                        vaddq_f64(vmulq_n_f64(v0_lo, coefs[8]), vmulq_n_f64(v1_lo, coefs[9])),
+                        vmulq_n_f64(v2_lo, coefs[10])
+                    )
+                );
+                vst1q_f64(
+                    result.data() + 10,
+                    vaddq_f64(
+                        vaddq_f64(vmulq_n_f64(v0_hi, coefs[8]), vmulq_n_f64(v1_hi, coefs[9])),
+                        vmulq_n_f64(v2_hi, coefs[10])
+                    )
+                );
                 return result;
 #endif
             } else if constexpr (std::is_same_v<value_type, std::complex<float>>) {
@@ -2417,10 +2574,444 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
     // The adjugate over the determinant, by Cramer's rule: element (i, j) of the inverse is the
     // cofactor of element (j, i) over the determinant, which expands along the first row. A
     // singular matrix throws when parameters are checked and yields infinities or NaNs otherwise.
+    // NOLINTBEGIN(readability-function-size)
     [[using gnu: always_inline, hot]]
     constexpr auto selfInversed() noexcept(!BASJOO_CHECK_PARAMS) -> Matrix&
         requires(!std::integral<value_type>)
     {
+        // Under either layout, the inverse stores the transpose of (g1 x g2, g2 x g0, g0 x g1) over
+        // det = g0 . (g1 x g2), for the stored vectors g0, g1 and g2: the kernels form the three
+        // cross products and the transpose in registers and read and write the matrix whole.
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float>) {
+#if defined(__AVX__)
+                // Read and written 32 then 16 bytes, as GCC copies the matrix.
+                const __m256 g01{_mm256_loadu_ps(data())};
+                const __m128 g0{_mm256_castps256_ps128(g01)};
+                const __m128 g1{_mm256_extractf128_ps(g01, 1)};
+                const __m128 g2{_mm_load_ps(data() + 8)};
+                const __m128 w0{_mm_sub_ps(
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m128 w1{_mm_sub_ps(
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m128 w2{_mm_sub_ps(
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m128 p{_mm_mul_ps(g0, w0)};
+                const __m128 pairs{_mm_add_ps(p, _mm_movehl_ps(p, p))};
+                const value_type det{_mm_cvtss_f32(
+                    _mm_add_ss(pairs, _mm_shuffle_ps(pairs, pairs, _MM_SHUFFLE(1, 1, 1, 1)))
+                )};
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // 1/det in the element lanes and zero in the padding lane: the padding of the
+                // inverse is 0 * 0, which stays zero for a zero det.
+                const __m128 zero{_mm_setzero_ps()};
+                const __m128 scale{_mm_blend_ps(_mm_set1_ps(rdet), zero, 0b1000)};
+                // The transpose of (w0, w1, w2): stored vector k holds element k of each.
+                const __m128 lo01{_mm_unpacklo_ps(w0, w1)};
+                const __m128 hi01{_mm_unpackhi_ps(w0, w1)};
+                const __m128 lo2{_mm_unpacklo_ps(w2, zero)};
+                const __m128 hi2{_mm_unpackhi_ps(w2, zero)};
+                const __m128 t0{_mm_mul_ps(_mm_movelh_ps(lo01, lo2), scale)};
+                const __m128 t1{_mm_mul_ps(_mm_movehl_ps(lo2, lo01), scale)};
+                const __m128 t2{_mm_mul_ps(_mm_movelh_ps(hi01, hi2), scale)};
+                _mm256_storeu_ps(data(), _mm256_insertf128_ps(_mm256_castps128_ps256(t0), t1, 1));
+                _mm_store_ps(data() + 8, t2);
+                return *this;
+#elif defined(__SSE2__) || defined(_M_X64)
+                const __m128 g0{_mm_load_ps(data())};
+                const __m128 g1{_mm_load_ps(data() + 4)};
+                const __m128 g2{_mm_load_ps(data() + 8)};
+                const __m128 w0{_mm_sub_ps(
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m128 w1{_mm_sub_ps(
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g2, g2, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m128 w2{_mm_sub_ps(
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm_mul_ps(
+                        _mm_shuffle_ps(g0, g0, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm_shuffle_ps(g1, g1, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m128 p{_mm_mul_ps(g0, w0)};
+                const __m128 pairs{_mm_add_ps(p, _mm_movehl_ps(p, p))};
+                const value_type det{_mm_cvtss_f32(
+                    _mm_add_ss(pairs, _mm_shuffle_ps(pairs, pairs, _MM_SHUFFLE(1, 1, 1, 1)))
+                )};
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // 1/det in the element lanes and zero in the padding lane: the padding of the
+                // inverse is 0 * 0, which stays zero for a zero det.
+                const __m128 scale{
+                    _mm_and_ps(_mm_set1_ps(rdet), _mm_castsi128_ps(_mm_set_epi32(0, -1, -1, -1)))
+                };
+                // The transpose of (w0, w1, w2): stored vector k holds element k of each.
+                const __m128 zero{_mm_setzero_ps()};
+                const __m128 lo01{_mm_unpacklo_ps(w0, w1)};
+                const __m128 hi01{_mm_unpackhi_ps(w0, w1)};
+                const __m128 lo2{_mm_unpacklo_ps(w2, zero)};
+                const __m128 hi2{_mm_unpackhi_ps(w2, zero)};
+                const __m128 t0{_mm_mul_ps(_mm_movelh_ps(lo01, lo2), scale)};
+                const __m128 t1{_mm_mul_ps(_mm_movehl_ps(lo2, lo01), scale)};
+                const __m128 t2{_mm_mul_ps(_mm_movelh_ps(hi01, hi2), scale)};
+                _mm_store_ps(data(), t0);
+                _mm_store_ps(data() + 4, t1);
+                _mm_store_ps(data() + 8, t2);
+                return *this;
+#elif defined(__ARM_NEON)
+                const float32x4_t g0{vld1q_f32(data())};
+                const float32x4_t g1{vld1q_f32(data() + 4)};
+                const float32x4_t g2{vld1q_f32(data() + 8)};
+                const float32x4_t w0{vsubq_f32(
+                    vmulq_f32(
+                        vcombine_f32(
+                            vext_f32(vget_low_f32(g1), vget_high_f32(g1), 1),
+                            vcopy_lane_f32(vget_low_f32(g1), 1, vget_high_f32(g1), 1)
+                        ),
+                        vcombine_f32(
+                            vtrn1_f32(vget_high_f32(g2), vget_low_f32(g2)),
+                            vtrn2_f32(vget_low_f32(g2), vget_high_f32(g2))
+                        )
+                    ),
+                    vmulq_f32(
+                        vcombine_f32(
+                            vtrn1_f32(vget_high_f32(g1), vget_low_f32(g1)),
+                            vtrn2_f32(vget_low_f32(g1), vget_high_f32(g1))
+                        ),
+                        vcombine_f32(
+                            vext_f32(vget_low_f32(g2), vget_high_f32(g2), 1),
+                            vcopy_lane_f32(vget_low_f32(g2), 1, vget_high_f32(g2), 1)
+                        )
+                    )
+                )};
+                const float32x4_t w1{vsubq_f32(
+                    vmulq_f32(
+                        vcombine_f32(
+                            vext_f32(vget_low_f32(g2), vget_high_f32(g2), 1),
+                            vcopy_lane_f32(vget_low_f32(g2), 1, vget_high_f32(g2), 1)
+                        ),
+                        vcombine_f32(
+                            vtrn1_f32(vget_high_f32(g0), vget_low_f32(g0)),
+                            vtrn2_f32(vget_low_f32(g0), vget_high_f32(g0))
+                        )
+                    ),
+                    vmulq_f32(
+                        vcombine_f32(
+                            vtrn1_f32(vget_high_f32(g2), vget_low_f32(g2)),
+                            vtrn2_f32(vget_low_f32(g2), vget_high_f32(g2))
+                        ),
+                        vcombine_f32(
+                            vext_f32(vget_low_f32(g0), vget_high_f32(g0), 1),
+                            vcopy_lane_f32(vget_low_f32(g0), 1, vget_high_f32(g0), 1)
+                        )
+                    )
+                )};
+                const float32x4_t w2{vsubq_f32(
+                    vmulq_f32(
+                        vcombine_f32(
+                            vext_f32(vget_low_f32(g0), vget_high_f32(g0), 1),
+                            vcopy_lane_f32(vget_low_f32(g0), 1, vget_high_f32(g0), 1)
+                        ),
+                        vcombine_f32(
+                            vtrn1_f32(vget_high_f32(g1), vget_low_f32(g1)),
+                            vtrn2_f32(vget_low_f32(g1), vget_high_f32(g1))
+                        )
+                    ),
+                    vmulq_f32(
+                        vcombine_f32(
+                            vtrn1_f32(vget_high_f32(g0), vget_low_f32(g0)),
+                            vtrn2_f32(vget_low_f32(g0), vget_high_f32(g0))
+                        ),
+                        vcombine_f32(
+                            vext_f32(vget_low_f32(g1), vget_high_f32(g1), 1),
+                            vcopy_lane_f32(vget_low_f32(g1), 1, vget_high_f32(g1), 1)
+                        )
+                    )
+                )};
+                const value_type det{vaddvq_f32(vmulq_f32(g0, w0))};
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // 1/det in the element lanes and zero in the padding lane: the padding of the
+                // inverse is 0 * 0, which stays zero for a zero det.
+                const float32x4_t scale{vsetq_lane_f32(0.0F, vdupq_n_f32(rdet), 3)};
+                // The transpose of (w0, w1, w2): stored vector k holds element k of each.
+                const float32x4_t zero{vdupq_n_f32(0.0F)};
+                const float32x4_t lo01{vzip1q_f32(w0, w1)};
+                const float32x4_t hi01{vzip2q_f32(w0, w1)};
+                const float32x4_t lo2{vzip1q_f32(w2, zero)};
+                const float32x4_t hi2{vzip2q_f32(w2, zero)};
+                vst1q_f32(
+                    data(), vmulq_f32(vcombine_f32(vget_low_f32(lo01), vget_low_f32(lo2)), scale)
+                );
+                vst1q_f32(
+                    data() + 4,
+                    vmulq_f32(vcombine_f32(vget_high_f32(lo01), vget_high_f32(lo2)), scale)
+                );
+                vst1q_f32(
+                    data() + 8,
+                    vmulq_f32(vcombine_f32(vget_low_f32(hi01), vget_low_f32(hi2)), scale)
+                );
+                return *this;
+#endif
+            } else if constexpr (std::is_same_v<value_type, double>) {
+#if defined(__AVX2__)
+                const __m256d g0{_mm256_load_pd(data())};
+                const __m256d g1{_mm256_load_pd(data() + 4)};
+                const __m256d g2{_mm256_load_pd(data() + 8)};
+                const __m256d w0{_mm256_sub_pd(
+                    _mm256_mul_pd(
+                        _mm256_permute4x64_pd(g1, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm256_permute4x64_pd(g2, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm256_mul_pd(
+                        _mm256_permute4x64_pd(g1, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm256_permute4x64_pd(g2, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m256d w1{_mm256_sub_pd(
+                    _mm256_mul_pd(
+                        _mm256_permute4x64_pd(g2, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm256_permute4x64_pd(g0, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm256_mul_pd(
+                        _mm256_permute4x64_pd(g2, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm256_permute4x64_pd(g0, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m256d w2{_mm256_sub_pd(
+                    _mm256_mul_pd(
+                        _mm256_permute4x64_pd(g0, _MM_SHUFFLE(3, 0, 2, 1)),
+                        _mm256_permute4x64_pd(g1, _MM_SHUFFLE(3, 1, 0, 2))
+                    ),
+                    _mm256_mul_pd(
+                        _mm256_permute4x64_pd(g0, _MM_SHUFFLE(3, 1, 0, 2)),
+                        _mm256_permute4x64_pd(g1, _MM_SHUFFLE(3, 0, 2, 1))
+                    )
+                )};
+                const __m256d p{_mm256_mul_pd(g0, w0)};
+                const __m128d pairs{
+                    _mm_add_pd(_mm256_castpd256_pd128(p), _mm256_extractf128_pd(p, 1))
+                };
+                const value_type det{
+                    _mm_cvtsd_f64(_mm_add_sd(pairs, _mm_unpackhi_pd(pairs, pairs)))
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // 1/det in the element lanes and zero in the padding lane: the padding of the
+                // inverse is 0 * 0, which stays zero for a zero det.
+                const __m256d zero{_mm256_setzero_pd()};
+                const __m256d scale{_mm256_blend_pd(_mm256_set1_pd(rdet), zero, 0b1000)};
+                // The transpose of (w0, w1, w2): stored vector k holds element k of each.
+                const __m256d lo01{_mm256_unpacklo_pd(w0, w1)};
+                const __m256d hi01{_mm256_unpackhi_pd(w0, w1)};
+                const __m256d lo2{_mm256_unpacklo_pd(w2, zero)};
+                const __m256d hi2{_mm256_unpackhi_pd(w2, zero)};
+                _mm256_store_pd(
+                    data(), _mm256_mul_pd(_mm256_permute2f128_pd(lo01, lo2, 0x20), scale)
+                );
+                _mm256_store_pd(
+                    data() + 4, _mm256_mul_pd(_mm256_permute2f128_pd(hi01, hi2, 0x20), scale)
+                );
+                _mm256_store_pd(
+                    data() + 8, _mm256_mul_pd(_mm256_permute2f128_pd(lo01, lo2, 0x31), scale)
+                );
+                return *this;
+#elif defined(__SSE2__) || defined(_M_X64)
+                // Each stored vector in the halves (x, y) and (z, w), rotated to (y, z | x, w) and
+                // (z, x | y, w) for the cross products.
+                const __m128d g0_lo{_mm_load_pd(data())};
+                const __m128d g0_hi{_mm_load_pd(data() + 2)};
+                const __m128d g1_lo{_mm_load_pd(data() + 4)};
+                const __m128d g1_hi{_mm_load_pd(data() + 6)};
+                const __m128d g2_lo{_mm_load_pd(data() + 8)};
+                const __m128d g2_hi{_mm_load_pd(data() + 10)};
+                const __m128d w0_lo{_mm_sub_pd(
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g1_lo, g1_hi, 0b01), _mm_shuffle_pd(g2_hi, g2_lo, 0b00)
+                    ),
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g1_hi, g1_lo, 0b00), _mm_shuffle_pd(g2_lo, g2_hi, 0b01)
+                    )
+                )};
+                const __m128d w0_hi{_mm_sub_pd(
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g1_lo, g1_hi, 0b10), _mm_shuffle_pd(g2_lo, g2_hi, 0b11)
+                    ),
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g1_lo, g1_hi, 0b11), _mm_shuffle_pd(g2_lo, g2_hi, 0b10)
+                    )
+                )};
+                const __m128d w1_lo{_mm_sub_pd(
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g2_lo, g2_hi, 0b01), _mm_shuffle_pd(g0_hi, g0_lo, 0b00)
+                    ),
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g2_hi, g2_lo, 0b00), _mm_shuffle_pd(g0_lo, g0_hi, 0b01)
+                    )
+                )};
+                const __m128d w1_hi{_mm_sub_pd(
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g2_lo, g2_hi, 0b10), _mm_shuffle_pd(g0_lo, g0_hi, 0b11)
+                    ),
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g2_lo, g2_hi, 0b11), _mm_shuffle_pd(g0_lo, g0_hi, 0b10)
+                    )
+                )};
+                const __m128d w2_lo{_mm_sub_pd(
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g0_lo, g0_hi, 0b01), _mm_shuffle_pd(g1_hi, g1_lo, 0b00)
+                    ),
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g0_hi, g0_lo, 0b00), _mm_shuffle_pd(g1_lo, g1_hi, 0b01)
+                    )
+                )};
+                const __m128d w2_hi{_mm_sub_pd(
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g0_lo, g0_hi, 0b10), _mm_shuffle_pd(g1_lo, g1_hi, 0b11)
+                    ),
+                    _mm_mul_pd(
+                        _mm_shuffle_pd(g0_lo, g0_hi, 0b11), _mm_shuffle_pd(g1_lo, g1_hi, 0b10)
+                    )
+                )};
+                const __m128d pairs{_mm_add_pd(_mm_mul_pd(g0_lo, w0_lo), _mm_mul_pd(g0_hi, w0_hi))};
+                const value_type det{
+                    _mm_cvtsd_f64(_mm_add_sd(pairs, _mm_unpackhi_pd(pairs, pairs)))
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // 1/det, and for the halves (z, w) 1/det and zero: the padding of the inverse is
+                // 0 * 0, which stays zero for a zero det.
+                const __m128d scale{_mm_set1_pd(rdet)};
+                const __m128d scale_hi{_mm_set_sd(rdet)};
+                // The transpose of (w0, w1, w2): stored vector k holds element k of each.
+                const __m128d zero{_mm_setzero_pd()};
+                _mm_store_pd(data(), _mm_mul_pd(_mm_unpacklo_pd(w0_lo, w1_lo), scale));
+                _mm_store_pd(data() + 2, _mm_mul_pd(_mm_unpacklo_pd(w2_lo, zero), scale_hi));
+                _mm_store_pd(data() + 4, _mm_mul_pd(_mm_unpackhi_pd(w0_lo, w1_lo), scale));
+                _mm_store_pd(data() + 6, _mm_mul_pd(_mm_unpackhi_pd(w2_lo, zero), scale_hi));
+                _mm_store_pd(data() + 8, _mm_mul_pd(_mm_unpacklo_pd(w0_hi, w1_hi), scale));
+                _mm_store_pd(data() + 10, _mm_mul_pd(_mm_unpacklo_pd(w2_hi, zero), scale_hi));
+                return *this;
+#elif defined(__ARM_NEON)
+                // Each stored vector in the halves (x, y) and (z, w), rotated to (y, z | x, w) and
+                // (z, x | y, w) for the cross products.
+                const float64x2_t g0_lo{vld1q_f64(data())};
+                const float64x2_t g0_hi{vld1q_f64(data() + 2)};
+                const float64x2_t g1_lo{vld1q_f64(data() + 4)};
+                const float64x2_t g1_hi{vld1q_f64(data() + 6)};
+                const float64x2_t g2_lo{vld1q_f64(data() + 8)};
+                const float64x2_t g2_hi{vld1q_f64(data() + 10)};
+                const float64x2_t w0_lo{vsubq_f64(
+                    vmulq_f64(vextq_f64(g1_lo, g1_hi, 1), vtrn1q_f64(g2_hi, g2_lo)),
+                    vmulq_f64(vtrn1q_f64(g1_hi, g1_lo), vextq_f64(g2_lo, g2_hi, 1))
+                )};
+                const float64x2_t w0_hi{vsubq_f64(
+                    vmulq_f64(vcopyq_laneq_f64(g1_lo, 1, g1_hi, 1), vtrn2q_f64(g2_lo, g2_hi)),
+                    vmulq_f64(vtrn2q_f64(g1_lo, g1_hi), vcopyq_laneq_f64(g2_lo, 1, g2_hi, 1))
+                )};
+                const float64x2_t w1_lo{vsubq_f64(
+                    vmulq_f64(vextq_f64(g2_lo, g2_hi, 1), vtrn1q_f64(g0_hi, g0_lo)),
+                    vmulq_f64(vtrn1q_f64(g2_hi, g2_lo), vextq_f64(g0_lo, g0_hi, 1))
+                )};
+                const float64x2_t w1_hi{vsubq_f64(
+                    vmulq_f64(vcopyq_laneq_f64(g2_lo, 1, g2_hi, 1), vtrn2q_f64(g0_lo, g0_hi)),
+                    vmulq_f64(vtrn2q_f64(g2_lo, g2_hi), vcopyq_laneq_f64(g0_lo, 1, g0_hi, 1))
+                )};
+                const float64x2_t w2_lo{vsubq_f64(
+                    vmulq_f64(vextq_f64(g0_lo, g0_hi, 1), vtrn1q_f64(g1_hi, g1_lo)),
+                    vmulq_f64(vtrn1q_f64(g0_hi, g0_lo), vextq_f64(g1_lo, g1_hi, 1))
+                )};
+                const float64x2_t w2_hi{vsubq_f64(
+                    vmulq_f64(vcopyq_laneq_f64(g0_lo, 1, g0_hi, 1), vtrn2q_f64(g1_lo, g1_hi)),
+                    vmulq_f64(vtrn2q_f64(g0_lo, g0_hi), vcopyq_laneq_f64(g1_lo, 1, g1_hi, 1))
+                )};
+                const value_type det{
+                    vaddvq_f64(vaddq_f64(vmulq_f64(g0_lo, w0_lo), vmulq_f64(g0_hi, w0_hi)))
+                };
+#if BASJOO_CHECK_PARAMS == 1
+                if (det == value_type(0.0)) [[unlikely]] {
+                    throw std::runtime_error("Matrix::selfInversed: this matrix is singular.");
+                }
+#endif
+                const value_type rdet{value_type(1.0) / det};
+                // 1/det, and for the halves (z, w) 1/det and zero: the padding of the inverse is
+                // 0 * 0, which stays zero for a zero det.
+                const float64x2_t scale_hi{vsetq_lane_f64(0.0, vdupq_n_f64(rdet), 1)};
+                // The transpose of (w0, w1, w2): stored vector k holds element k of each.
+                const float64x2_t zero{vdupq_n_f64(0.0)};
+                vst1q_f64(data(), vmulq_n_f64(vzip1q_f64(w0_lo, w1_lo), rdet));
+                vst1q_f64(data() + 2, vmulq_f64(vzip1q_f64(w2_lo, zero), scale_hi));
+                vst1q_f64(data() + 4, vmulq_n_f64(vzip2q_f64(w0_lo, w1_lo), rdet));
+                vst1q_f64(data() + 6, vmulq_f64(vzip2q_f64(w2_lo, zero), scale_hi));
+                vst1q_f64(data() + 8, vmulq_n_f64(vzip1q_f64(w0_hi, w1_hi), rdet));
+                vst1q_f64(data() + 10, vmulq_f64(vzip1q_f64(w2_hi, zero), scale_hi));
+                return *this;
+#endif
+            }
+        }
         const value_type
             c00{operator[](1, 1) * operator[](2, 2) - operator[](1, 2) * operator[](2, 1)};
         const value_type
@@ -2451,6 +3042,7 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
                        c21 * rdet, c02 * rdet, c12 * rdet, c22 * rdet};
         return *this;
     }
+    // NOLINTEND(readability-function-size)
     template <typename Self>
         requires(!std::integral<value_type>)
     [[using gnu: always_inline, hot]]

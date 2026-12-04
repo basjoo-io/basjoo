@@ -285,7 +285,7 @@ TEST_CASE("Vec2 offers the size, fill, range and matrix constructors of a static
 }
 
 TEST_CASE_TEMPLATE(
-    "Vec2 accessors are references into the storage", T, Vec2<std::int64_t>, Vec2d, Vec2c
+    "Vec2 accessors are references into the storage", T, Vec2<std::int64_t>, Vec2s, Vec2d, Vec2c
 ) {
     using value_type = typename T::value_type;
     static_assert(T::size() == 2 && sizeof(T) == 2 * sizeof(value_type));

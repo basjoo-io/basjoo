@@ -64,9 +64,24 @@ class alignas(2 * sizeof(Scalar)) Vector<Scalar, Index, 2, Alloc> final : public
     [[using gnu: always_inline]]
     constexpr explicit Vector(value_type cv) noexcept
         : m_data{cv, cv} {}
+    // On GCC the object is assembled in registers and stored at once, through a vector type of the
+    // scalar: stored element by element, a following load of the whole object (a copy, a SIMD
+    // kernel) could not be forwarded from the narrow stores still in flight and would wait for them
+    // to retire. Clang keeps such objects in registers and stores them faster element by element.
     [[using gnu: always_inline]]
     constexpr Vector(value_type cx, value_type cy) noexcept
-        : m_data{cx, cy} {}
+        : m_data{cx, cy} {
+#if defined(__GNUC__) && !defined(__clang__)
+        // GCC drops the element-wise stores above, which this store overwrites.
+        if !consteval {
+            if constexpr (std::is_same_v<value_type, float> || std::is_same_v<value_type, double>) {
+                using whole_type [[gnu::vector_size(2 * sizeof(value_type)), gnu::may_alias]] =
+                    value_type;
+                *reinterpret_cast<whole_type*>(m_data.data()) = whole_type{cx, cy};
+            }
+        }
+#endif
+    }
     [[using gnu: always_inline]]
     constexpr Vector(const Vector& other) noexcept = default;
     [[using gnu: always_inline]]
