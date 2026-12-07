@@ -30,10 +30,13 @@ toolchain("linux-gcc-x64")
             toolchain:add("shflags", "-fuse-ld=bfd")
         end
 
+        -- -fno-math-errno: <cmath> functions do not set errno, as on macOS, so the compiler may
+        -- merge sin and cos into one sincos and hoist them out of loops.
         local base_cxflags = {
             "-march=x86-64-v3", "-mtune=generic", "-pipe", "-fPIC", "-fexceptions",
             "-fstack-clash-protection", "-fcf-protection",
             "-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer", "-fno-plt",
+            "-fno-math-errno",
             "-Wpedantic", "-Wno-maybe-uninitialized", "-Wno-psabi",
         }
         -- The hardened libstdc++ adds run-time checks that keep some loops from vectorizing; to turn

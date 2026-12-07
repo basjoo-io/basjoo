@@ -18,7 +18,9 @@ set(CMAKE_Fortran_COMPILER_WORKS True CACHE BOOL "Fortran compiler works")
 
 set(CMAKE_LINKER_TYPE LLD CACHE STRING "LLVM Linker")
 
-set(CMAKE_C_FLAGS "-march=x86-64-v3 -mtune=generic -pipe -fPIC -fexceptions -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-plt -Wall -Wextra -Wpedantic -Wno-psabi" CACHE STRING "C compiler flags")
+# -fno-math-errno: <cmath> functions do not set errno, as on macOS, so the compiler may merge sin
+# and cos into one sincos and hoist them out of loops.
+set(CMAKE_C_FLAGS "-march=x86-64-v3 -mtune=generic -pipe -fPIC -fexceptions -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -fno-plt -fno-math-errno -Wall -Wextra -Wpedantic -Wno-psabi" CACHE STRING "C compiler flags")
 set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -stdlib=libc++" CACHE STRING "C++ compiler flags")
 # The hardened libc++ adds run-time checks that keep some loops from vectorizing; to turn it on:
 # set(CMAKE_CXX_FLAGS "${CMAKE_C_FLAGS} -stdlib=libc++ -Wp,-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST" CACHE STRING "C++ compiler flags")
