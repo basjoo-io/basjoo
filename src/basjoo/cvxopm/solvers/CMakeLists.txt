@@ -76,3 +76,18 @@ basjoo_cxx_library(
     cvxopm_result
     cvxopm_info
 )
+
+basjoo_cxx_library(
+  NAME
+    cvxopm_boxqp_solver
+  HDRS
+    "boxqp_solver.hpp"
+    "detail/newton.hpp"
+  DEPS
+    math_concepts
+    math_dense_generate_trait
+    cvxopm_boxqp_problem
+    cvxopm_settings
+    cvxopm_result
+    cvxopm_info
+)

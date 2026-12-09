@@ -19,7 +19,7 @@ This file is the single source of truth for coding agents (Claude Code reads it 
 src/basjoo/          C++ headers/sources + Python package (__init__.py, nanobind _core)
   common/           FSM, logging (spdlog), allocators, macros
   math/             dense, sparse, curves, functions, mdfunctions, fft, chebyshev, fixed
-  cvxopm/           problems + solvers (OSQP, L-BFGS, BFGS, Nelder–Mead, line search)
+  cvxopm/           problems + solvers (OSQP, box QP, L-BFGS, BFGS, Nelder–Mead, line search)
   bicycle/          planners, models, controllers
   quadrotor/        models, controllers
 tests/basjoo/        doctest + pytest, mirrors src/basjoo/

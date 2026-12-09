@@ -22,3 +22,17 @@ basjoo_cxx_test(
     math_rosenbrock_function
     cvxopm_dense_problem
 )
+
+basjoo_cxx_test(
+  NAME
+    test_cvxopm_boxqp_problem
+  SRCS
+    "test_boxqp_problem.cpp"
+  DEPS
+    zpp_bits
+    math_vector
+    math_vec2
+    math_vec3
+    math_quadratic_mdfunction
+    cvxopm_boxqp_problem
+)

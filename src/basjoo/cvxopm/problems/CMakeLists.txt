@@ -24,3 +24,14 @@ basjoo_cxx_library(
     math_concepts
     math_mdfunction_proxy
 )
+
+basjoo_cxx_library(
+  NAME
+    cvxopm_boxqp_problem
+  HDRS
+    "boxqp_problem.hpp"
+  DEPS
+    zpp_bits
+    math_concepts
+    math_quadratic_mdfunction
+)

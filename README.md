@@ -26,7 +26,7 @@ basjoo is a header-mostly **C++23** library with the math that planning and cont
 | --------- | ----------------- | ------------------------------------------------------------------------------------------------------ |
 | `common`  | `basjoo::common`  | FSM, spdlog-based logging, aligned allocators and PMR resources, timing and RAII helpers               |
 | `math`    | `basjoo::math`    | Dense `Vec2`/`Vec3`/`Mat22`/`Mat33`/`Vector`/`Matrix` with LU/QR (optional BLAS/LAPACK, AVX-512); sparse DOK/LIL/COO/CSR/CSC with QDLDL; linear/cubic/quintic curves and functions; multivariate functions; FFT, Chebyshev, fixed-point, polygons, quaternions |
-| `cvxopm`  | `basjoo::cvxopm`  | Sparse QP via OSQP; L-BFGS, BFGS, Nelder–Mead, and line-search solvers for dense problems              |
+| `cvxopm`  | `basjoo::cvxopm`  | Sparse QP via OSQP; box-constrained dense QP by a primal active-set method; L-BFGS, BFGS, Nelder–Mead, and line-search solvers for dense problems |
 | `bicycle` | `basjoo::bicycle` | Route lines, paths, motions, borders, fences; QP-based acceleration/offset/kinematics planners; kinematics/dynamics models; PID, feed-forward, MPC, and flow controllers |
 | `quadrotor` | `basjoo::quadrotor` | Rigid-body dynamics model driven by body torques and collective thrust, with linear body drag and its moment; flow controller |
 

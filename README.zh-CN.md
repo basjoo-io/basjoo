@@ -26,7 +26,7 @@ basjoo 是一个以头文件为主的 **C++23** 数学库，提供规划与控�
 | --------- | ----------------- | ------------------------------------------------------------------------------------------------------ |
 | `common`  | `basjoo::common`  | 有限状态机、基于 spdlog 的日志、对齐分配器与 PMR 内存资源、计时与 RAII 工具                            |
 | `math`    | `basjoo::math`    | 稠密 `Vec2`/`Vec3`/`Mat22`/`Mat33`/`Vector`/`Matrix` 及 LU/QR 分解（可选 BLAS/LAPACK、AVX-512）；稀疏 DOK/LIL/COO/CSR/CSC 及 QDLDL；线性/三次/五次曲线与函数；多元函数；FFT、Chebyshev、定点数、多边形、四元数 |
-| `cvxopm`  | `basjoo::cvxopm`  | 基于 OSQP 的稀疏二次规划；面向稠密问题的 L-BFGS、BFGS、Nelder–Mead 与线搜索求解器                      |
+| `cvxopm`  | `basjoo::cvxopm`  | 基于 OSQP 的稀疏二次规划；以原始有效集法求解的稠密盒约束二次规划；面向稠密问题的 L-BFGS、BFGS、Nelder–Mead 与线搜索求解器 |
 | `bicycle` | `basjoo::bicycle` | 参考线、路径、运动、边界、围栏；基于 QP 的加速度/横向偏移/运动学规划器；运动学/动力学模型；PID、前馈、MPC 与流控制器 |
 | `quadrotor` | `basjoo::quadrotor` | 由机体力矩与总推力驱动的刚体动力学模型，含线性机体阻力及其力矩；流控制器 |
 

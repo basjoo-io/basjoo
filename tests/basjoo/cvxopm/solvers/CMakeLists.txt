@@ -66,3 +66,18 @@ basjoo_cxx_test(
     cvxopm_dense_problem
     cvxopm_amoeba_solver
 )
+
+basjoo_cxx_test(
+  NAME
+    test_cvxopm_boxqp_solver
+  SRCS
+    "test_boxqp_solver.cpp"
+  DEPS
+    math_vector
+    math_vec2
+    math_vec3
+    math_quadratic_mdfunction
+    cvxopm_boxqp_problem
+    cvxopm_settings
+    cvxopm_boxqp_solver
+)
