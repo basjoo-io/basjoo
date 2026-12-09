@@ -233,7 +233,35 @@ class KinematicsFlowController final {
             weigh(expansion.value, expansion.by_a, tau),
             weigh(expansion.value, expansion.by_omega, tau)
         };
-        return boxQp(hessian, gradient, start, lower, upper);
+        // The step x from start minimizes q(x) = x^T h x / 2 + g^T x over the box
+        // lower <= start + x <= upper, by cvxopm::BoxQpSolver from x = 0, which takes the program
+        // in the step and so keeps the gradient at start as it is. A pivot of the factor that is
+        // not positive, which the checks of the weights rule out, ends the method at the current
+        // iterate.
+        const vector_type lower_step{lower.a() - start.a(), lower.omega() - start.omega()};
+        const vector_type upper_step{upper.a() - start.a(), upper.omega() - start.omega()};
+        const ::basjoo::cvxopm::BoxQpProblem<vector_type> problem{
+            ::basjoo::math::QuadraticMdFunction<vector_type>{
+                static_cast<value_type>(0.0), gradient, hessian
+            },
+            lower_step, upper_step
+        };
+        const ::basjoo::cvxopm::BoxQpSolver<vector_type> solver{
+            ::basjoo::cvxopm::Settings<value_type>{.max_iter = kMaxActiveSetIterations}
+        };
+        const auto solution{solver.solve(problem)};
+        const vector_type& step{solution.first.prim_vars};
+        // A component the solver holds on a bound of the step comes out as the bound of the
+        // controls exactly, which start + x need not round to.
+        control_type result{};
+        for (std::size_t i{0}; i < kNumControls; ++i) {
+            result.data()[i] =
+                step[i] == upper_step[i] ? upper.data()[i]
+                : step[i] == lower_step[i]
+                    ? lower.data()[i]
+                    : std::clamp(start.data()[i] + step[i], lower.data()[i], upper.data()[i]);
+        }
+        return result;
     }
 
     /**
@@ -305,8 +333,8 @@ class KinematicsFlowController final {
     using serialize = zpp::bits::members<2>;
 
     static constexpr std::size_t kNumControls{2};
-    // The active-set method of boxQp() took three iterations at most on the tens of thousands of
-    // problems it was tried on, which this cap leaves ample room above.
+    // The active-set method of the box QP in control() took three iterations at most on the tens of
+    // thousands of problems it was tried on, which this cap leaves ample room above.
     static constexpr int kMaxActiveSetIterations{4 * kNumControls + 8};
 
     // The two controls a and omega as a vector, and a matrix over them.
@@ -434,46 +462,6 @@ class KinematicsFlowController final {
                 static_cast<value_type>(0.0), tau
             }
         };
-    }
-
-    /**
-     * @brief Minimizer of q(x) = x^T h x / 2 + g^T x, x the step from the origin, over the box
-     * lower <= origin + x <= upper, by cvxopm::BoxQpSolver from x = 0.
-     *
-     * h has to be symmetric positive definite and the origin has to lie in the box, either side of
-     * which may be infinite. The program goes to the solver in the step, which keeps the gradient
-     * at the origin as it is, and a pivot of the factor that is not positive, which the checks of
-     * the weights rule out, ends the method at the current iterate. The result is origin + x, a
-     * component the solver holds on a bound of the step coming out as the bound of the controls
-     * exactly, which origin + x need not round to.
-     */
-    [[using gnu: pure, always_inline]]
-    static auto boxQp(
-        const matrix_type& hessian, const vector_type& gradient, const control_type& origin,
-        const control_type& lower, const control_type& upper
-    ) noexcept(!BASJOO_CHECK_PARAMS) -> control_type {
-        const vector_type lower_step{lower.a() - origin.a(), lower.omega() - origin.omega()};
-        const vector_type upper_step{upper.a() - origin.a(), upper.omega() - origin.omega()};
-        const ::basjoo::cvxopm::BoxQpProblem<vector_type> problem{
-            ::basjoo::math::QuadraticMdFunction<vector_type>{
-                static_cast<value_type>(0.0), gradient, hessian
-            },
-            lower_step, upper_step
-        };
-        const ::basjoo::cvxopm::BoxQpSolver<vector_type> solver{
-            ::basjoo::cvxopm::Settings<value_type>{.max_iter = kMaxActiveSetIterations}
-        };
-        const auto solution{solver.solve(problem)};
-        const vector_type& step{solution.first.prim_vars};
-        control_type result{};
-        for (std::size_t i{0}; i < kNumControls; ++i) {
-            result.data()[i] =
-                step[i] == upper_step[i] ? upper.data()[i]
-                : step[i] == lower_step[i]
-                    ? lower.data()[i]
-                    : std::clamp(origin.data()[i] + step[i], lower.data()[i], upper.data()[i]);
-        }
-        return result;
     }
 
     model_type m_model{};

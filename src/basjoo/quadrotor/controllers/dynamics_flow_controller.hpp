@@ -300,9 +300,44 @@ class DynamicsFlowController final {
             const vector_type gradient{
                 weigh(r0, by_x), weigh(r0, by_y), weigh(r0, by_z), weigh(r0, by_t)
             };
-            // The Gauss-Newton step d within the bounds and the residuals along it: R1 = A d, and
-            // R2 = R(u + d) - R0 - R1 from the residuals at the end of the step.
-            const control_type full{boxQp(hessian, gradient, controls, lower, upper)};
+            // The Gauss-Newton step d within the bounds: the step x from the controls minimizes
+            // q(x) = x^T h x / 2 + g^T x over the box lower <= controls + x <= upper, by
+            // cvxopm::BoxQpSolver from x = 0, which takes the program in the step and so keeps the
+            // gradient at the controls as it is. A pivot of the factor that is not positive, which
+            // the checks of the weights rule out short of angular velocities of about 3 / tau, ends
+            // the method at the current iterate.
+            const vector_type lower_step{
+                lower.torque_x() - controls.torque_x(), lower.torque_y() - controls.torque_y(),
+                lower.torque_z() - controls.torque_z(), lower.thrust() - controls.thrust()
+            };
+            const vector_type upper_step{
+                upper.torque_x() - controls.torque_x(), upper.torque_y() - controls.torque_y(),
+                upper.torque_z() - controls.torque_z(), upper.thrust() - controls.thrust()
+            };
+            const ::basjoo::cvxopm::BoxQpProblem<vector_type> problem{
+                ::basjoo::math::QuadraticMdFunction<vector_type>{
+                    static_cast<value_type>(0.0), gradient, hessian
+                },
+                lower_step, upper_step
+            };
+            const ::basjoo::cvxopm::BoxQpSolver<vector_type> solver{
+                ::basjoo::cvxopm::Settings<value_type>{.max_iter = kMaxActiveSetIterations}
+            };
+            const auto solution{solver.solve(problem)};
+            const vector_type& step{solution.first.prim_vars};
+            // A component the solver holds on a bound of the step comes out as the bound of the
+            // controls exactly, which controls + x need not round to.
+            control_type full{};
+            for (std::size_t i{0}; i < kNumControls; ++i) {
+                full.data()[i] = step[i] == upper_step[i]   ? upper.data()[i]
+                                 : step[i] == lower_step[i] ? lower.data()[i]
+                                                            : std::clamp(
+                                                                  controls.data()[i] + step[i],
+                                                                  lower.data()[i], upper.data()[i]
+                                                              );
+            }
+            // The residuals along d: R1 = A d, and R2 = R(u + d) - R0 - R1 from the residuals at
+            // the end of the step.
             const value_type dx{full.torque_x() - controls.torque_x()};
             const value_type dy{full.torque_y() - controls.torque_y()};
             const value_type dz{full.torque_z() - controls.torque_z()};
@@ -345,7 +380,7 @@ class DynamicsFlowController final {
             const value_type alpha{stepLength(
                 weigh(r0, r1), weigh(r1, r1) + kTwo * weigh(r0, r2), weigh(r1, r2), weigh(r2, r2)
             )};
-            // The full step keeps the bounds boxQp() holds exact. A shorter one stays inside the
+            // The full step keeps the bounds the solver holds exact. A shorter one stays inside the
             // box, which is convex, but for rounding, and none at all leaves the controls as they
             // are.
             controls =
@@ -428,8 +463,8 @@ class DynamicsFlowController final {
     using serialize = zpp::bits::members<2>;
 
     static constexpr std::size_t kNumControls{4};
-    // The active-set method of boxQp() took three iterations at most on the tens of thousands of
-    // problems it was tried on, which this cap leaves ample room above.
+    // The active-set method of the box QP in control() took three iterations at most on the tens of
+    // thousands of problems it was tried on, which this cap leaves ample room above.
     static constexpr int kMaxActiveSetIterations{4 * kNumControls + 8};
     // Halvings of the bisection in stepLength(), which take an interval of length one down to
     // about the rounding of value_type.
@@ -860,52 +895,6 @@ class DynamicsFlowController final {
         };
     }
     // NOLINTEND(readability-function-size)
-
-    /**
-     * @brief Minimizer of q(x) = x^T h x / 2 + g^T x, x the step from the origin, over the box
-     * lower <= origin + x <= upper, by cvxopm::BoxQpSolver from x = 0.
-     *
-     * h has to be symmetric positive definite and the origin has to lie in the box, either side of
-     * which may be infinite. The program goes to the solver in the step, which keeps the gradient
-     * at the origin as it is, and a pivot of the factor that is not positive, which the checks of
-     * the weights rule out short of angular velocities of about 3 / tau, ends the method at the
-     * current iterate. The result is origin + x, a component the solver holds on a bound of the
-     * step coming out as the bound of the controls exactly, which origin + x need not round to.
-     */
-    [[using gnu: pure, always_inline]]
-    static auto boxQp(
-        const matrix_type& hessian, const vector_type& gradient, const control_type& origin,
-        const control_type& lower, const control_type& upper
-    ) noexcept(!BASJOO_CHECK_PARAMS) -> control_type {
-        const vector_type lower_step{
-            lower.torque_x() - origin.torque_x(), lower.torque_y() - origin.torque_y(),
-            lower.torque_z() - origin.torque_z(), lower.thrust() - origin.thrust()
-        };
-        const vector_type upper_step{
-            upper.torque_x() - origin.torque_x(), upper.torque_y() - origin.torque_y(),
-            upper.torque_z() - origin.torque_z(), upper.thrust() - origin.thrust()
-        };
-        const ::basjoo::cvxopm::BoxQpProblem<vector_type> problem{
-            ::basjoo::math::QuadraticMdFunction<vector_type>{
-                static_cast<value_type>(0.0), gradient, hessian
-            },
-            lower_step, upper_step
-        };
-        const ::basjoo::cvxopm::BoxQpSolver<vector_type> solver{
-            ::basjoo::cvxopm::Settings<value_type>{.max_iter = kMaxActiveSetIterations}
-        };
-        const auto solution{solver.solve(problem)};
-        const vector_type& step{solution.first.prim_vars};
-        control_type result{};
-        for (std::size_t i{0}; i < kNumControls; ++i) {
-            result.data()[i] =
-                step[i] == upper_step[i] ? upper.data()[i]
-                : step[i] == lower_step[i]
-                    ? lower.data()[i]
-                    : std::clamp(origin.data()[i] + step[i], lower.data()[i], upper.data()[i]);
-        }
-        return result;
-    }
 
     /**
      * @brief Step length alpha within [0, 1] at which the quartic phi(alpha) = 2 J(u + alpha d) is
