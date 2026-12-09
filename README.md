@@ -30,7 +30,7 @@ basjoo is a header-mostly **C++23** library with the math that planning and cont
 | `bicycle` | `basjoo::bicycle` | Route lines, paths, motions, borders, fences; QP-based acceleration/offset/kinematics planners; kinematics/dynamics models; PID, feed-forward, MPC, and flow controllers |
 | `quadrotor` | `basjoo::quadrotor` | Rigid-body dynamics model driven by body torques and collective thrust, with linear body drag and its moment; flow controller |
 
-Dependencies flow strictly `common → math → cvxopm → bicycle`; `quadrotor` sits beside `bicycle` and depends on `math` only. Curves, functions, and sparse matrices are type-erased through [Microsoft Proxy](https://github.com/microsoft/proxy) and serializable with [zpp_bits](https://github.com/eyalz800/zpp_bits).
+Dependencies flow strictly `common → math → cvxopm → bicycle`; `quadrotor` sits beside `bicycle` and depends on `math` and `cvxopm`. Curves, functions, and sparse matrices are type-erased through [Microsoft Proxy](https://github.com/microsoft/proxy) and serializable with [zpp_bits](https://github.com/eyalz800/zpp_bits).
 
 ## Getting started
 

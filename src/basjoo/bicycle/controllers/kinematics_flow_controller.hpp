@@ -27,6 +27,12 @@
 #include "zpp_bits.h"
 
 #include "basjoo/bicycle/models/kinematics_model.hpp"
+#include "basjoo/cvxopm/problems/boxqp_problem.hpp"
+#include "basjoo/cvxopm/settings.hpp"
+#include "basjoo/cvxopm/solvers/boxqp_solver.hpp"
+#include "basjoo/math/dense/mat22.hpp"
+#include "basjoo/math/dense/vec2.hpp"
+#include "basjoo/math/mdfunctions/quadratic_mdfunction.hpp"
 
 namespace basjoo::bicycle {
 
@@ -68,10 +74,10 @@ namespace basjoo::bicycle {
  * Gauss-Newton one, positive definite as the u and delta terms reach a and omega alone and their
  * weights are positive. So a single Gauss-Newton step from the initial control lands on the
  * minimizer of J over the box of the bounds, whatever the initial control, up to rounding. The step
- * solves its box-constrained quadratic program exactly, by the primal active-set method on the
- * Cholesky factor of the 2 x 2 Hessian. control() always returns controls within the bounds, which
- * may be infinite on either side, and cost() clamps the controls it is handed into them before it
- * weighs the prediction they make.
+ * solves its box-constrained quadratic program exactly, by the primal active-set method of
+ * cvxopm::BoxQpSolver on the Cholesky factor of the 2 x 2 Hessian. control() always returns
+ * controls within the bounds, which may be infinite on either side, and cost() clamps the controls
+ * it is handed into them before it weighs the prediction they make.
  *
  * The target is the state the reference reaches at the time the prediction looks ahead to, t + tau
  * for a call at t. Waypoints sparser than the calls are to be interpolated at that time: the
@@ -301,11 +307,11 @@ class KinematicsFlowController final {
     static constexpr std::size_t kNumControls{2};
     // The active-set method of boxQp() took three iterations at most on the tens of thousands of
     // problems it was tried on, which this cap leaves ample room above.
-    static constexpr std::size_t kMaxActiveSetIterations{4 * kNumControls + 8};
+    static constexpr int kMaxActiveSetIterations{4 * kNumControls + 8};
 
-    // The two controls a and omega as a vector, and a matrix over them, stored row by row.
-    using vector_type = std::array<value_type, kNumControls>;
-    using matrix_type = std::array<value_type, kNumControls * kNumControls>;
+    // The two controls a and omega as a vector, and a matrix over them.
+    using vector_type = ::basjoo::math::Vec2<value_type>;
+    using matrix_type = ::basjoo::math::Mat22<value_type>;
 
     static constexpr value_type kHalf{static_cast<value_type>(0.5)};
     static constexpr value_type kSixth{static_cast<value_type>(1.0 / 6.0)};
@@ -432,152 +438,43 @@ class KinematicsFlowController final {
 
     /**
      * @brief Minimizer of q(x) = x^T h x / 2 + g^T x, x the step from the origin, over the box
-     * lower <= origin + x <= upper, by the primal active-set method from x = 0.
+     * lower <= origin + x <= upper, by cvxopm::BoxQpSolver from x = 0.
      *
      * h has to be symmetric positive definite and the origin has to lie in the box, either side of
-     * which may be infinite. Every iteration minimizes q over the components no bound holds, those
-     * held kept where they are, on the Cholesky factor of h with the rows and columns of the held
-     * components replaced by those of the identity. It then moves towards that minimizer as far as
-     * the box lets the free components go, and holds the one that blocks the move on its bound.
-     * After a move that nothing blocks, the iterate minimizes q on its face, so the multipliers of
-     * the held components, their entries of h x + g, decide: the one that points out of the box
-     * most is freed, and with none left the iterate is the minimizer. That is Algorithm 16.3 of
-     * Nocedal and Wright, Numerical Optimization, specialized to bounds, which checks the
-     * multipliers once a move comes out at zero instead: here the full move that precedes that one
-     * stands in for it, which takes no tolerance. A pivot of the factor that is not positive, which
-     * the checks of the weights rule out, ends the method at the current iterate. The result is
-     * origin + x, a component held on a bound coming out as that bound exactly, which origin + x
-     * need not round to.
+     * which may be infinite. The program goes to the solver in the step, which keeps the gradient
+     * at the origin as it is, and a pivot of the factor that is not positive, which the checks of
+     * the weights rule out, ends the method at the current iterate. The result is origin + x, a
+     * component the solver holds on a bound of the step coming out as the bound of the controls
+     * exactly, which origin + x need not round to.
      */
-    // NOLINTBEGIN(readability-function-cognitive-complexity)
     [[using gnu: pure, always_inline]]
     static auto boxQp(
         const matrix_type& hessian, const vector_type& gradient, const control_type& origin,
         const control_type& lower, const control_type& upper
-    ) noexcept -> control_type {
-        // Subscripts go through pointers, as in the dense kernels, and every loop keeps its index
-        // below kNumControls.
-        const value_type* const h{hessian.data()};
-        const value_type* const g{gradient.data()};
-        // The box of the step, which holds zero.
-        vector_type lower_step{};
-        vector_type upper_step{};
-        value_type* const lo{lower_step.data()};
-        value_type* const up{upper_step.data()};
-        for (std::size_t i{0}; i < kNumControls; ++i) {
-            lo[i] = lower.data()[i] - origin.data()[i];
-            up[i] = upper.data()[i] - origin.data()[i];
-        }
-        vector_type step{};
-        value_type* const x{step.data()};
-        // The bound that holds each component: 0 none, -1 the lower and 1 the upper one.
-        std::array<int, kNumControls> holds{};
-        int* const held{holds.data()};
-        for (std::size_t iteration{0}; iteration < kMaxActiveSetIterations; ++iteration) {
-            // h_FF x_F = -(g_F + h_FH x_H) for the free components F, the held ones H kept, by
-            // the Cholesky factor l l^T and the two triangular solves.
-            matrix_type factor{};
-            value_type* const l{factor.data()};
-            bool definite{true};
-            for (std::size_t r{0}; definite && r < kNumControls; ++r) {
-                for (std::size_t c{0}; definite && c <= r; ++c) {
-                    value_type sum{
-                        held[r] == 0 && held[c] == 0 ? h[r * kNumControls + c]
-                                                     : static_cast<value_type>(r == c ? 1.0 : 0.0)
-                    };
-                    for (std::size_t k{0}; k < c; ++k) {
-                        sum -= l[r * kNumControls + k] * l[c * kNumControls + k];
-                    }
-                    if (c < r) {
-                        l[r * kNumControls + c] = sum / l[c * kNumControls + c];
-                    } else if (sum > 0.0) {
-                        l[r * kNumControls + r] = std::sqrt(sum);
-                    } else {
-                        definite = false;
-                    }
-                }
-            }
-            if (!definite) {
-                break;
-            }
-            vector_type minimum{};
-            value_type* const m{minimum.data()};
-            for (std::size_t r{0}; r < kNumControls; ++r) {
-                value_type sum{x[r]};
-                if (held[r] == 0) {
-                    sum = -g[r];
-                    for (std::size_t j{0}; j < kNumControls; ++j) {
-                        if (held[j] != 0) {
-                            sum -= h[r * kNumControls + j] * x[j];
-                        }
-                    }
-                }
-                for (std::size_t k{0}; k < r; ++k) {
-                    sum -= l[r * kNumControls + k] * m[k];
-                }
-                m[r] = sum / l[r * kNumControls + r];
-            }
-            for (std::size_t r{kNumControls}; r-- > 0;) {
-                for (std::size_t k{r + 1}; k < kNumControls; ++k) {
-                    m[r] -= l[k * kNumControls + r] * m[k];
-                }
-                m[r] /= l[r * kNumControls + r];
-            }
-            // Towards the minimizer as far as the box lets the free components go, which an
-            // infinite bound never stops. A held component stays where it is.
-            value_type alpha{1.0};
-            std::size_t blocking{kNumControls};
-            for (std::size_t i{0}; i < kNumControls; ++i) {
-                if (held[i] == 0 && (m[i] > up[i] || m[i] < lo[i])) {
-                    const value_type bound{m[i] > up[i] ? up[i] : lo[i]};
-                    const value_type ratio{(bound - x[i]) / (m[i] - x[i])};
-                    if (ratio < alpha) {
-                        alpha = std::max(ratio, static_cast<value_type>(0.0));
-                        blocking = i;
-                    }
-                }
-            }
-            for (std::size_t i{0}; i < kNumControls; ++i) {
-                x[i] += alpha * (m[i] - x[i]);
-            }
-            if (blocking < kNumControls) {
-                held[blocking] = m[blocking] > up[blocking] ? 1 : -1;
-                x[blocking] = held[blocking] > 0 ? up[blocking] : lo[blocking];
-                continue;
-            }
-            // The iterate minimizes q on its face. A lower bound holds rightly where the
-            // multiplier (h x + g)_i is non-negative, an upper one where it is non-positive.
-            std::size_t worst{kNumControls};
-            value_type violation{0.0};
-            for (std::size_t i{0}; i < kNumControls; ++i) {
-                if (held[i] != 0) {
-                    value_type multiplier{g[i]};
-                    for (std::size_t j{0}; j < kNumControls; ++j) {
-                        multiplier += h[i * kNumControls + j] * x[j];
-                    }
-                    const value_type outward{held[i] < 0 ? -multiplier : multiplier};
-                    if (outward > violation) {
-                        violation = outward;
-                        worst = i;
-                    }
-                }
-            }
-            if (worst == kNumControls) {
-                break;
-            }
-            held[worst] = 0;
-        }
+    ) noexcept(!BASJOO_CHECK_PARAMS) -> control_type {
+        const vector_type lower_step{lower.a() - origin.a(), lower.omega() - origin.omega()};
+        const vector_type upper_step{upper.a() - origin.a(), upper.omega() - origin.omega()};
+        const ::basjoo::cvxopm::BoxQpProblem<vector_type> problem{
+            ::basjoo::math::QuadraticMdFunction<vector_type>{
+                static_cast<value_type>(0.0), gradient, hessian
+            },
+            lower_step, upper_step
+        };
+        const ::basjoo::cvxopm::BoxQpSolver<vector_type> solver{
+            ::basjoo::cvxopm::Settings<value_type>{.max_iter = kMaxActiveSetIterations}
+        };
+        const auto solution{solver.solve(problem)};
+        const vector_type& step{solution.first.prim_vars};
         control_type result{};
         for (std::size_t i{0}; i < kNumControls; ++i) {
             result.data()[i] =
-                held[i] > 0 ? upper.data()[i]
-                : held[i] < 0
+                step[i] == upper_step[i] ? upper.data()[i]
+                : step[i] == lower_step[i]
                     ? lower.data()[i]
-                    : std::clamp(origin.data()[i] + x[i], lower.data()[i], upper.data()[i]);
+                    : std::clamp(origin.data()[i] + step[i], lower.data()[i], upper.data()[i]);
         }
         return result;
     }
-    // NOLINTEND(readability-function-cognitive-complexity)
 
     model_type m_model{};
     std::array<value_type, 4> m_weights{

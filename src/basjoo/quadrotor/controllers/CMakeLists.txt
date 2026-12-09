@@ -5,5 +5,11 @@ basjoo_cxx_library(
     "dynamics_flow_controller.hpp"
   DEPS
     zpp_bits
+    math_vector
+    math_matrix
+    math_quadratic_mdfunction
+    cvxopm_boxqp_problem
+    cvxopm_settings
+    cvxopm_boxqp_solver
     quadrotor_dynamics_model
 )

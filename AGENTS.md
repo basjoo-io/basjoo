@@ -27,7 +27,7 @@ cmake/ xmake/       toolchains, helpers (basjoo_cxx_*), rules
 deps/               one CPM + xrepo fragment per third-party package
 ```
 
-Module dependencies are strictly `common → math → cvxopm → bicycle`; `quadrotor` sits beside `bicycle` and depends on `math` only. Namespaces follow the directories (`basjoo::math`, …) with `detail` for internals and `pmr` for polymorphic-allocator variants.
+Module dependencies are strictly `common → math → cvxopm → bicycle`; `quadrotor` sits beside `bicycle` and depends on `math` and `cvxopm`. Namespaces follow the directories (`basjoo::math`, …) with `detail` for internals and `pmr` for polymorphic-allocator variants.
 
 ## Commands
 

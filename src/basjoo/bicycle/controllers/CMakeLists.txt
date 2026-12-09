@@ -5,5 +5,11 @@ basjoo_cxx_library(
     "kinematics_flow_controller.hpp"
   DEPS
     zpp_bits
+    math_vec2
+    math_mat22
+    math_quadratic_mdfunction
+    cvxopm_boxqp_problem
+    cvxopm_settings
+    cvxopm_boxqp_solver
     bicycle_kinematics_model
 )

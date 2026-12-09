@@ -30,7 +30,7 @@ basjoo 是一个以头文件为主的 **C++23** 数学库，提供规划与控�
 | `bicycle` | `basjoo::bicycle` | 参考线、路径、运动、边界、围栏；基于 QP 的加速度/横向偏移/运动学规划器；运动学/动力学模型；PID、前馈、MPC 与流控制器 |
 | `quadrotor` | `basjoo::quadrotor` | 由机体力矩与总推力驱动的刚体动力学模型，含线性机体阻力及其力矩；流控制器 |
 
-模块依赖严格遵循 `common → math → cvxopm → bicycle`；`quadrotor` 与 `bicycle` 平级，只依赖 `math`。曲线、函数与稀疏矩阵通过 [Microsoft Proxy](https://github.com/microsoft/proxy) 实现类型擦除，并可通过 [zpp_bits](https://github.com/eyalz800/zpp_bits) 序列化。
+模块依赖严格遵循 `common → math → cvxopm → bicycle`；`quadrotor` 与 `bicycle` 平级，依赖 `math` 与 `cvxopm`。曲线、函数与稀疏矩阵通过 [Microsoft Proxy](https://github.com/microsoft/proxy) 实现类型擦除，并可通过 [zpp_bits](https://github.com/eyalz800/zpp_bits) 序列化。
 
 ## 快速开始
 
