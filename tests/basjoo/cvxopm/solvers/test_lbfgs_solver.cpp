@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "basjoo/cvxopm/problems/dense_problem.hpp"
+#include "basjoo/cvxopm/solvers/detail/lbfgs.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/mdfunctions/quadratic_mdfunction.hpp"
 #include "basjoo/math/mdfunctions/rosenbrock_function.hpp"
@@ -210,6 +211,16 @@ TEST_CASE_TEMPLATE(
         const T expected{static_cast<T>(0.5) * static_cast<T>(i + 1)};
         CHECK_EQ(result.prim_vars[i], doctest::Approx(expected).epsilon(1E-3));
     }
+}
+
+// With a dynamic N the pairs live on the memory resource the LbfgsHessinv is given, not on the
+// default one.
+TEST_CASE_TEMPLATE(
+    "MemoryResourceTest", P, ::basjoo::math::pmr::Vector<float>, ::basjoo::math::pmr::Vector<double>
+) {
+    std::pmr::monotonic_buffer_resource resource;
+    const detail::LbfgsHessinv<P> hessinv(4, 10, &resource);
+    CHECK_EQ(hessinv.get_allocator().resource(), &resource);
 }
 
 } // namespace basjoo::cvxopm

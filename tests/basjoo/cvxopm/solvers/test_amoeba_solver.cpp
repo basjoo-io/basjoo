@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "basjoo/cvxopm/problems/dense_problem.hpp"
+#include "basjoo/cvxopm/solvers/detail/amoeba.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/mdfunctions/quadratic_mdfunction.hpp"
 #include "basjoo/math/mdfunctions/rosenbrock_function.hpp"
@@ -205,6 +206,28 @@ TEST_CASE_TEMPLATE(
         const T expected{static_cast<T>(0.5) * static_cast<T>(i + 1)};
         CHECK_EQ(result.prim_vars[i], doctest::Approx(expected).epsilon(2E-2));
     }
+}
+
+// With a dynamic-size parameter the vertices live on the memory resource the Amoeba is given, not
+// on the default one.
+TEST_CASE_TEMPLATE(
+    "MemoryResourceTest", P, ::basjoo::math::pmr::Vector<float>, ::basjoo::math::pmr::Vector<double>
+) {
+    using T = typename P::value_type;
+    constexpr std::size_t n{4};
+    ::basjoo::math::QuadraticMdFunction<P> quadratic_mdfunction(n);
+    for (std::size_t i{0}; i < n; ++i) {
+        quadratic_mdfunction.updateQuadraticCoeff(i, i, 1.0);
+    }
+    const auto objective_function{
+        ::basjoo::math::makeMdFunctionProxy(std::move(quadratic_mdfunction))
+    };
+    std::pmr::monotonic_buffer_resource resource;
+    const P x0(n, static_cast<T>(1.0), &resource);
+
+    const detail::Amoeba<P> amoeba(objective_function, x0, static_cast<T>(1.0), &resource);
+    CHECK_EQ(amoeba.get_allocator().resource(), &resource);
+    CHECK_EQ(amoeba.vertex_nodes().size(), n + 1);
 }
 
 } // namespace basjoo::cvxopm

@@ -65,9 +65,9 @@ class LbfgsHessinv final {
     // m is ignored when N is fixed.
     [[using gnu: always_inline]]
     LbfgsHessinv(size_type n, size_type m, const allocator_type& alloc = {}) noexcept
-        : m_num_dims{n}, m_num_nodes{N == std::dynamic_extent ? m : N}, m_bfgs_nodes() {
+        : m_num_dims{n}, m_num_nodes{N == std::dynamic_extent ? m : N},
+          m_bfgs_nodes(bfgsNodesOf(alloc)) {
         if constexpr (N == std::dynamic_extent) {
-            m_bfgs_nodes = storage_type(alloc);
             m_bfgs_nodes.reserve(m_num_nodes);
         }
     }
@@ -153,6 +153,18 @@ class LbfgsHessinv final {
     }
 
   private:
+    // The storage of the pairs, on alloc for a dynamic N. It initializes m_bfgs_nodes rather than
+    // being assigned to it: a polymorphic_allocator does not propagate on move assignment, so an
+    // assigned vector would keep the default resource.
+    [[using gnu: always_inline]]
+    static auto bfgsNodesOf(const allocator_type& alloc) -> storage_type {
+        if constexpr (N == std::dynamic_extent) {
+            return storage_type(alloc);
+        } else {
+            return storage_type{};
+        }
+    }
+
     size_type m_num_dims{0};
     size_type m_num_nodes{0};
     size_type m_num_pairs{0}; // pairs stored, at most m_num_nodes
