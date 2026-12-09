@@ -81,6 +81,15 @@ TEST_CASE_TEMPLATE(
         }
     }
 
+    // linear_coeffs() and quadratic_coeffs() hand out c and H of x^T H x / 2 + c^T x + bias as they
+    // are stored, the diagonal of H whole.
+    for (std::size_t i{0}; i < 5; ++i) {
+        CHECK_EQ(quadratic_mdfunction.linear_coeffs()[i], linear_coeffs[i]);
+        for (std::size_t j{0}; j < 5; ++j) {
+            CHECK_EQ(quadratic_mdfunction.quadratic_coeffs()[i, j], quadratic_coeffs[i, j]);
+        }
+    }
+
     quadratic_mdfunction.updateBias(103.984);
     quadratic_mdfunction.updateLinearCoeff(3, 2.475);
     quadratic_mdfunction.updateQuadraticCoeff(2, 4, 11.5081);
@@ -95,6 +104,9 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(quadratic_mdfunction.bias(), doctest::Approx(103.984).epsilon(1E-6));
     CHECK_EQ(quadratic_mdfunction.linearCoeff(3), doctest::Approx(2.475).epsilon(1E-6));
     CHECK_EQ(quadratic_mdfunction.quadraticCoeff(2, 4), doctest::Approx(11.5081).epsilon(1E-6));
+    CHECK_EQ(quadratic_mdfunction.linear_coeffs()[3], doctest::Approx(2.475).epsilon(1E-6));
+    CHECK_EQ(quadratic_mdfunction.quadratic_coeffs()[2, 4], doctest::Approx(11.5081).epsilon(1E-6));
+    CHECK_EQ(quadratic_mdfunction.quadratic_coeffs()[4, 2], doctest::Approx(11.5081).epsilon(1E-6));
 
     quadratic_mdfunction.updateBias(1.264);
     quadratic_mdfunction.updateLinearCoeff(3, 1.056);

@@ -134,6 +134,19 @@ class QuadraticMdFunction final {
         return m_bias;
     }
 
+    [[using gnu: pure, always_inline]]
+    auto linear_coeffs() const noexcept -> const param_type& {
+        return m_linear_coeffs;
+    }
+
+    // The Hessian H of eval(x) = x^T H x / 2 + c^T x + bias, whereas quadraticCoeff() hands out the
+    // coefficients of the polynomial, the diagonal of H halved.
+    [[using gnu: pure, always_inline]]
+    auto quadratic_coeffs() const noexcept
+        -> const ::basjoo::math::detail::DenseGenerateTraitT<param_type>& {
+        return m_quadratic_coeffs;
+    }
+
     [[using gnu: always_inline]]
     auto updateBias(value_type bias) noexcept -> void {
         m_bias = bias;
