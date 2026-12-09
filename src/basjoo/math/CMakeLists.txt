@@ -50,6 +50,8 @@ basjoo_cxx_library(
     "chebyshev.hpp"
   DEPS
     zpp_bits
+    common_aligned_allocator
+    math_concepts
 )
 
 basjoo_cxx_library(

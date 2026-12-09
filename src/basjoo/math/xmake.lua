@@ -42,6 +42,7 @@ target("math_chebyshev")
     add_includedirs("../..")
     add_headerfiles("chebyshev.hpp")
     add_packages("zpp_bits", {public = true})
+    add_deps("common_aligned_allocator", "math_concepts")
 target_end()
 
 target("math_utils")
