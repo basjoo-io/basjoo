@@ -12,6 +12,12 @@
 
 #include "basjoo/math/functions/piecewise_cubic_function.hpp"
 
+#include <array>
+#include <cstddef>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 #include "zpp_bits.h"
@@ -353,6 +359,61 @@ TEST_CASE("PeriodicSeamExtremumTest") {
         CHECK_EQ(func.maxY(), doctest::Approx(kAmplitude + kOffset).epsilon(5E-3));
     }
 }
+
+TEST_CASE("PeriodicContinuityTest") {
+    // Few points with uneven steps: there the corners of the periodic system weigh most.
+    constexpr std::array<double, 8> kSteps{1.0, 0.5, 2.0, 0.7, 1.3, 0.9, 1.6, 0.4};
+    constexpr std::array<double, 9> kValues{0.3, -1.2, 2.5, 0.8, -0.6, 1.9, -2.2, 1.1, 0.3};
+
+    for (const std::size_t size : {3UZ, 4UZ, 5UZ, 6UZ, 9UZ}) {
+        CAPTURE(size);
+        std::vector<double> ts{0.0};
+        std::vector<double> ys{kValues[0]};
+        for (std::size_t i{1}; i < size; ++i) {
+            ts.emplace_back(ts.back() + kSteps[i - 1]);
+            ys.emplace_back(kValues[i]);
+        }
+        ys.back() = ys.front();
+
+        const PiecewiseCubicFunction<double> func{periodic_tag{}, ts, ys};
+        const std::span<const double> ddys{func.ddys()};
+
+        // The first derivative at the start and at the end of segment i, from the cubic on it.
+        const auto derivative_at_start = [&](std::size_t i) -> double {
+            const double h{ts[i + 1] - ts[i]};
+            return (ys[i + 1] - ys[i]) / h - h * (2.0 * ddys[i] + ddys[i + 1]) / 6.0;
+        };
+        const auto derivative_at_end = [&](std::size_t i) -> double {
+            const double h{ts[i + 1] - ts[i]};
+            return (ys[i + 1] - ys[i]) / h + h * (ddys[i] + 2.0 * ddys[i + 1]) / 6.0;
+        };
+
+        CHECK_EQ(ddys.back(), ddys.front());
+        for (std::size_t i{0}; i + 1 < size; ++i) {
+            // Knot i + 1 joins segment i to the next one; the last segment wraps to segment 0.
+            const std::size_t next{i + 2 < size ? i + 1 : 0};
+            CHECK_EQ(
+                derivative_at_end(i), doctest::Approx(derivative_at_start(next)).epsilon(1E-12)
+            );
+        }
+    }
+}
+
+#if BASJOO_CHECK_PARAMS == 1
+TEST_CASE("PeriodicInvalidArguments") {
+    CHECK_THROWS_AS(
+        PiecewiseCubicFunction<double>(
+            periodic_tag{}, std::vector{0.0, 1.0}, std::vector{0.5, 0.5}
+        ),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW(
+        PiecewiseCubicFunction<double>(
+            periodic_tag{}, std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 0.5}
+        )
+    );
+}
+#endif
 
 TEST_CASE("Serialization") {
     constexpr auto exact_func = [](double t) noexcept -> double {

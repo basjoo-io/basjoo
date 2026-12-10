@@ -191,11 +191,11 @@ class PiecewiseCubicFunction final {
         : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc), m_ddys(alloc),
           m_periodic{true} {
 #if BASJOO_CHECK_PARAMS == 1
-        if (m_ts.size() < 2 || m_ys.size() < 2) [[unlikely]] {
+        if (m_ts.size() < 3 || m_ys.size() < 3) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
-                    "Invalid arguments detected! sizes of ts, ys must be greater than 2: ts.size() "
-                    "= {0:d} while ys.size() = {1:d}",
+                    "Invalid arguments detected! When choosing periodic boundary condition, sizes "
+                    "of ts, ys must be at least 3: ts.size() = {0:d} while ys.size() = {1:d}",
                     m_ts.size(), m_ys.size()
                 )
             );
@@ -482,7 +482,7 @@ class PiecewiseCubicFunction final {
             const size_type mat_size{a_diag.size()};
             std::vector<value_type, allocator_type> x(mat_size, b.get_allocator());
             std::vector<param_type, param_allocator_type> u0(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> l1(mat_size - 1, b.get_allocator());
+            std::vector<param_type, param_allocator_type> l1(mat_size, b.get_allocator());
             const std::vector<param_type, param_allocator_type>& u1{a_up};
 
             u0[0] = a_diag[0];
@@ -499,7 +499,7 @@ class PiecewiseCubicFunction final {
             }
 
             x[mat_size - 1] = x[mat_size - 1] / u0[mat_size - 1];
-            for (int i = mat_size - 2; i > -1; --i) {
+            for (size_type i{mat_size - 1}; i-- > 0;) {
                 x[i] = (x[i] - u1[i] * x[i + 1]) / u0[i];
             }
             return x;
@@ -517,40 +517,42 @@ class PiecewiseCubicFunction final {
             const size_type mat_size{a_diag.size()};
             std::vector<value_type, allocator_type> x(mat_size, b.get_allocator());
             std::vector<param_type, param_allocator_type> u0(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> l1(mat_size - 1, b.get_allocator());
+            std::vector<param_type, param_allocator_type> l1(mat_size, b.get_allocator());
             const std::vector<param_type, param_allocator_type>& u1{a_up};
-            std::vector<param_type, param_allocator_type> l_bottom(mat_size - 2, b.get_allocator());
-            std::vector<param_type, param_allocator_type> u_top(mat_size - 2, b.get_allocator());
+            std::vector<param_type, param_allocator_type> l_bottom(mat_size, b.get_allocator());
+            std::vector<param_type, param_allocator_type> u_top(mat_size, b.get_allocator());
 
             u0[0] = a_diag[0];
             l1[0] = a_low[0] / u0[0];
             u_top[0] = a_top;
             l_bottom[0] = a_bottom / u0[0];
-            for (size_type i{1}; i < mat_size - 2; ++i) {
+            for (size_type i{1}; i < mat_size - 1; ++i) {
                 u0[i] = a_diag[i] - l1[i - 1] * u1[i - 1];
                 l1[i] = a_low[i] / u0[i];
                 u_top[i] = -l1[i - 1] * u_top[i - 1];
                 l_bottom[i] = -l_bottom[i - 1] * u1[i - 1] / u0[i];
             }
-            u0[mat_size - 2] = a_diag[mat_size - 2] - l1[mat_size - 3] * u1[mat_size - 3];
-            l1[mat_size - 2] = a_low[mat_size - 2] / u0[mat_size - 2];
-            u0[mat_size - 1] = a_diag[mat_size - 1] - l1[mat_size - 2] * u1[mat_size - 2];
-            for (size_type i{0}; i < mat_size - 2; ++i) {
+            // The corners meet the off-diagonals in row and column mat_size - 2.
+            u_top[mat_size - 2] += u1[mat_size - 2];
+            l_bottom[mat_size - 2] += l1[mat_size - 2];
+            u0[mat_size - 1] = a_diag[mat_size - 1];
+            for (size_type i{0}; i < mat_size - 1; ++i) {
                 u0[mat_size - 1] -= l_bottom[i] * u_top[i];
             }
 
             x[0] = b[0];
-            for (size_type i{1}; i < mat_size; ++i) {
+            for (size_type i{1}; i < mat_size - 1; ++i) {
                 x[i] = b[i] - l1[i - 1] * x[i - 1];
             }
-            for (size_type i{0}; i < mat_size - 2; ++i) {
+            x[mat_size - 1] = b[mat_size - 1];
+            for (size_type i{0}; i < mat_size - 1; ++i) {
                 x[mat_size - 1] -= l_bottom[i] * x[i];
             }
 
             x[mat_size - 1] = x[mat_size - 1] / u0[mat_size - 1];
             x[mat_size - 2] =
-                (x[mat_size - 2] - u1[mat_size - 2] * x[mat_size - 1]) / u0[mat_size - 2];
-            for (int i = mat_size - 3; i > -1; --i) {
+                (x[mat_size - 2] - u_top[mat_size - 2] * x[mat_size - 1]) / u0[mat_size - 2];
+            for (size_type i{mat_size - 2}; i-- > 0;) {
                 x[i] = (x[i] - u1[i] * x[i + 1] - u_top[i] * x[mat_size - 1]) / u0[i];
             }
             return x;

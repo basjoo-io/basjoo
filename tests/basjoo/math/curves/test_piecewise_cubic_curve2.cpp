@@ -14,7 +14,9 @@
 
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
 #include <tuple>
+#include <vector>
 
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
@@ -556,6 +558,20 @@ TEST_CASE("Serialization") {
         );
     }
 }
+
+#if BASJOO_CHECK_PARAMS == 1
+TEST_CASE("PeriodicInvalidArguments") {
+    CHECK_THROWS_AS(
+        PiecewiseCubicCurve<Vec2d>(periodic_tag{}, std::vector{Vec2d{1.0, 0.0}, Vec2d{1.0, 0.0}}),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW(
+        PiecewiseCubicCurve<Vec2d>(
+            periodic_tag{}, std::vector{Vec2d{1.0, 0.0}, Vec2d{-1.0, 0.5}, Vec2d{1.0, 0.0}}
+        )
+    );
+}
+#endif
 
 } // namespace basjoo::math
 
