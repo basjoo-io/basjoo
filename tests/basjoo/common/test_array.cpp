@@ -1,0 +1,83 @@
+/**
+ * @file test_array.cpp
+ * @author Houchen Li (houchen_li@hotmail.com)
+ * @brief
+ * @version 0.1
+ * @date 2026-12-10
+ *
+ * @copyright Copyright (c) 2026 basjoo development team
+ *            All rights reserved.
+ *
+ */
+
+#include "basjoo/common/array.hpp"
+
+#include <array>
+#include <cstddef>
+#include <memory_resource>
+#include <span>
+#include <type_traits>
+#include <vector>
+
+#include "basjoo/common/aligned_allocator.hpp"
+
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "doctest/doctest.h"
+
+namespace {
+
+using basjoo::common::AlignedAllocator;
+using basjoo::common::Array;
+using basjoo::common::createArray;
+
+constexpr std::size_t kDynamic{std::dynamic_extent};
+
+static_assert(std::is_same_v<Array<double>, std::vector<double>>);
+static_assert(std::is_same_v<Array<double, 3>, std::array<double, 3>>);
+static_assert(std::is_same_v<
+              Array<float, kDynamic, AlignedAllocator<float>>,
+              std::vector<float, AlignedAllocator<float>>>);
+static_assert(std::is_same_v<Array<float, 4, AlignedAllocator<float>>, std::array<float, 4>>);
+static_assert(std::is_same_v<basjoo::common::pmr::Array<int>, std::pmr::vector<int>>);
+static_assert(std::is_same_v<basjoo::common::pmr::Array<int, 2>, std::array<int, 2>>);
+
+static_assert(std::is_same_v<decltype(createArray<double>(1)), std::vector<double>>);
+static_assert(std::is_same_v<decltype(createArray<double, 3>(3)), std::array<double, 3>>);
+static_assert(noexcept(createArray<double, 3>(3)));
+static_assert(!noexcept(createArray<double>(3)));
+
+// Both kinds of storage are built in constant expressions; a fixed N ignores n.
+static_assert(createArray<double>(4, 1.5).size() == 4);
+static_assert(createArray<double>(4, 1.5).back() == 1.5);
+static_assert(createArray<double, 3>(0, 2.5) == std::array<double, 3>{2.5, 2.5, 2.5});
+static_assert(createArray<int, 2>(7) == std::array<int, 2>{});
+
+} // namespace
+
+TEST_CASE("createArray fills n elements on the allocator when N is std::dynamic_extent") {
+    std::pmr::monotonic_buffer_resource resource;
+    const std::pmr::polymorphic_allocator<int> alloc{&resource};
+
+    const auto array{createArray<int>(5, 7, alloc)};
+    static_assert(std::is_same_v<std::remove_const_t<decltype(array)>, std::pmr::vector<int>>);
+    CHECK_EQ(array.size(), 5);
+    CHECK_EQ(array.get_allocator().resource(), &resource);
+    for (const int value : array) {
+        CHECK_EQ(value, 7);
+    }
+
+    const auto empty{createArray<int>(0, {}, alloc)};
+    CHECK(empty.empty());
+    CHECK_EQ(empty.get_allocator().resource(), &resource);
+}
+
+TEST_CASE("createArray fills N elements and ignores n and the allocator when N is fixed") {
+    std::pmr::monotonic_buffer_resource resource;
+    const std::pmr::polymorphic_allocator<double> alloc{&resource};
+
+    const auto array{createArray<double, 4>(1, 0.5, alloc)};
+    static_assert(std::is_same_v<std::remove_const_t<decltype(array)>, std::array<double, 4>>);
+    for (const double value : array) {
+        CHECK_EQ(value, 0.5);
+    }
+}

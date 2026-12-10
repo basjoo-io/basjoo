@@ -7,3 +7,13 @@ basjoo_cxx_test(
     common_fsm
     common_logging
 )
+
+basjoo_cxx_test(
+  NAME
+    test_common_array
+  SRCS
+    "test_array.cpp"
+  DEPS
+    common_array
+    common_aligned_allocator
+)

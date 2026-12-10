@@ -60,3 +60,10 @@ basjoo_cxx_library(
   HDRS
     "in_in_in_out_result.hpp"
 )
+
+basjoo_cxx_library(
+  NAME
+    common_array
+  HDRS
+    "array.hpp"
+)
