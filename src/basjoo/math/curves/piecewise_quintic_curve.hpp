@@ -137,11 +137,11 @@ class PiecewiseQuinticCurve final {
         const allocator_type& alloc = {}
     ) {
 #if BASJOO_CHECK_PARAMS == 1
-        if (anchor_points.size() < 2) [[unlikely]] {
+        if (anchor_points.size() < 3) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
-                    "Invalid arguments detected! sizes of anchor_points must be greater than 2: "
-                    "anchor_points.size() = {0:d}",
+                    "Invalid arguments detected! When choosing periodic boundary condition, sizes "
+                    "of anchor_points must be at least 3: anchor_points.size() = {0:d}",
                     anchor_points.size()
                 )
             );

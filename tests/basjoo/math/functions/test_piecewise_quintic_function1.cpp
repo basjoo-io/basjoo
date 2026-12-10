@@ -12,6 +12,12 @@
 
 #include "basjoo/math/functions/piecewise_quintic_function.hpp"
 
+#include <array>
+#include <cstddef>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 #include "zpp_bits.h"
@@ -436,6 +442,168 @@ TEST_CASE("PeriodicSeamExtremumTest") {
         CHECK_EQ(func.maxY(), doctest::Approx(kAmplitude + kOffset).epsilon(5E-3));
     }
 }
+
+TEST_CASE("PeriodicContinuityTest") {
+    // Few points with uneven steps: there the corners of the periodic system weigh most.
+    constexpr std::array<double, 8> kSteps{1.0, 0.5, 2.0, 0.7, 1.3, 0.9, 1.6, 0.4};
+    constexpr std::array<double, 9> kValues{0.3, -1.2, 2.5, 0.8, -0.6, 1.9, -2.2, 1.1, 0.3};
+
+    for (const std::size_t size : {3UZ, 4UZ, 5UZ, 6UZ, 9UZ}) {
+        CAPTURE(size);
+        std::vector<double> ts{0.0};
+        std::vector<double> ys{kValues[0]};
+        for (std::size_t i{1}; i < size; ++i) {
+            ts.emplace_back(ts.back() + kSteps[i - 1]);
+            ys.emplace_back(kValues[i]);
+        }
+        ys.back() = ys.front();
+
+        const PiecewiseQuinticFunction<double> func{periodic_tag{}, ts, ys};
+        const std::span<const double> ddys{func.ddys()};
+        const std::span<const double> d4ys{func.d4ys()};
+
+        // The first and third derivatives at the start and at the end of segment i, from the
+        // quintic on it.
+        const auto derivative_at_start = [&](std::size_t i) -> double {
+            const double h{ts[i + 1] - ts[i]};
+            return (ys[i + 1] - ys[i]) / h - h * (2.0 * ddys[i] + ddys[i + 1]) / 6.0 +
+                   h * h * h * (8.0 * d4ys[i] + 7.0 * d4ys[i + 1]) / 360.0;
+        };
+        const auto derivative_at_end = [&](std::size_t i) -> double {
+            const double h{ts[i + 1] - ts[i]};
+            return (ys[i + 1] - ys[i]) / h + h * (ddys[i] + 2.0 * ddys[i + 1]) / 6.0 -
+                   h * h * h * (7.0 * d4ys[i] + 8.0 * d4ys[i + 1]) / 360.0;
+        };
+        const auto derivative3_at_start = [&](std::size_t i) -> double {
+            const double h{ts[i + 1] - ts[i]};
+            return (ddys[i + 1] - ddys[i]) / h - h * (2.0 * d4ys[i] + d4ys[i + 1]) / 6.0;
+        };
+        const auto derivative3_at_end = [&](std::size_t i) -> double {
+            const double h{ts[i + 1] - ts[i]};
+            return (ddys[i + 1] - ddys[i]) / h + h * (d4ys[i] + 2.0 * d4ys[i + 1]) / 6.0;
+        };
+
+        CHECK_EQ(ddys.back(), ddys.front());
+        CHECK_EQ(d4ys.back(), d4ys.front());
+        for (std::size_t i{0}; i + 1 < size; ++i) {
+            // Knot i + 1 joins segment i to the next one; the last segment wraps to segment 0.
+            const std::size_t next{i + 2 < size ? i + 1 : 0};
+            CHECK_EQ(
+                derivative_at_end(i), doctest::Approx(derivative_at_start(next)).epsilon(1E-12)
+            );
+            CHECK_EQ(
+                derivative3_at_end(i), doctest::Approx(derivative3_at_start(next)).epsilon(1E-12)
+            );
+        }
+    }
+}
+
+TEST_CASE("BoundaryModesTest") {
+    // Steps whose ratio reaches 20, which the Gauss-Seidel iteration this replaced never settled.
+    constexpr std::array<double, 6> kSteps{0.1, 2.0, 0.5, 1.3, 0.25, 1.7};
+    constexpr std::array<double, 7> kValues{0.3, -1.2, 2.5, 0.8, -0.6, 1.9, -2.2};
+    constexpr std::array<std::array<unsigned int, 2>, 6> kOrders{
+        {{1, 2}, {2, 4}, {1, 3}, {2, 3}, {3, 4}, {1, 4}}
+    };
+    // The derivative values prescribed at each end, by order.
+    constexpr std::array<double, 5> kStartValues{0.0, 0.7, -0.4, 1.1, -0.9};
+    constexpr std::array<double, 5> kEndValues{0.0, -0.3, 0.6, -1.4, 0.5};
+
+    for (const std::size_t size : {2UZ, 7UZ}) {
+        std::vector<double> ts{0.0};
+        std::vector<double> ys{kValues[0]};
+        for (std::size_t i{1}; i < size; ++i) {
+            ts.emplace_back(ts.back() + kSteps[i - 1]);
+            ys.emplace_back(kValues[i]);
+        }
+        for (const auto& orders0 : kOrders) {
+            for (const auto& ordersf : kOrders) {
+                // On a single segment, y''' and y'''' at both ends fix only the coefficients of
+                // t^3, t^4 and t^5: the system is singular.
+                if (size == 2 && orders0[0] == 3 && ordersf[0] == 3) {
+                    continue;
+                }
+                CAPTURE(size);
+                CAPTURE(orders0[0]);
+                CAPTURE(orders0[1]);
+                CAPTURE(ordersf[0]);
+                CAPTURE(ordersf[1]);
+                const std::array<BoundaryMode<double>, 2> b0{
+                    BoundaryMode<double>{
+                        .order = orders0[0], .derivative = kStartValues[orders0[0]]
+                    },
+                    BoundaryMode<double>{
+                        .order = orders0[1], .derivative = kStartValues[orders0[1]]
+                    }
+                };
+                const std::array<BoundaryMode<double>, 2> bf{
+                    BoundaryMode<double>{.order = ordersf[0], .derivative = kEndValues[ordersf[0]]},
+                    BoundaryMode<double>{.order = ordersf[1], .derivative = kEndValues[ordersf[1]]}
+                };
+                const PiecewiseQuinticFunction<double> func{ts, ys, b0, bf};
+                const std::span<const double> ddys{func.ddys()};
+                const std::span<const double> d4ys{func.d4ys()};
+
+                for (const BoundaryMode<double>& mode : b0) {
+                    CHECK_EQ(
+                        func.derivative(ts.front(), mode.order),
+                        doctest::Approx(mode.derivative).epsilon(1E-8)
+                    );
+                }
+                for (const BoundaryMode<double>& mode : bf) {
+                    CHECK_EQ(
+                        func.derivative(ts.back(), mode.order),
+                        doctest::Approx(mode.derivative).epsilon(1E-8)
+                    );
+                }
+                // Knot i joins segment i - 1 to segment i.
+                for (std::size_t i{1}; i + 1 < size; ++i) {
+                    const double h0{ts[i] - ts[i - 1]};
+                    const double h1{ts[i + 1] - ts[i]};
+                    const double d0{(ys[i] - ys[i - 1]) / h0};
+                    const double d1{(ys[i + 1] - ys[i]) / h1};
+                    const double derivative_from_left{
+                        d0 + h0 * (ddys[i - 1] + 2.0 * ddys[i]) / 6.0 -
+                        h0 * h0 * h0 * (7.0 * d4ys[i - 1] + 8.0 * d4ys[i]) / 360.0
+                    };
+                    const double derivative_from_right{
+                        d1 - h1 * (2.0 * ddys[i] + ddys[i + 1]) / 6.0 +
+                        h1 * h1 * h1 * (8.0 * d4ys[i] + 7.0 * d4ys[i + 1]) / 360.0
+                    };
+                    const double derivative3_from_left{
+                        (ddys[i] - ddys[i - 1]) / h0 + h0 * (d4ys[i - 1] + 2.0 * d4ys[i]) / 6.0
+                    };
+                    const double derivative3_from_right{
+                        (ddys[i + 1] - ddys[i]) / h1 - h1 * (2.0 * d4ys[i] + d4ys[i + 1]) / 6.0
+                    };
+                    CHECK_EQ(
+                        derivative_from_left, doctest::Approx(derivative_from_right).epsilon(1E-10)
+                    );
+                    CHECK_EQ(
+                        derivative3_from_left,
+                        doctest::Approx(derivative3_from_right).epsilon(1E-10)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#if BASJOO_CHECK_PARAMS == 1
+TEST_CASE("PeriodicInvalidArguments") {
+    CHECK_THROWS_AS(
+        PiecewiseQuinticFunction<double>(
+            periodic_tag{}, std::vector{0.0, 1.0}, std::vector{0.5, 0.5}
+        ),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW(
+        PiecewiseQuinticFunction<double>(
+            periodic_tag{}, std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 0.5}
+        )
+    );
+}
+#endif
 
 TEST_CASE("Serialization") {
     constexpr auto exact_func = [](double t) noexcept -> double {
