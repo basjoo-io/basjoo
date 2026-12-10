@@ -51,7 +51,6 @@ basjoo_cxx_library(
     "lil_matrix.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_concepts
     math_sparse_traits
 )

@@ -44,7 +44,7 @@ target("math_lil_matrix")
     add_includedirs("../../..")
     add_headerfiles("lil_matrix.hpp")
     add_packages("zpp_bits", {public = true})
-    add_deps("common_aligned_allocator", "math_concepts", "math_sparse_traits")
+    add_deps("math_concepts", "math_sparse_traits")
     if is_config("basjoo_use_boost_unordered", true) then
         add_defines("BASJOO_USE_BOOST_UNORDERED=1", {public = true})
     end

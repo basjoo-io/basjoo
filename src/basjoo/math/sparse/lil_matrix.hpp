@@ -20,7 +20,6 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/sparse/sparse_traits.hpp"
 
