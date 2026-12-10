@@ -1,7 +1,7 @@
 /**
  * @file test_tridiagonal_matrix.cpp
  * @author Houchen Li (houchen_li@hotmail.com)
- * @brief Tests of the scalar and block tridiagonal solvers against a dense LU.
+ * @brief Tests of the scalar and block, plain and cyclic tridiagonal solvers against a dense LU.
  * @version 0.1
  * @date 2026-12-10
  *
@@ -34,6 +34,7 @@
 
 namespace {
 
+using basjoo::math::CyclicTridiagonalMatrix;
 using basjoo::math::Mat22d;
 using basjoo::math::Matrix;
 using basjoo::math::TridiagonalMatrix;
@@ -50,6 +51,12 @@ template <typename M>
 struct Case final {
     using matrix_type = M;
 };
+
+template <typename M>
+constexpr bool kCyclic{false};
+
+template <typename T, std::size_t N, typename A>
+constexpr bool kCyclic<CyclicTridiagonalMatrix<T, N, A>>{true};
 
 // An allocator on resource when A is polymorphic, a default one otherwise.
 template <typename A>
@@ -85,9 +92,8 @@ template <typename E>
 auto makeElement(std::mt19937& rng, bool diagonal, std::size_t row) -> E {
     using scalar_type = TridiagonalMatrix<E>::scalar_type;
     std::uniform_real_distribution<double> dist(-1.0, 1.0);
-    // Each row of blocks has at most two blocks off the diagonal (n == 2 periodic adds a corner
-    // onto a neighbor, doubling it), entries in [-1, 1]: a diagonal of magnitude 8 or more
-    // dominates.
+    // Each row of blocks has at most two blocks off the diagonal (n == 2 cyclic adds a corner onto
+    // a neighbor, doubling it), entries in [-1, 1]: a diagonal of magnitude 8 or more dominates.
     const double sign{row % 2 == 0 ? 1.0 : -1.0};
     const auto diag_entry = [&]() -> scalar_type {
         return static_cast<scalar_type>(sign * (8.0 + dist(rng) + 1.0));
@@ -180,25 +186,24 @@ auto checkSize(std::size_t n, std::pmr::memory_resource& resource) -> void {
     using diagonal_type = M::diagonal_type;
     using off_diagonal_type = M::off_diagonal_type;
     constexpr std::size_t kK{M::kBlockSize};
-    constexpr bool kPeriodic{std::constructible_from<
-        M, element_type, off_diagonal_type, diagonal_type, off_diagonal_type, element_type>};
     const double tol{std::same_as<scalar_type, float> ? 1E-4 : 1E-12};
+    // The off-diagonals of a cyclic matrix wrap around: lower[i] is the block (i + 1 mod n, i),
+    // upper[i] the block (i, i + 1 mod n).
+    const std::size_t m{kCyclic<M> ? n : n - 1};
 
     const auto alloc{makeAllocator<allocator_type>(resource)};
     auto diag{makeStorage<diagonal_type>(n, alloc)};
-    auto lower{makeStorage<off_diagonal_type>(n - 1, alloc)};
-    auto upper{makeStorage<off_diagonal_type>(n - 1, alloc)};
+    auto lower{makeStorage<off_diagonal_type>(m, alloc)};
+    auto upper{makeStorage<off_diagonal_type>(m, alloc)};
 
     std::mt19937 rng(static_cast<std::mt19937::result_type>(20261210 + n));
     for (std::size_t i{0}; i < n; ++i) {
         diag[i] = makeElement<element_type>(rng, /*diagonal=*/true, i);
     }
-    for (std::size_t i{0}; i + 1 < n; ++i) {
-        lower[i] = makeElement<element_type>(rng, /*diagonal=*/false, i + 1);
+    for (std::size_t i{0}; i < m; ++i) {
+        lower[i] = makeElement<element_type>(rng, /*diagonal=*/false, (i + 1) % n);
         upper[i] = makeElement<element_type>(rng, /*diagonal=*/false, i);
     }
-    const element_type bottom{makeElement<element_type>(rng, /*diagonal=*/false, n - 1)};
-    const element_type top{makeElement<element_type>(rng, /*diagonal=*/false, 0)};
 
     dense_matrix_type dense(kK * n, kK * n, 0.0);
     const auto add_block = [&](std::size_t bi, std::size_t bj, const element_type& e) -> void {
@@ -211,23 +216,13 @@ auto checkSize(std::size_t n, std::pmr::memory_resource& resource) -> void {
     for (std::size_t i{0}; i < n; ++i) {
         add_block(i, i, diag[i]);
     }
-    for (std::size_t i{0}; i + 1 < n; ++i) {
-        add_block(i + 1, i, lower[i]);
-        add_block(i, i + 1, upper[i]);
-    }
-    if constexpr (kPeriodic) {
-        add_block(n - 1, 0, bottom);
-        add_block(0, n - 1, top);
+    for (std::size_t i{0}; i < m; ++i) {
+        add_block((i + 1) % n, i, lower[i]);
+        add_block(i, (i + 1) % n, upper[i]);
     }
     const basjoo::math::LuDcmp<dense_matrix_type> dense_lu(dense);
 
-    const M matrix = [&]() -> M {
-        if constexpr (kPeriodic) {
-            return M{bottom, std::move(lower), std::move(diag), std::move(upper), top};
-        } else {
-            return M{std::move(lower), std::move(diag), std::move(upper)};
-        }
-    }();
+    const M matrix{std::move(lower), std::move(diag), std::move(upper)};
 
     checkSolve<M, scalar_type>(matrix, dense_lu, n, rng, tol);
     checkSolve<M, Vec2<scalar_type>>(matrix, dense_lu, n, rng, tol);
@@ -238,33 +233,30 @@ auto checkSize(std::size_t n, std::pmr::memory_resource& resource) -> void {
 
 // clang-format off
 TEST_CASE_TEMPLATE("TridiagonalMatrix solves like a dense LU", C,
-    Case<TridiagonalMatrix<double>>, Case<TridiagonalMatrix<double, true>>,
-    Case<TridiagonalMatrix<float>>, Case<TridiagonalMatrix<float, true>>,
-    Case<TridiagonalMatrix<Mat22d>>, Case<TridiagonalMatrix<Mat22d, true>>,
-    Case<TridiagonalMatrix<double, false, 1>>, Case<TridiagonalMatrix<double, false, 3>>,
-    Case<TridiagonalMatrix<double, false, 10>>, Case<TridiagonalMatrix<double, true, 2>>,
-    Case<TridiagonalMatrix<double, true, 3>>, Case<TridiagonalMatrix<double, true, 10>>,
-    Case<TridiagonalMatrix<float, false, 1>>, Case<TridiagonalMatrix<float, false, 3>>,
-    Case<TridiagonalMatrix<float, false, 10>>, Case<TridiagonalMatrix<float, true, 2>>,
-    Case<TridiagonalMatrix<float, true, 3>>, Case<TridiagonalMatrix<float, true, 10>>,
-    Case<TridiagonalMatrix<Mat22d, false, 1>>, Case<TridiagonalMatrix<Mat22d, false, 3>>,
-    Case<TridiagonalMatrix<Mat22d, false, 10>>, Case<TridiagonalMatrix<Mat22d, true, 2>>,
-    Case<TridiagonalMatrix<Mat22d, true, 3>>, Case<TridiagonalMatrix<Mat22d, true, 10>>,
+    Case<TridiagonalMatrix<double>>, Case<CyclicTridiagonalMatrix<double>>,
+    Case<TridiagonalMatrix<float>>, Case<CyclicTridiagonalMatrix<float>>,
+    Case<TridiagonalMatrix<Mat22d>>, Case<CyclicTridiagonalMatrix<Mat22d>>,
+    Case<TridiagonalMatrix<double, 1>>, Case<TridiagonalMatrix<double, 3>>,
+    Case<TridiagonalMatrix<double, 10>>, Case<CyclicTridiagonalMatrix<double, 2>>,
+    Case<CyclicTridiagonalMatrix<double, 3>>, Case<CyclicTridiagonalMatrix<double, 10>>,
+    Case<TridiagonalMatrix<float, 1>>, Case<TridiagonalMatrix<float, 3>>,
+    Case<TridiagonalMatrix<float, 10>>, Case<CyclicTridiagonalMatrix<float, 2>>,
+    Case<CyclicTridiagonalMatrix<float, 3>>, Case<CyclicTridiagonalMatrix<float, 10>>,
+    Case<TridiagonalMatrix<Mat22d, 1>>, Case<TridiagonalMatrix<Mat22d, 3>>,
+    Case<TridiagonalMatrix<Mat22d, 10>>, Case<CyclicTridiagonalMatrix<Mat22d, 2>>,
+    Case<CyclicTridiagonalMatrix<Mat22d, 3>>, Case<CyclicTridiagonalMatrix<Mat22d, 10>>,
     Case<basjoo::math::pmr::TridiagonalMatrix<double>>,
-    Case<basjoo::math::pmr::TridiagonalMatrix<double, true>>,
+    Case<basjoo::math::pmr::CyclicTridiagonalMatrix<double>>,
     Case<basjoo::math::pmr::TridiagonalMatrix<float>>,
-    Case<basjoo::math::pmr::TridiagonalMatrix<float, true>>,
+    Case<basjoo::math::pmr::CyclicTridiagonalMatrix<float>>,
     Case<basjoo::math::pmr::TridiagonalMatrix<Mat22d>>,
-    Case<basjoo::math::pmr::TridiagonalMatrix<Mat22d, true>>) {
+    Case<basjoo::math::pmr::CyclicTridiagonalMatrix<Mat22d>>) {
     // clang-format on
     using M = C::matrix_type;
     std::pmr::monotonic_buffer_resource resource;
     if constexpr (M::kExtent == std::dynamic_extent) {
-        constexpr bool kPeriodic{!std::constructible_from<
-            M, typename M::off_diagonal_type, typename M::diagonal_type,
-            typename M::off_diagonal_type>};
         for (const std::size_t n : {1UZ, 2UZ, 3UZ, 10UZ}) {
-            if (kPeriodic && n < 2) {
+            if (kCyclic<M> && n < 2) {
                 continue;
             }
             CAPTURE(n);
@@ -278,7 +270,6 @@ TEST_CASE_TEMPLATE("TridiagonalMatrix solves like a dense LU", C,
 #if BASJOO_CHECK_PARAMS == 1
 TEST_CASE_TEMPLATE("TridiagonalMatrix rejects mismatched sizes", T, double, float, Mat22d) {
     using matrix_type = TridiagonalMatrix<T>;
-    using periodic_matrix_type = TridiagonalMatrix<T, true>;
     using scalar_type = typename matrix_type::scalar_type;
     using vector_type = std::vector<T>;
     CHECK_THROWS_AS(
@@ -291,17 +282,28 @@ TEST_CASE_TEMPLATE("TridiagonalMatrix rejects mismatched sizes", T, double, floa
         matrix_type(vector_type(1), vector_type(2), vector_type(2)), std::invalid_argument
     );
     CHECK_NOTHROW(matrix_type(vector_type{}, vector_type(1), vector_type{}));
-    CHECK_THROWS_AS(
-        periodic_matrix_type(T{}, vector_type{}, vector_type(1), vector_type{}, T{}),
-        std::invalid_argument
-    );
-    CHECK_THROWS_AS(
-        periodic_matrix_type(T{}, vector_type(2), vector_type(2), vector_type(1), T{}),
-        std::invalid_argument
-    );
-    CHECK_NOTHROW(periodic_matrix_type(T{}, vector_type(1), vector_type(2), vector_type(1), T{}));
 
     const matrix_type matrix(vector_type(2), vector_type(3), vector_type(2));
+    std::vector<scalar_type> b(matrix_type::kBlockSize * 3 + 1);
+    CHECK_THROWS_AS(matrix.solve(std::span<scalar_type>{b}), std::invalid_argument);
+}
+
+TEST_CASE_TEMPLATE("CyclicTridiagonalMatrix rejects mismatched sizes", T, double, float, Mat22d) {
+    using matrix_type = CyclicTridiagonalMatrix<T>;
+    using scalar_type = typename matrix_type::scalar_type;
+    using vector_type = std::vector<T>;
+    CHECK_THROWS_AS(
+        matrix_type(vector_type(1), vector_type(1), vector_type(1)), std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        matrix_type(vector_type(2), vector_type(3), vector_type(3)), std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        matrix_type(vector_type(3), vector_type(3), vector_type(2)), std::invalid_argument
+    );
+    CHECK_NOTHROW(matrix_type(vector_type(2), vector_type(2), vector_type(2)));
+
+    const matrix_type matrix(vector_type(3), vector_type(3), vector_type(3));
     std::vector<scalar_type> b(matrix_type::kBlockSize * 3 + 1);
     CHECK_THROWS_AS(matrix.solve(std::span<scalar_type>{b}), std::invalid_argument);
 }

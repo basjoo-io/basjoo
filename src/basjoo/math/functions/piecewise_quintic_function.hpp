@@ -293,7 +293,7 @@ class PiecewiseQuinticFunction final {
             b[size * 2 - 1] = bf[1].derivative;
         }
 
-        const TridiagonalMatrix<block_type, false, std::dynamic_extent, block_allocator_type> A{
+        const TridiagonalMatrix<block_type, std::dynamic_extent, block_allocator_type> A{
             std::move(a_low), std::move(a_diag), std::move(a_up)
         };
 
@@ -359,9 +359,9 @@ class PiecewiseQuinticFunction final {
         const size_type size{m_ts.size() - 1};
         std::vector<param_type, param_allocator_type> hs(size, get_allocator());
         std::vector<value_type, allocator_type> ds(size, get_allocator());
-        std::vector<block_type, block_allocator_type> a_low(size - 1, get_allocator());
+        std::vector<block_type, block_allocator_type> a_low(size, get_allocator());
         std::vector<block_type, block_allocator_type> a_diag(size, get_allocator());
-        std::vector<block_type, block_allocator_type> a_up(size - 1, get_allocator());
+        std::vector<block_type, block_allocator_type> a_up(size, get_allocator());
         std::vector<value_type, allocator_type> b(size * 2, value_type{0.0}, get_allocator());
 
         // Block row i holds the continuity of y' and of y''' at knot i, block column i the unknowns
@@ -392,17 +392,17 @@ class PiecewiseQuinticFunction final {
             6.0 / hs[0] + 6.0 / hs[size - 1], (hs[0] + hs[size - 1]) * 2.0
         );
         b[0] = (ds[0] - ds[size - 1]) * 6.0;
-        const block_type a_bottom(
-            hs[size - 1], hs[size - 1] * hs[size - 1] * hs[size - 1] * kFactors[2],
-            -(6.0 / hs[size - 1]), hs[size - 1]
-        );
-        const block_type a_top(
+        a_low[size - 1] = block_type(
             hs[size - 1], hs[size - 1] * hs[size - 1] * hs[size - 1] * kFactors[0],
             -(6.0 / hs[size - 1]), hs[size - 1]
         );
+        a_up[size - 1] = block_type(
+            hs[size - 1], hs[size - 1] * hs[size - 1] * hs[size - 1] * kFactors[2],
+            -(6.0 / hs[size - 1]), hs[size - 1]
+        );
 
-        const TridiagonalMatrix<block_type, true, std::dynamic_extent, block_allocator_type> A{
-            a_bottom, std::move(a_low), std::move(a_diag), std::move(a_up), a_top
+        const CyclicTridiagonalMatrix<block_type, std::dynamic_extent, block_allocator_type> A{
+            std::move(a_low), std::move(a_diag), std::move(a_up)
         };
 
         A.solve(std::span{b});

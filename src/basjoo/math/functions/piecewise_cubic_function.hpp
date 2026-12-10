@@ -176,7 +176,7 @@ class PiecewiseCubicFunction final {
             b[size - 1] = (bf.derivative - ds[size - 2]) * 3.0 / hs[size - 2];
         }
 
-        const TridiagonalMatrix<param_type, false, std::dynamic_extent, param_allocator_type> A{
+        const TridiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
             std::move(a_low), std::move(a_diag), std::move(a_up)
         };
 
@@ -251,17 +251,9 @@ class PiecewiseCubicFunction final {
         a_diag[0] = (hs[0] + hs[size - 1]) * 2.0;
         b[0] = (ds[0] - ds[size - 1]) * 6.0;
 
-        std::vector<param_type, param_allocator_type> a_low(
-            hs.cbegin(), hs.cend() - 1, get_allocator()
-        );
-        std::vector<param_type, param_allocator_type> a_up{
-            hs.cbegin(), hs.cend() - 1, get_allocator()
-        };
-        const param_type a_bottom{hs[size - 1]};
-        const param_type a_top{hs[size - 1]};
-
-        const TridiagonalMatrix<param_type, true, std::dynamic_extent, param_allocator_type> A{
-            a_bottom, std::move(a_low), std::move(a_diag), std::move(a_up), a_top
+        std::vector<param_type, param_allocator_type> a_low(hs, get_allocator());
+        const CyclicTridiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
+            std::move(a_low), std::move(a_diag), std::move(hs)
         };
 
         A.solve(std::span{b});
