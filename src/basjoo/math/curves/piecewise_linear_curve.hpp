@@ -68,7 +68,8 @@ class PiecewiseLinearCurve final {
     [[using gnu: ]]
     explicit PiecewiseLinearCurve(
         R&& anchor_points, param_type s0 = 0.0, const allocator_type& alloc = {}
-    ) {
+    )
+        : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
@@ -96,7 +97,8 @@ class PiecewiseLinearCurve final {
     [[using gnu: ]] explicit PiecewiseLinearCurve(
         [[maybe_unused]] periodic_tag tag, R&& anchor_points, param_type s0 = 0.0,
         const allocator_type& alloc = {}
-    ) {
+    )
+        : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(

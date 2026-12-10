@@ -91,7 +91,8 @@ class PiecewiseQuinticCurve final {
         R&& anchor_points, std::array<BoundaryMode<value_type>, 2> b0,
         std::array<BoundaryMode<value_type>, 2> bf, param_type s0 = 0.0,
         const allocator_type& alloc = {}
-    ) {
+    )
+        : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
@@ -135,7 +136,8 @@ class PiecewiseQuinticCurve final {
     [[using gnu: ]] explicit PiecewiseQuinticCurve(
         [[maybe_unused]] periodic_tag tag, R&& anchor_points, param_type s0 = 0.0,
         const allocator_type& alloc = {}
-    ) {
+    )
+        : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (anchor_points.size() < 3) [[unlikely]] {
             throw std::invalid_argument(
@@ -169,8 +171,9 @@ class PiecewiseQuinticCurve final {
                                                       temp_arc_lengths[i] - temp_arc_lengths[i - 1]
                                                   );
         }
-        m_vec_of_s =
-            PiecewiseQuinticFunction<value_type, allocator_type>{tag, arc_lengths, anchor_points};
+        m_vec_of_s = PiecewiseQuinticFunction<value_type, allocator_type>{
+            tag, arc_lengths, anchor_points, alloc
+        };
     }
 
     [[using gnu: pure, always_inline]]

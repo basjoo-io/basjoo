@@ -57,6 +57,10 @@ class PiecewiseCubicFunction final {
     auto operator=(PiecewiseCubicFunction&& other) noexcept -> PiecewiseCubicFunction& = default;
     ~PiecewiseCubicFunction() noexcept = default;
 
+    [[using gnu: always_inline]]
+    explicit PiecewiseCubicFunction(const allocator_type& alloc) noexcept
+        : m_ts(alloc), m_ys(alloc), m_ddys(alloc) {}
+
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
         return m_ys.get_allocator();
@@ -89,7 +93,8 @@ class PiecewiseCubicFunction final {
         R0&& ts, R1&& ys, BoundaryMode<value_type> b0, BoundaryMode<value_type> bf,
         const allocator_type& alloc = {}
     )
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc) {
+        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc),
+          m_ddys(ts.size(), alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (m_ts.size() < 2 || m_ys.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
@@ -143,45 +148,44 @@ class PiecewiseCubicFunction final {
         std::vector<param_type, param_allocator_type> hs(size - 1, get_allocator());
         std::vector<value_type, allocator_type> ds(size - 1, get_allocator());
         std::vector<param_type, param_allocator_type> a_diag(size, get_allocator());
-        std::vector<value_type, allocator_type> b(size, get_allocator());
 
+        // The right-hand side is assembled in m_ddys, where it is solved for.
         hs[0] = m_ts[1] - m_ts[0];
         ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
         for (size_type i{1}; i < size - 1; i++) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
             a_diag[i] = (hs[i] + hs[i - 1]) * 2.0;
-            b[i] = (ds[i] - ds[i - 1]) * 6.0;
+            m_ddys[i] = (ds[i] - ds[i - 1]) * 6.0;
         }
 
-        std::vector<param_type, param_allocator_type> a_low{hs};
-        std::vector<param_type, param_allocator_type> a_up{hs};
+        std::vector<param_type, param_allocator_type> a_low(hs, get_allocator());
+        std::vector<param_type, param_allocator_type> a_up(hs, get_allocator());
 
         if (b0.order == 2) {
             a_diag[0] = 1.0;
             a_up[0] = 0.0;
-            b[0] = b0.derivative;
+            m_ddys[0] = b0.derivative;
         } else {
             a_diag[0] = 1.0;
             a_up[0] = 0.5;
-            b[0] = (ds[0] - b0.derivative) * 3.0 / hs[0];
+            m_ddys[0] = (ds[0] - b0.derivative) * 3.0 / hs[0];
         }
         if (bf.order == 2) {
             a_diag[size - 1] = 1.0;
             a_low[size - 2] = 0.0;
-            b[size - 1] = bf.derivative;
+            m_ddys[size - 1] = bf.derivative;
         } else {
             a_diag[size - 1] = 1.0;
             a_low[size - 2] = 0.5;
-            b[size - 1] = (bf.derivative - ds[size - 2]) * 3.0 / hs[size - 2];
+            m_ddys[size - 1] = (bf.derivative - ds[size - 2]) * 3.0 / hs[size - 2];
         }
 
         const TridiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
             std::move(a_low), std::move(a_diag), std::move(a_up)
         };
 
-        A.solve(std::span{b});
-        m_ddys = std::move(b);
+        A.solve(std::span{m_ddys});
     }
 
     template <
@@ -192,8 +196,8 @@ class PiecewiseCubicFunction final {
     [[using gnu: ]] explicit PiecewiseCubicFunction(
         [[maybe_unused]] periodic_tag tag, R0&& ts, R1&& ys, const allocator_type& alloc = {}
     )
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc), m_ddys(alloc),
-          m_periodic{true} {
+        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc),
+          m_ddys(ts.size(), alloc), m_periodic{true} {
 #if BASJOO_CHECK_PARAMS == 1
         if (m_ts.size() < 3 || m_ys.size() < 3) [[unlikely]] {
             throw std::invalid_argument(
@@ -238,27 +242,27 @@ class PiecewiseCubicFunction final {
         std::vector<param_type, param_allocator_type> hs(size, get_allocator());
         std::vector<value_type, allocator_type> ds(size, get_allocator());
         std::vector<param_type, param_allocator_type> a_diag(size, get_allocator());
-        std::vector<value_type, allocator_type> b(size, get_allocator());
 
+        // The right-hand side is assembled in the first size elements of m_ddys, where it is
+        // solved for; the last element repeats the first.
         hs[0] = m_ts[1] - m_ts[0];
         ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
         for (std::size_t i{1}; i < size; i++) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
             a_diag[i] = (hs[i] + hs[i - 1]) * 2.0;
-            b[i] = (ds[i] - ds[i - 1]) * 6.0;
+            m_ddys[i] = (ds[i] - ds[i - 1]) * 6.0;
         }
         a_diag[0] = (hs[0] + hs[size - 1]) * 2.0;
-        b[0] = (ds[0] - ds[size - 1]) * 6.0;
+        m_ddys[0] = (ds[0] - ds[size - 1]) * 6.0;
 
         std::vector<param_type, param_allocator_type> a_low(hs, get_allocator());
         const CyclicTridiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
             std::move(a_low), std::move(a_diag), std::move(hs)
         };
 
-        A.solve(std::span{b});
-        m_ddys = std::move(b);
-        m_ddys.push_back(m_ddys[0]);
+        A.solve(std::span{m_ddys}.first(size));
+        m_ddys[size] = m_ddys[0];
     }
 
     [[using gnu: pure, flatten, leaf, hot]]

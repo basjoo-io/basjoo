@@ -81,7 +81,8 @@ class PiecewiseCubicCurve final {
     explicit PiecewiseCubicCurve(
         R&& anchor_points, BoundaryMode<value_type> b0, BoundaryMode<value_type> bf,
         param_type s0 = 0.0, const allocator_type& alloc = {}
-    ) {
+    )
+        : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
@@ -124,7 +125,8 @@ class PiecewiseCubicCurve final {
     [[using gnu: ]] explicit PiecewiseCubicCurve(
         [[maybe_unused]] periodic_tag tag, R&& anchor_points, param_type s0 = 0.0,
         const allocator_type& alloc = {}
-    ) {
+    )
+        : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
         if (anchor_points.size() < 3) [[unlikely]] {
             throw std::invalid_argument(

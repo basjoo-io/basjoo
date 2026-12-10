@@ -57,6 +57,10 @@ class PiecewiseQuinticFunction final {
         -> PiecewiseQuinticFunction& = default;
     ~PiecewiseQuinticFunction() noexcept = default;
 
+    [[using gnu: always_inline]]
+    explicit PiecewiseQuinticFunction(const allocator_type& alloc) noexcept
+        : m_ts(alloc), m_ys(alloc), m_ddys(alloc), m_d4ys(alloc) {}
+
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
         return m_ys.get_allocator();

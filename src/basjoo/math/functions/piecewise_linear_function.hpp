@@ -52,6 +52,10 @@ class PiecewiseLinearFunction final {
     auto operator=(PiecewiseLinearFunction&& other) noexcept -> PiecewiseLinearFunction& = default;
     ~PiecewiseLinearFunction() noexcept = default;
 
+    [[using gnu: always_inline]]
+    explicit PiecewiseLinearFunction(const allocator_type& alloc) noexcept
+        : m_ts(alloc), m_ys(alloc) {}
+
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
         return m_ys.get_allocator();

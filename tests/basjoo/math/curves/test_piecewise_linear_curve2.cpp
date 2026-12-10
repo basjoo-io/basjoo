@@ -13,7 +13,9 @@
 #include "basjoo/math/curves/piecewise_linear_curve.hpp"
 
 #include <cmath>
+#include <memory_resource>
 #include <tuple>
+#include <vector>
 
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
@@ -35,6 +37,21 @@ auto createFigureHandle() noexcept -> matplot::figure_handle {
     fig->size(1600, 1000);
     return fig;
 }
+
+// Makes resource the default memory resource for the guard's lifetime.
+class DefaultResourceGuard final {
+  public:
+    explicit DefaultResourceGuard(std::pmr::memory_resource* resource) noexcept
+        : m_previous{std::pmr::set_default_resource(resource)} {}
+    DefaultResourceGuard(const DefaultResourceGuard&) = delete;
+    auto operator=(const DefaultResourceGuard&) -> DefaultResourceGuard& = delete;
+    DefaultResourceGuard(DefaultResourceGuard&&) = delete;
+    auto operator=(DefaultResourceGuard&&) -> DefaultResourceGuard& = delete;
+    ~DefaultResourceGuard() noexcept { std::pmr::set_default_resource(m_previous); }
+
+  private:
+    std::pmr::memory_resource* m_previous;
+};
 
 } // namespace
 
@@ -570,6 +587,22 @@ TEST_CASE("Serialization") {
             other_anchor_points[i].y(), doctest::Approx(anchor_points[i].y()).epsilon(kEpsilon)
         );
     }
+}
+
+TEST_CASE("MemoryResource") {
+    const std::vector<Vec2d> anchor_points{
+        Vec2d{0.0, 0.0}, Vec2d{1.0, 0.5}, Vec2d{2.0, -0.5}, Vec2d{0.0, 0.0}
+    };
+    std::pmr::monotonic_buffer_resource resource;
+    // From here on, an allocation off resource throws.
+    const DefaultResourceGuard guard{std::pmr::null_memory_resource()};
+
+    const pmr::PiecewiseLinearCurve<Vec2d> curve{anchor_points, 0.0, &resource};
+    const pmr::PiecewiseLinearCurve<Vec2d> periodic_curve{
+        periodic_tag{}, anchor_points, 0.0, &resource
+    };
+    CHECK_EQ(curve.get_allocator().resource(), &resource);
+    CHECK_EQ(periodic_curve.get_allocator().resource(), &resource);
 }
 
 } // namespace basjoo::math

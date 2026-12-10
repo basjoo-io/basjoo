@@ -12,6 +12,9 @@
 
 #include "basjoo/math/functions/piecewise_linear_function.hpp"
 
+#include <memory_resource>
+#include <vector>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 #include "zpp_bits.h"
@@ -48,6 +51,21 @@ auto createAxesHandles(matplot::figure_handle& fig) noexcept -> std::vector<matp
     axes[1]->title("dfunc");
     return axes;
 }
+
+// Makes resource the default memory resource for the guard's lifetime.
+class DefaultResourceGuard final {
+  public:
+    explicit DefaultResourceGuard(std::pmr::memory_resource* resource) noexcept
+        : m_previous{std::pmr::set_default_resource(resource)} {}
+    DefaultResourceGuard(const DefaultResourceGuard&) = delete;
+    auto operator=(const DefaultResourceGuard&) -> DefaultResourceGuard& = delete;
+    DefaultResourceGuard(DefaultResourceGuard&&) = delete;
+    auto operator=(DefaultResourceGuard&&) -> DefaultResourceGuard& = delete;
+    ~DefaultResourceGuard() noexcept { std::pmr::set_default_resource(m_previous); }
+
+  private:
+    std::pmr::memory_resource* m_previous;
+};
 
 } // namespace
 
@@ -265,6 +283,27 @@ TEST_CASE("Serialization") {
     for (double t : ts) {
         CHECK_EQ(other_func(t), exact_func(t));
     }
+}
+
+TEST_CASE("MemoryResource") {
+    const std::vector<double> ts{0.0, 1.0, 2.5, 3.0};
+    const std::vector<double> ys{0.5, -0.4, 1.0, 0.5};
+    std::pmr::monotonic_buffer_resource resource;
+    // From here on, an allocation off resource throws.
+    const DefaultResourceGuard guard{std::pmr::null_memory_resource()};
+
+    const pmr::PiecewiseLinearFunction<double> func{ts, ys, &resource};
+    const pmr::PiecewiseLinearFunction<double> periodic_func{periodic_tag{}, ts, ys, &resource};
+    CHECK_EQ(func.get_allocator().resource(), &resource);
+    CHECK_EQ(periodic_func.get_allocator().resource(), &resource);
+
+    auto [data, out] = zpp::bits::data_out();
+    out(func).or_throw();
+    pmr::PiecewiseLinearFunction<double> other_func{&resource};
+    auto in = zpp::bits::in(data);
+    in(other_func).or_throw();
+    CHECK_EQ(other_func.get_allocator().resource(), &resource);
+    CHECK_EQ(other_func(1.7), func(1.7));
 }
 
 } // namespace basjoo::math
