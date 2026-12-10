@@ -19,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -603,6 +604,19 @@ TEST_CASE("Vector storage aligns to a SIMD register at most, and allocations to 
     static_assert(
         alignof(Vector<double, std::size_t, 16>) == std::max(kSimdAlignment, alignof(double))
     );
+
+    // kDenseAlignment counts the scalars of a register before it multiplies their size, so that no
+    // extent overflows: std::dynamic_extent gets a register's alignment, as heap storage does.
+    static_assert(
+        kDenseAlignment<double, std::dynamic_extent> == std::max(kSimdAlignment, alignof(double))
+    );
+    static_assert(
+        kDenseAlignment<std::complex<float>, std::dynamic_extent / 2> ==
+        std::max(kSimdAlignment, alignof(std::complex<float>))
+    );
+    static_assert(std::same_as<
+                  Vector<double>::allocator_type,
+                  ::basjoo::common::AlignedAllocator<double, kSimdAlignment>>);
 
     for (const std::size_t n : {1, 5, 33}) {
         const Vector<double> a(n, 1.0);

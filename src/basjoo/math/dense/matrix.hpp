@@ -32,8 +32,7 @@ template <
     ScalarArithmetic Scalar, std::integral Index, std::size_t NRows, std::size_t NCols,
     DenseLayout Layout, Allocatory Alloc>
     requires((NRows == std::dynamic_extent) == (NCols == std::dynamic_extent))
-class alignas(detail::kInlineAlignment<Scalar, NRows * NCols>) Matrix final
-    : public MatrixBase<false> {
+class alignas(kDenseAlignment<Scalar, NRows * NCols>) Matrix final : public MatrixBase<false> {
   public:
     using element_type = typename DenseTrait<Matrix>::element_type;
     using value_type = typename DenseTrait<Matrix>::value_type;

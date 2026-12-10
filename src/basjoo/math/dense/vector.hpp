@@ -32,7 +32,7 @@
 namespace basjoo::math {
 
 template <ScalarArithmetic Scalar, std::integral Index, std::size_t N, Allocatory Alloc>
-class alignas(detail::kInlineAlignment<Scalar, N>) Vector final : public VectorBase<false> {
+class alignas(kDenseAlignment<Scalar, N>) Vector final : public VectorBase<false> {
   public:
     using element_type = typename DenseTrait<Vector>::element_type;
     using value_type = typename DenseTrait<Vector>::value_type;

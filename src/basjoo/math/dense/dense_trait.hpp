@@ -30,9 +30,21 @@ namespace basjoo::math {
 template <typename T>
 concept DenseLayout = std::same_as<T, std::layout_left> || std::same_as<T, std::layout_right>;
 
+// The alignment of dense data of N scalars: a SIMD register's, but no more than the smallest power
+// of two that holds the data, so that small objects do not grow. N is compared with the scalars of
+// a register before it multiplies sizeof(Scalar), so that no N overflows: std::dynamic_extent, the
+// largest std::size_t, gets a register's alignment, as dense storage on the heap does.
+template <typename Scalar, std::size_t N>
+inline constexpr std::size_t kDenseAlignment{std::max(
+    alignof(Scalar), N >= (::basjoo::common::kSimdAlignment + sizeof(Scalar) - 1) / sizeof(Scalar)
+                         ? ::basjoo::common::kSimdAlignment
+                         : std::bit_ceil(N * sizeof(Scalar))
+)};
+
 template <
     ScalarArithmetic Scalar, std::integral Index = std::size_t, std::size_t N = std::dynamic_extent,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar, ::basjoo::common::kSimdAlignment>>
+    Allocatory Alloc =
+        ::basjoo::common::AlignedAllocator<Scalar, kDenseAlignment<Scalar, std::dynamic_extent>>>
 class Vector;
 
 // A matrix is either fully static or fully dynamic in shape.
@@ -40,20 +52,10 @@ template <
     ScalarArithmetic Scalar, std::integral Index = std::size_t,
     std::size_t NRows = std::dynamic_extent, std::size_t NCols = std::dynamic_extent,
     DenseLayout Layout = std::layout_left,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar, ::basjoo::common::kSimdAlignment>>
+    Allocatory Alloc =
+        ::basjoo::common::AlignedAllocator<Scalar, kDenseAlignment<Scalar, std::dynamic_extent>>>
     requires((NRows == std::dynamic_extent) == (NCols == std::dynamic_extent))
 class Matrix;
-
-namespace detail {
-
-// The alignment of a dense object holding N scalars inline: a SIMD register's, but no more than the
-// smallest power of two that holds the data, so that small objects do not grow.
-template <typename Scalar, std::size_t N>
-inline constexpr std::size_t kInlineAlignment{std::max(
-    alignof(Scalar), std::min(::basjoo::common::kSimdAlignment, std::bit_ceil(N * sizeof(Scalar)))
-)};
-
-} // namespace detail
 
 namespace pmr {
 
