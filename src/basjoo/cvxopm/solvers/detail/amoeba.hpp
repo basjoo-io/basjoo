@@ -13,14 +13,12 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <memory_resource>
 #include <span>
-#include <type_traits>
-#include <vector>
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/mdfunctions/mdfunction_proxy.hpp"
 
@@ -47,9 +45,9 @@ class Amoeba final {
 
     // n + 1 vertices sorted by f, inline when n is fixed at compile time.
     static constexpr std::size_t kExtent{param_type::extents_type::static_extent(0)};
-    using storage_type = std::conditional_t<
-        kExtent == std::dynamic_extent, std::vector<VertexNode, allocator_type>,
-        std::array<VertexNode, kExtent + 1>>;
+    static constexpr std::size_t kNumVertices{
+        kExtent == std::dynamic_extent ? std::dynamic_extent : kExtent + 1
+    };
 
     Amoeba() noexcept = delete;
     Amoeba(const Amoeba& other) noexcept = delete;
@@ -74,7 +72,11 @@ class Amoeba final {
         scalar_type step = 1.0, const allocator_type& alloc = {}
     ) noexcept
         : m_objective_function(objective_function),
-          m_vertex_nodes(vertexNodesOf(static_cast<size_type>(x0.extent(0)), alloc)),
+          m_vertex_nodes(
+              ::basjoo::common::createArray<VertexNode, kNumVertices>(
+                  static_cast<size_type>(x0.extent(0)) + 1, {}, alloc
+              )
+          ),
           m_vertices_sum(static_cast<size_type>(x0.extent(0)), 0.0, alloc.resource()) {
         const auto num_dims{static_cast<size_type>(x0.extent(0))};
         m_vertex_nodes[0] = VertexNode{objective_function->eval(x0), x0};
@@ -146,18 +148,6 @@ class Amoeba final {
     }
 
   private:
-    // The storage of the n + 1 vertices, on alloc for a dynamic extent. It initializes
-    // m_vertex_nodes rather than being assigned to it: a polymorphic_allocator does not propagate
-    // on move assignment, so an assigned vector would keep the default resource.
-    [[using gnu: always_inline]]
-    static auto vertexNodesOf(size_type num_dims, const allocator_type& alloc) -> storage_type {
-        if constexpr (kExtent == std::dynamic_extent) {
-            return storage_type(num_dims + 1, alloc);
-        } else {
-            return storage_type{};
-        }
-    }
-
     // Drops the worst vertex and inserts vertex_node after the vertices with f not above its own.
     [[using gnu: always_inline]]
     auto update(VertexNode vertex_node) noexcept -> void {
@@ -171,7 +161,9 @@ class Amoeba final {
     }
 
     const ::basjoo::math::MdFunctionProxy<param_type>& m_objective_function;
-    storage_type m_vertex_nodes;
+    // Built in the member initializer list rather than assigned: a polymorphic_allocator does not
+    // propagate on move assignment, so an assigned vector would keep the default resource.
+    ::basjoo::common::Array<VertexNode, kNumVertices, allocator_type> m_vertex_nodes;
     param_type m_vertices_sum;
 };
 

@@ -13,7 +13,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
@@ -26,10 +25,10 @@
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 
 namespace basjoo::math {
@@ -45,9 +44,6 @@ class Chebyshev final {
     using value_type = Scalar;
     using size_type = std::size_t;
     using allocator_type = Alloc;
-    using storage_type = std::conditional_t<
-        N == std::dynamic_extent, std::vector<value_type, allocator_type>,
-        std::array<value_type, N>>;
 
     Chebyshev() noexcept = default;
     Chebyshev(const Chebyshev&) noexcept = default;
@@ -72,7 +68,8 @@ class Chebyshev final {
         value_type upper_bound, value_type abs_tol = 1E-8, const allocator_type& alloc = {}
     ) noexcept(N != std::dynamic_extent && !BASJOO_CHECK_PARAMS)
         requires std::convertible_to<std::invoke_result_t<decltype(func), value_type>, value_type>
-        : m_coeffs(coeffsOf(n, alloc)), m_lower_bound{lower_bound}, m_upper_bound{upper_bound} {
+        : m_coeffs(::basjoo::common::createArray<value_type, N>(n, {}, alloc)),
+          m_lower_bound{lower_bound}, m_upper_bound{upper_bound} {
 #if BASJOO_CHECK_PARAMS == 1
         if constexpr (N == std::dynamic_extent) {
             if (n < 2) [[unlikely]] {
@@ -104,7 +101,9 @@ class Chebyshev final {
         const value_type middle{(m_upper_bound + m_lower_bound) * kHalf};
         const value_type radius{(m_upper_bound - m_lower_bound) * kHalf};
 
-        storage_type func_knots{coeffsOf(num_coeffs, get_allocator())};
+        auto func_knots{
+            ::basjoo::common::createArray<value_type, N>(num_coeffs, {}, get_allocator())
+        };
         for (size_type i{0}; i < num_coeffs; ++i) {
             func_knots[i] = func(
                 middle + radius * std::cos(kPi * (static_cast<value_type>(i) + kHalf) / num_knots)
@@ -342,20 +341,9 @@ class Chebyshev final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<4>;
 
-    // The storage of n zero coefficients, on alloc for a dynamic N. It initializes m_coeffs rather
-    // than being assigned to it: a polymorphic_allocator does not propagate on move assignment, so
-    // an assigned vector would keep the default resource.
-    [[using gnu: always_inline]]
-    static auto coeffsOf([[maybe_unused]] size_type n, [[maybe_unused]] const allocator_type& alloc)
-        -> storage_type {
-        if constexpr (N == std::dynamic_extent) {
-            return storage_type(n, static_cast<value_type>(0.0), alloc);
-        } else {
-            return storage_type{};
-        }
-    }
-
-    storage_type m_coeffs{};
+    // Built in the member initializer list rather than assigned: a polymorphic_allocator does not
+    // propagate on move assignment, so an assigned vector would keep the default resource.
+    ::basjoo::common::Array<value_type, N, allocator_type> m_coeffs{};
     value_type m_lower_bound{0.0}, m_upper_bound{1.0};
     size_type m_num_trunc{0};
 };

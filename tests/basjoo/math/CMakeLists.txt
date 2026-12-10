@@ -29,6 +29,7 @@ basjoo_cxx_test(
   SRCS
     "test_tridiagonal_matrix.cpp"
   DEPS
+    common_array
     math_concepts
     math_tridiagonal_matrix
     math_lu_dcmp

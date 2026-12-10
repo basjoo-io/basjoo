@@ -4,7 +4,7 @@ target("math_dense_trait")
     set_kind("headeronly")
     add_includedirs("../../..")
     add_headerfiles("dense_trait.hpp")
-    add_deps("common_aligned_allocator", "math_concepts")
+    add_deps("common_aligned_allocator", "common_array", "math_concepts")
 target_end()
 
 target("math_dense_lanes")

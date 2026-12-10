@@ -13,15 +13,14 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <concepts>
 #include <cstddef>
 #include <memory_resource>
 #include <span>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/cvxopm/info.hpp"
 #include "basjoo/cvxopm/problems/boxqp_problem.hpp"
 #include "basjoo/cvxopm/result.hpp"
@@ -121,7 +120,9 @@ struct BoxQpSolver final {
         param_type step(num_vars, 0.0, settings.memory_resource);
         param_type minimum(num_vars, 0.0, settings.memory_resource);
         matrix_type factor(num_vars, num_vars, 0.0, settings.memory_resource);
-        bounds_type storage{boundsOf(num_vars)};
+        auto storage{::basjoo::common::createArray<Bound, kExtent>(
+            num_vars, Bound::NONE, std::pmr::polymorphic_allocator<Bound>{settings.memory_resource}
+        )};
         // Subscripts go through a pointer, which a fixed extent would otherwise take as an index
         // into a std::array.
         Bound* const held{storage.data()};
@@ -215,20 +216,6 @@ struct BoxQpSolver final {
 
   private:
     static constexpr std::size_t kExtent{param_type::extents_type::static_extent(0)};
-
-    // The side of the box that holds each component, in a std::array for a fixed extent.
-    using bounds_type = std::conditional_t<
-        kExtent == std::dynamic_extent, std::pmr::vector<detail::Bound>,
-        std::array<detail::Bound, kExtent>>;
-
-    [[using gnu: always_inline]]
-    auto boundsOf(size_type num_vars) const -> bounds_type {
-        if constexpr (kExtent == std::dynamic_extent) {
-            return bounds_type(num_vars, detail::Bound::NONE, settings.memory_resource);
-        } else {
-            return bounds_type{};
-        }
-    }
 };
 
 } // namespace basjoo::cvxopm

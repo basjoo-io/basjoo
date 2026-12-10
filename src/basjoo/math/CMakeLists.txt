@@ -49,6 +49,7 @@ basjoo_cxx_library(
   HDRS
     "chebyshev.hpp"
   DEPS
+    common_array
     zpp_bits
     math_concepts
 )
@@ -59,6 +60,7 @@ basjoo_cxx_library(
   HDRS
     "tridiagonal_matrix.hpp"
   DEPS
+    common_array
     math_concepts
 )
 

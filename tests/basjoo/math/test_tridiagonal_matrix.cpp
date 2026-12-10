@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/lu_dcmp.hpp"
 #include "basjoo/math/dense/mat22.hpp"
@@ -58,6 +59,16 @@ constexpr bool kCyclic{false};
 template <typename T, std::size_t N, typename A>
 constexpr bool kCyclic<CyclicTridiagonalMatrix<T, N, A>>{true};
 
+// The block rows N of M, std::dynamic_extent when sized at run time.
+template <typename M>
+constexpr std::size_t kNumBlocks{0};
+
+template <typename T, std::size_t N, typename A>
+constexpr std::size_t kNumBlocks<TridiagonalMatrix<T, N, A>>{N};
+
+template <typename T, std::size_t N, typename A>
+constexpr std::size_t kNumBlocks<CyclicTridiagonalMatrix<T, N, A>>{N};
+
 // An allocator on resource when A is polymorphic, a default one otherwise.
 template <typename A>
 auto makeAllocator(std::pmr::memory_resource& resource) -> A {
@@ -65,17 +76,6 @@ auto makeAllocator(std::pmr::memory_resource& resource) -> A {
         return A{&resource};
     } else {
         return A{};
-    }
-}
-
-// size blocks on alloc for a vector, a value-initialized array otherwise; constructed in place so
-// that a polymorphic allocator is kept.
-template <typename S, typename A>
-auto makeStorage(std::size_t size, const A& alloc) -> S {
-    if constexpr (std::constructible_from<S, std::size_t, const A&>) {
-        return S(size, alloc);
-    } else {
-        return S{};
     }
 }
 
@@ -183,18 +183,18 @@ auto checkSize(std::size_t n, std::pmr::memory_resource& resource) -> void {
     using element_type = M::value_type;
     using scalar_type = M::scalar_type;
     using allocator_type = M::allocator_type;
-    using diagonal_type = M::diagonal_type;
-    using off_diagonal_type = M::off_diagonal_type;
     constexpr std::size_t kK{M::kBlockSize};
     const double tol{std::same_as<scalar_type, float> ? 1E-4 : 1E-12};
     // The off-diagonals of a cyclic matrix wrap around: lower[i] is the block (i + 1 mod n, i),
     // upper[i] the block (i, i + 1 mod n).
     const std::size_t m{kCyclic<M> ? n : n - 1};
+    constexpr std::size_t kN{kNumBlocks<M>};
+    constexpr std::size_t kM{kCyclic<M> || kN == std::dynamic_extent ? kN : kN - 1};
 
     const auto alloc{makeAllocator<allocator_type>(resource)};
-    auto diag{makeStorage<diagonal_type>(n, alloc)};
-    auto lower{makeStorage<off_diagonal_type>(m, alloc)};
-    auto upper{makeStorage<off_diagonal_type>(m, alloc)};
+    auto diag{basjoo::common::createArray<element_type, kN>(n, {}, alloc)};
+    auto lower{basjoo::common::createArray<element_type, kM>(m, {}, alloc)};
+    auto upper{basjoo::common::createArray<element_type, kM>(m, {}, alloc)};
 
     std::mt19937 rng(static_cast<std::mt19937::result_type>(20261210 + n));
     for (std::size_t i{0}; i < n; ++i) {

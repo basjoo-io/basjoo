@@ -54,6 +54,7 @@ basjoo_cxx_library(
     "detail/lnsrch.hpp"
     "detail/lbfgs.hpp"
   DEPS
+    common_array
     math_concepts
     math_mdfunction_proxy
     cvxopm_dense_problem
@@ -69,6 +70,7 @@ basjoo_cxx_library(
     "amoeba_solver.hpp"
     "detail/amoeba.hpp"
   DEPS
+    common_array
     math_concepts
     math_mdfunction_proxy
     cvxopm_dense_problem
@@ -84,6 +86,7 @@ basjoo_cxx_library(
     "boxqp_solver.hpp"
     "detail/newton.hpp"
   DEPS
+    common_array
     math_concepts
     math_dense_generate_trait
     cvxopm_boxqp_problem

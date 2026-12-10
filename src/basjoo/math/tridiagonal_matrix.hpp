@@ -20,10 +20,9 @@
 #include <memory_resource>
 #include <span>
 #include <stdexcept>
-#include <type_traits>
 #include <utility>
-#include <vector>
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 
 namespace basjoo::math {
@@ -163,27 +162,36 @@ class TridiagonalMatrix final {
     using scalar_type = detail::TridiagonalBlockTrait<value_type>::scalar_type;
     using size_type = std::size_t;
     using allocator_type = Alloc;
-    template <std::size_t M>
-    using storage_type = std::conditional_t<
-        N == std::dynamic_extent, std::vector<value_type, allocator_type>,
-        std::array<value_type, M>>;
-    using diagonal_type = storage_type<N>;
-    using off_diagonal_type = storage_type<N - 1>;
 
     static constexpr size_type kBlockSize{detail::TridiagonalBlockTrait<value_type>::kOrder};
     static constexpr std::size_t kExtent{
         N == std::dynamic_extent ? std::dynamic_extent : kBlockSize * N
     };
+    // The blocks of each off-diagonal: n - 1.
+    static constexpr std::size_t kNumOffDiagonalBlocks{
+        N == std::dynamic_extent ? std::dynamic_extent : N - 1
+    };
 
     // lower[i] is the block (i + 1, i), upper[i] the block (i, i + 1).
     [[using gnu: always_inline]]
     explicit TridiagonalMatrix(
-        off_diagonal_type lower, diagonal_type diag, off_diagonal_type upper
+        ::basjoo::common::Array<value_type, kNumOffDiagonalBlocks, allocator_type> lower,
+        ::basjoo::common::Array<value_type, N, allocator_type> diag,
+        ::basjoo::common::Array<value_type, kNumOffDiagonalBlocks, allocator_type> upper
     ) noexcept(N != std::dynamic_extent || !BASJOO_CHECK_PARAMS)
         : m_lower(std::move(lower)), m_diag(std::move(diag)), m_upper(std::move(upper)) {
 #if BASJOO_CHECK_PARAMS == 1
         checkSizes();
 #endif
+    }
+
+    [[using gnu: pure, always_inline]]
+    auto get_allocator() const noexcept -> allocator_type {
+        if constexpr (N == std::dynamic_extent) {
+            return m_diag.get_allocator();
+        } else {
+            return allocator_type{};
+        }
     }
 
     // Solves the system in place: b holds the right-hand side on entry and the solution on exit,
@@ -206,9 +214,10 @@ class TridiagonalMatrix final {
             }
         }
 #endif
-        // u0 holds the diagonal blocks of U, or their inverses on the block path.
-        diagonal_type u0{workspace()};
-        diagonal_type l1{workspace()};
+        // u0 holds the diagonal blocks of U, or their inverses on the block path. Both buffers hold
+        // n blocks, never n - 1, which GCC cannot prove positive.
+        auto u0{::basjoo::common::createArray<value_type, N>(n, {}, get_allocator())};
+        auto l1{::basjoo::common::createArray<value_type, N>(n, {}, get_allocator())};
         u0[0] = detail::pivotOf(m_diag[0]);
         for (size_type i{1}; i < n; ++i) {
             l1[i - 1] = detail::rightDivided(m_lower[i - 1], u0[i - 1]);
@@ -255,19 +264,9 @@ class TridiagonalMatrix final {
     }
 #endif
 
-    // A buffer of n blocks: sized by n, never by n - k, which GCC cannot prove positive.
-    [[using gnu: always_inline]]
-    auto workspace() const -> diagonal_type {
-        if constexpr (N == std::dynamic_extent) {
-            return diagonal_type(m_diag.size(), m_diag.get_allocator());
-        } else {
-            return diagonal_type{};
-        }
-    }
-
-    off_diagonal_type m_lower;
-    diagonal_type m_diag;
-    off_diagonal_type m_upper;
+    ::basjoo::common::Array<value_type, kNumOffDiagonalBlocks, allocator_type> m_lower;
+    ::basjoo::common::Array<value_type, N, allocator_type> m_diag;
+    ::basjoo::common::Array<value_type, kNumOffDiagonalBlocks, allocator_type> m_upper;
 };
 
 // A cyclic tridiagonal matrix of n >= 2 block rows: a tridiagonal matrix whose off-diagonals wrap
@@ -284,28 +283,35 @@ class CyclicTridiagonalMatrix final {
     using scalar_type = detail::TridiagonalBlockTrait<value_type>::scalar_type;
     using size_type = std::size_t;
     using allocator_type = Alloc;
-    using diagonal_type = std::conditional_t<
-        N == std::dynamic_extent, std::vector<value_type, allocator_type>,
-        std::array<value_type, N>>;
-    // The off-diagonals wrap around: they hold n blocks, as the diagonal does.
-    using off_diagonal_type = diagonal_type;
 
     static constexpr size_type kBlockSize{detail::TridiagonalBlockTrait<value_type>::kOrder};
     static constexpr std::size_t kExtent{
         N == std::dynamic_extent ? std::dynamic_extent : kBlockSize * N
     };
 
-    // lower[i] is the block (i + 1 mod n, i), upper[i] the block (i, i + 1 mod n): lower[n - 1] is
-    // the corner (0, n - 1) and upper[n - 1] the corner (n - 1, 0). With n == 2 the two blocks
-    // that land on one place add.
+    // The off-diagonals wrap around and hold n blocks, as the diagonal does: lower[i] is the block
+    // (i + 1 mod n, i), upper[i] the block (i, i + 1 mod n), so lower[n - 1] is the corner
+    // (0, n - 1) and upper[n - 1] the corner (n - 1, 0). With n == 2 the two blocks that land on
+    // one place add.
     [[using gnu: always_inline]]
     explicit CyclicTridiagonalMatrix(
-        off_diagonal_type lower, diagonal_type diag, off_diagonal_type upper
+        ::basjoo::common::Array<value_type, N, allocator_type> lower,
+        ::basjoo::common::Array<value_type, N, allocator_type> diag,
+        ::basjoo::common::Array<value_type, N, allocator_type> upper
     ) noexcept(N != std::dynamic_extent || !BASJOO_CHECK_PARAMS)
         : m_lower(std::move(lower)), m_diag(std::move(diag)), m_upper(std::move(upper)) {
 #if BASJOO_CHECK_PARAMS == 1
         checkSizes();
 #endif
+    }
+
+    [[using gnu: pure, always_inline]]
+    auto get_allocator() const noexcept -> allocator_type {
+        if constexpr (N == std::dynamic_extent) {
+            return m_diag.get_allocator();
+        } else {
+            return allocator_type{};
+        }
     }
 
     // Solves the system in place: b holds the right-hand side on entry and the solution on exit,
@@ -331,10 +337,10 @@ class CyclicTridiagonalMatrix final {
 #endif
         // u0 holds the diagonal blocks of U, or their inverses on the block path; l_bottom is the
         // last row of L and u_top the last column of U, past the band.
-        diagonal_type u0{workspace()};
-        diagonal_type l1{workspace()};
-        diagonal_type l_bottom{workspace()};
-        diagonal_type u_top{workspace()};
+        auto u0{::basjoo::common::createArray<value_type, N>(n, {}, get_allocator())};
+        auto l1{::basjoo::common::createArray<value_type, N>(n, {}, get_allocator())};
+        auto l_bottom{::basjoo::common::createArray<value_type, N>(n, {}, get_allocator())};
+        auto u_top{::basjoo::common::createArray<value_type, N>(n, {}, get_allocator())};
 
         u0[0] = detail::pivotOf(m_diag[0]);
         l1[0] = detail::rightDivided(m_lower[0], u0[0]);
@@ -401,18 +407,9 @@ class CyclicTridiagonalMatrix final {
     }
 #endif
 
-    [[using gnu: always_inline]]
-    auto workspace() const -> diagonal_type {
-        if constexpr (N == std::dynamic_extent) {
-            return diagonal_type(m_diag.size(), m_diag.get_allocator());
-        } else {
-            return diagonal_type{};
-        }
-    }
-
-    off_diagonal_type m_lower;
-    diagonal_type m_diag;
-    off_diagonal_type m_upper;
+    ::basjoo::common::Array<value_type, N, allocator_type> m_lower;
+    ::basjoo::common::Array<value_type, N, allocator_type> m_diag;
+    ::basjoo::common::Array<value_type, N, allocator_type> m_upper;
 };
 
 namespace pmr {

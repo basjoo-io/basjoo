@@ -13,14 +13,12 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <format>
 #include <memory_resource>
 #include <span>
-#include <type_traits>
-#include <vector>
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 
 namespace basjoo::cvxopm::detail {
@@ -43,8 +41,6 @@ class LbfgsHessinv final {
     using size_type = typename param_type::size_type;
     using value_type = BfgsNode;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
-    using storage_type = std::conditional_t<
-        N == std::dynamic_extent, std::vector<BfgsNode, allocator_type>, std::array<BfgsNode, N>>;
 
     LbfgsHessinv() noexcept = default;
     LbfgsHessinv(const LbfgsHessinv& other) noexcept = delete;
@@ -66,7 +62,7 @@ class LbfgsHessinv final {
     [[using gnu: always_inline]]
     LbfgsHessinv(size_type n, size_type m, const allocator_type& alloc = {}) noexcept
         : m_num_dims{n}, m_num_nodes{N == std::dynamic_extent ? m : N},
-          m_bfgs_nodes(bfgsNodesOf(alloc)) {
+          m_bfgs_nodes(::basjoo::common::createArray<BfgsNode, N>(0, {}, alloc)) {
         if constexpr (N == std::dynamic_extent) {
             m_bfgs_nodes.reserve(m_num_nodes);
         }
@@ -153,23 +149,13 @@ class LbfgsHessinv final {
     }
 
   private:
-    // The storage of the pairs, on alloc for a dynamic N. It initializes m_bfgs_nodes rather than
-    // being assigned to it: a polymorphic_allocator does not propagate on move assignment, so an
-    // assigned vector would keep the default resource.
-    [[using gnu: always_inline]]
-    static auto bfgsNodesOf(const allocator_type& alloc) -> storage_type {
-        if constexpr (N == std::dynamic_extent) {
-            return storage_type(alloc);
-        } else {
-            return storage_type{};
-        }
-    }
-
     size_type m_num_dims{0};
     size_type m_num_nodes{0};
     size_type m_num_pairs{0}; // pairs stored, at most m_num_nodes
     size_type m_oldest{0};    // slot of the oldest pair once the ring is full
-    storage_type m_bfgs_nodes;
+    // Built in the member initializer list rather than assigned: a polymorphic_allocator does not
+    // propagate on move assignment, so an assigned vector would keep the default resource.
+    ::basjoo::common::Array<BfgsNode, N, allocator_type> m_bfgs_nodes;
 };
 
 } // namespace basjoo::cvxopm::detail

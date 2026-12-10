@@ -7,6 +7,7 @@ basjoo_cxx_library(
     "dense_trait.hpp"
   DEPS
     common_aligned_allocator
+    common_array
     math_concepts
 )
 

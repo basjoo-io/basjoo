@@ -13,16 +13,15 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cstddef>
 #include <mdspan>
 #include <memory_resource>
 #include <span>
 #include <type_traits>
-#include <vector>
 
 #include "basjoo/common/aligned_allocator.hpp"
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 
 namespace basjoo::math {
@@ -91,8 +90,7 @@ struct DenseTrait<Vector<Scalar, Index, N, Alloc>> final {
     using index_type = typename extents_type::index_type;
     using rank_type = typename extents_type::rank_type;
     using mapping_type = typename layout_type::template mapping<extents_type>;
-    using storage_type = std::conditional_t<
-        N == std::dynamic_extent, std::vector<Scalar, Alloc>, std::array<Scalar, N>>;
+    using storage_type = ::basjoo::common::Array<Scalar, N, Alloc>;
 };
 
 template <
@@ -113,10 +111,12 @@ struct DenseTrait<Matrix<Scalar, Index, NRows, NCols, Layout, Alloc>> final {
     using index_type = typename extents_type::index_type;
     using rank_type = typename extents_type::rank_type;
     using mapping_type = typename Layout::template mapping<extents_type>;
-    using storage_type = std::conditional_t<
-        extents_type::rank_dynamic() == 0,
-        std::array<Scalar, extents_type::static_extent(0) * extents_type::static_extent(1)>,
-        std::vector<Scalar, Alloc>>;
+    using storage_type = ::basjoo::common::Array<
+        Scalar,
+        extents_type::rank_dynamic() == 0
+            ? extents_type::static_extent(0) * extents_type::static_extent(1)
+            : std::dynamic_extent,
+        Alloc>;
 };
 
 } // namespace basjoo::math
