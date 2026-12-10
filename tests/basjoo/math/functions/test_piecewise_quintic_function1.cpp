@@ -155,16 +155,16 @@ TEST_CASE("QuinticPolynomial") {
         bf2.order = 3;
         bf2.derivative = exact_d3func(ts.back());
     }
-    // SUBCASE("Boundary3434") {
-    //     b01.order = 3;
-    //     b01.derivative = exact_d3func(ts.front());
-    //     b02.order = 4;
-    //     b02.derivative = exact_d4func(ts.front());
-    //     bf1.order = 3;
-    //     bf1.derivative = exact_d3func(ts.back());
-    //     bf2.order = 4;
-    //     bf2.derivative = exact_d4func(ts.back());
-    // }
+    SUBCASE("Boundary3434") {
+        b01.order = 3;
+        b01.derivative = exact_d3func(ts.front());
+        b02.order = 4;
+        b02.derivative = exact_d4func(ts.front());
+        bf1.order = 3;
+        bf1.derivative = exact_d3func(ts.back());
+        bf2.order = 4;
+        bf2.derivative = exact_d4func(ts.back());
+    }
     SUBCASE("Boundary1414") {
         b01.order = 1;
         b01.derivative = exact_dfunc(ts.front());
@@ -534,11 +534,6 @@ TEST_CASE("BoundaryModesTest") {
         }
         for (const auto& orders0 : kOrders) {
             for (const auto& ordersf : kOrders) {
-                // On a single segment, y''' and y'''' at both ends fix only the coefficients of
-                // t^3, t^4 and t^5: the system is singular.
-                if (size == 2 && orders0[0] == 3 && ordersf[0] == 3) {
-                    continue;
-                }
                 CAPTURE(size);
                 CAPTURE(orders0[0]);
                 CAPTURE(orders0[1]);
@@ -556,6 +551,16 @@ TEST_CASE("BoundaryModesTest") {
                     BoundaryMode<double>{.order = ordersf[0], .derivative = kEndValues[ordersf[0]]},
                     BoundaryMode<double>{.order = ordersf[1], .derivative = kEndValues[ordersf[1]]}
                 };
+                // On a single segment, y''' and y'''' at both ends fix only the coefficients of
+                // t^3, t^4 and t^5: the system is singular, which a parameter check rejects.
+                if (size == 2 && orders0[0] == 3 && ordersf[0] == 3) {
+#if BASJOO_CHECK_PARAMS == 1
+                    CHECK_THROWS_AS(
+                        PiecewiseQuinticFunction<double>(ts, ys, b0, bf), std::invalid_argument
+                    );
+#endif
+                    continue;
+                }
                 const PiecewiseQuinticFunction<double> func{ts, ys, b0, bf};
                 const std::span<const double> ddys{func.ddys()};
                 const std::span<const double> d4ys{func.d4ys()};

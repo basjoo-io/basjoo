@@ -187,6 +187,17 @@ class PiecewiseQuinticFunction final {
                 )
             );
         }
+        // On a single segment, y''' and y'''' at both ends fix only the coefficients of t^3, t^4
+        // and t^5: y' is left free.
+        if (m_ts.size() == 2 && std::min(b0[0].order, b0[1].order) == 3 &&
+            std::min(bf[0].order, bf[1].order) == 3) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid argument detected! With 2 points, the boundary modes can not be of "
+                    "orders 3 and 4 at both ends."
+                )
+            );
+        }
 #endif
         constexpr std::array<param_type, 3> kFactors{-(7.0 / 60.0), -(2.0 / 15.0), -(7.0 / 60.0)};
 
