@@ -19,7 +19,7 @@ target("math_piecewise_cubic_function")
     add_includedirs("../../..")
     add_headerfiles("piecewise_cubic_function.hpp", "boundary_mode.hpp")
     add_packages("zpp_bits", {public = true})
-    add_deps("math_concepts", "math_dense_formatter", "math_cubic_interpolation", "math_utils", "math_vec2", "math_vec3", "math_vector")
+    add_deps("math_concepts", "math_dense_formatter", "math_cubic_interpolation", "math_tridiagonal_matrix", "math_utils", "math_vec2", "math_vec3", "math_vector")
 target_end()
 
 target("math_piecewise_quintic_function")

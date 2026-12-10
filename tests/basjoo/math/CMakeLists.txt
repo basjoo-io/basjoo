@@ -25,6 +25,21 @@ basjoo_cxx_test(
 
 basjoo_cxx_test(
   NAME
+    test_math_tridiagonal_matrix
+  SRCS
+    "test_tridiagonal_matrix.cpp"
+  DEPS
+    math_concepts
+    math_tridiagonal_matrix
+    math_lu_dcmp
+    math_mat22
+    math_matrix
+    math_vec2
+    math_vector
+)
+
+basjoo_cxx_test(
+  NAME
     test_math_cubic_interpolation
   SRCS
     "test_cubic_interpolation.cpp"

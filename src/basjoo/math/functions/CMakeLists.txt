@@ -39,6 +39,7 @@ basjoo_cxx_library(
     math_concepts
     math_dense_formatter
     math_cubic_interpolation
+    math_tridiagonal_matrix
     math_utils
     math_vec2
     math_vec3

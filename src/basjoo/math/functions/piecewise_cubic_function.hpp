@@ -35,6 +35,7 @@
 #include "basjoo/math/dense/vec3.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/functions/boundary_mode.hpp"
+#include "basjoo/math/tridiagonal_matrix.hpp"
 #include "basjoo/math/utils.hpp"
 
 namespace basjoo::math {
@@ -175,9 +176,12 @@ class PiecewiseCubicFunction final {
             b[size - 1] = (bf.derivative - ds[size - 2]) * 3.0 / hs[size - 2];
         }
 
-        const TridiagonalMatrix A{std::move(a_low), std::move(a_diag), std::move(a_up)};
+        const TridiagonalMatrix<param_type, false, std::dynamic_extent, param_allocator_type> A{
+            std::move(a_low), std::move(a_diag), std::move(a_up)
+        };
 
-        m_ddys = A.luDcmp(b);
+        A.solve(std::span{b});
+        m_ddys = std::move(b);
     }
 
     template <
@@ -256,11 +260,12 @@ class PiecewiseCubicFunction final {
         const param_type a_bottom{hs[size - 1]};
         const param_type a_top{hs[size - 1]};
 
-        const PeriodicTridiagonalMatrix A{
+        const TridiagonalMatrix<param_type, true, std::dynamic_extent, param_allocator_type> A{
             a_bottom, std::move(a_low), std::move(a_diag), std::move(a_up), a_top
         };
 
-        m_ddys = A.luDcmp(b);
+        A.solve(std::span{b});
+        m_ddys = std::move(b);
         m_ddys.push_back(m_ddys[0]);
     }
 
@@ -474,96 +479,6 @@ class PiecewiseCubicFunction final {
   private:
     using param_allocator_type =
         typename std::allocator_traits<allocator_type>::template rebind_alloc<param_type>;
-
-    struct TridiagonalMatrix final {
-        [[using gnu: pure, flatten, leaf, hot]] [[nodiscard]]
-        auto luDcmp(const std::vector<value_type, allocator_type>& b) const noexcept
-            -> std::vector<value_type, allocator_type> {
-            const size_type mat_size{a_diag.size()};
-            std::vector<value_type, allocator_type> x(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> u0(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> l1(mat_size, b.get_allocator());
-            const std::vector<param_type, param_allocator_type>& u1{a_up};
-
-            u0[0] = a_diag[0];
-            l1[0] = a_low[0] / u0[0];
-            for (size_type i{1}; i < mat_size - 1; ++i) {
-                u0[i] = a_diag[i] - l1[i - 1] * u1[i - 1];
-                l1[i] = a_low[i] / u0[i];
-            }
-            u0[mat_size - 1] = a_diag[mat_size - 1] - l1[mat_size - 2] * u1[mat_size - 2];
-
-            x[0] = b[0];
-            for (size_type i{1}; i < mat_size; ++i) {
-                x[i] = b[i] - l1[i - 1] * x[i - 1];
-            }
-
-            x[mat_size - 1] = x[mat_size - 1] / u0[mat_size - 1];
-            for (size_type i{mat_size - 1}; i-- > 0;) {
-                x[i] = (x[i] - u1[i] * x[i + 1]) / u0[i];
-            }
-            return x;
-        }
-
-        std::vector<param_type, param_allocator_type> a_low;
-        std::vector<param_type, param_allocator_type> a_diag;
-        std::vector<param_type, param_allocator_type> a_up;
-    };
-
-    struct PeriodicTridiagonalMatrix final {
-        [[using gnu: pure, flatten, leaf, hot]] [[nodiscard]]
-        auto luDcmp(const std::vector<value_type, allocator_type>& b) const noexcept
-            -> std::vector<value_type, allocator_type> {
-            const size_type mat_size{a_diag.size()};
-            std::vector<value_type, allocator_type> x(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> u0(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> l1(mat_size, b.get_allocator());
-            const std::vector<param_type, param_allocator_type>& u1{a_up};
-            std::vector<param_type, param_allocator_type> l_bottom(mat_size, b.get_allocator());
-            std::vector<param_type, param_allocator_type> u_top(mat_size, b.get_allocator());
-
-            u0[0] = a_diag[0];
-            l1[0] = a_low[0] / u0[0];
-            u_top[0] = a_top;
-            l_bottom[0] = a_bottom / u0[0];
-            for (size_type i{1}; i < mat_size - 1; ++i) {
-                u0[i] = a_diag[i] - l1[i - 1] * u1[i - 1];
-                l1[i] = a_low[i] / u0[i];
-                u_top[i] = -l1[i - 1] * u_top[i - 1];
-                l_bottom[i] = -l_bottom[i - 1] * u1[i - 1] / u0[i];
-            }
-            // The corners meet the off-diagonals in row and column mat_size - 2.
-            u_top[mat_size - 2] += u1[mat_size - 2];
-            l_bottom[mat_size - 2] += l1[mat_size - 2];
-            u0[mat_size - 1] = a_diag[mat_size - 1];
-            for (size_type i{0}; i < mat_size - 1; ++i) {
-                u0[mat_size - 1] -= l_bottom[i] * u_top[i];
-            }
-
-            x[0] = b[0];
-            for (size_type i{1}; i < mat_size - 1; ++i) {
-                x[i] = b[i] - l1[i - 1] * x[i - 1];
-            }
-            x[mat_size - 1] = b[mat_size - 1];
-            for (size_type i{0}; i < mat_size - 1; ++i) {
-                x[mat_size - 1] -= l_bottom[i] * x[i];
-            }
-
-            x[mat_size - 1] = x[mat_size - 1] / u0[mat_size - 1];
-            x[mat_size - 2] =
-                (x[mat_size - 2] - u_top[mat_size - 2] * x[mat_size - 1]) / u0[mat_size - 2];
-            for (size_type i{mat_size - 2}; i-- > 0;) {
-                x[i] = (x[i] - u1[i] * x[i + 1] - u_top[i] * x[mat_size - 1]) / u0[i];
-            }
-            return x;
-        }
-
-        param_type a_bottom;
-        std::vector<param_type, param_allocator_type> a_low;
-        std::vector<param_type, param_allocator_type> a_diag;
-        std::vector<param_type, param_allocator_type> a_up;
-        param_type a_top;
-    };
 
     [[using gnu: pure, flatten, leaf, hot]]
     auto derivative2(param_type t) const noexcept -> value_type {

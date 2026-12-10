@@ -55,6 +55,15 @@ basjoo_cxx_library(
 
 basjoo_cxx_library(
   NAME
+    math_tridiagonal_matrix
+  HDRS
+    "tridiagonal_matrix.hpp"
+  DEPS
+    math_concepts
+)
+
+basjoo_cxx_library(
+  NAME
     math_utils
   HDRS
     "utils.hpp"

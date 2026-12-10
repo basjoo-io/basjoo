@@ -45,6 +45,13 @@ target("math_chebyshev")
     add_deps("math_concepts")
 target_end()
 
+target("math_tridiagonal_matrix")
+    set_kind("headeronly")
+    add_includedirs("../..")
+    add_headerfiles("tridiagonal_matrix.hpp")
+    add_deps("math_concepts")
+target_end()
+
 target("math_utils")
     set_kind("headeronly")
     add_includedirs("../..")
