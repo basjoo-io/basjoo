@@ -19,7 +19,6 @@ basjoo_cxx_library(
     "piecewise_linear_function.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_concepts
     math_dense_formatter
     math_utils
@@ -37,7 +36,6 @@ basjoo_cxx_library(
     "boundary_mode.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_concepts
     math_dense_formatter
     math_cubic_interpolation
@@ -56,7 +54,6 @@ basjoo_cxx_library(
     "boundary_mode.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_concepts
     math_dense_formatter
     math_quintic_interpolation

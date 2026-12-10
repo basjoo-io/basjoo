@@ -13,6 +13,7 @@
 #pragma once
 
 #include <concepts>
+#include <memory>
 #include <memory_resource>
 
 #ifndef BASJOO_USE_BOOST_UNORDERED
@@ -21,35 +22,24 @@
 #include "boost/unordered/unordered_flat_map.hpp"
 #endif
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/sparse/index_pair.hpp"
 
 namespace basjoo::math {
 
-template <
-    ScalarArithmetic Scalar, std::integral Index,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar>>
+template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class DokMatrix;
 
-template <
-    ScalarArithmetic Scalar, std::integral Index,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar>>
+template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class LilMatrix;
 
-template <
-    ScalarArithmetic Scalar, std::integral Index,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar>>
+template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class CooMatrix;
 
-template <
-    ScalarArithmetic Scalar, std::integral Index,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar>>
+template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class CscMatrix;
 
-template <
-    ScalarArithmetic Scalar, std::integral Index,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar>>
+template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class CsrMatrix;
 
 namespace pmr {

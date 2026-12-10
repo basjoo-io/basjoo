@@ -25,7 +25,6 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/dense_formatter.hpp"
 #include "basjoo/math/dense/detail/dense_degenerate_trait.hpp"
@@ -36,7 +35,7 @@
 
 namespace basjoo::math {
 
-template <GeneralArithmetic T, Allocatory Alloc = ::basjoo::common::AlignedAllocator<T>>
+template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
 class PiecewiseLinearFunction final {
   public:
     using value_type = T;
@@ -268,10 +267,10 @@ class PiecewiseLinearFunction final {
     bool m_periodic{false};
 };
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<float>>
+template <Allocatory Alloc = std::allocator<float>>
 using PiecewiseLinearFunction1s = PiecewiseLinearFunction<float, Alloc>;
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<double>>
+template <Allocatory Alloc = std::allocator<double>>
 using PiecewiseLinearFunction1d = PiecewiseLinearFunction<double, Alloc>;
 
 namespace pmr {

@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <format>
 #include <limits>
+#include <memory>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -27,7 +28,6 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/curves/piecewise_linear_curve.hpp"
 #include "basjoo/math/dense/vec2.hpp"
@@ -35,9 +35,7 @@
 
 namespace basjoo::math {
 
-template <
-    ::basjoo::math::Vec2Arithmetic T,
-    ::basjoo::math::Allocatory Alloc = ::basjoo::common::AlignedAllocator<T>>
+template <::basjoo::math::Vec2Arithmetic T, ::basjoo::math::Allocatory Alloc = std::allocator<T>>
     requires std::floating_point<typename T::value_type>
 class Polygon final {
   public:
@@ -143,9 +141,7 @@ class Polygon final {
 using Polygon2s = Polygon<Vec2s>;
 using Polygon2d = Polygon<Vec2d>;
 
-template <
-    ::basjoo::math::Vec2Arithmetic T,
-    ::basjoo::math::Allocatory Alloc = ::basjoo::common::AlignedAllocator<T>>
+template <::basjoo::math::Vec2Arithmetic T, ::basjoo::math::Allocatory Alloc = std::allocator<T>>
     requires std::floating_point<typename T::value_type>
 [[using gnu: pure]]
 inline auto isConvex(const Polygon<T, Alloc>& obj) noexcept -> bool {
@@ -170,9 +166,7 @@ inline auto isConvex(const Polygon<T, Alloc>& obj) noexcept -> bool {
     return true;
 }
 
-template <
-    ::basjoo::math::Vec2Arithmetic T,
-    ::basjoo::math::Allocatory Alloc = ::basjoo::common::AlignedAllocator<T>>
+template <::basjoo::math::Vec2Arithmetic T, ::basjoo::math::Allocatory Alloc = std::allocator<T>>
     requires std::floating_point<typename T::value_type>
 [[using gnu: pure]]
 inline auto isConcave(const Polygon<T, Alloc>& obj) noexcept -> bool {

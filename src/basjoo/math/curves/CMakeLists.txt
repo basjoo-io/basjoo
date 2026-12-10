@@ -21,7 +21,6 @@ basjoo_cxx_library(
     "piecewise_linear_curve.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_piecewise_linear_function
     math_utils
     math_vec2
@@ -35,7 +34,6 @@ basjoo_cxx_library(
     "piecewise_cubic_curve.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_cubic_interpolation
     math_piecewise_cubic_function
     math_utils
@@ -50,7 +48,6 @@ basjoo_cxx_library(
     "piecewise_quintic_curve.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_piecewise_quintic_function
     math_quintic_interpolation
     math_utils

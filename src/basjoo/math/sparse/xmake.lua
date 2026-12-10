@@ -13,7 +13,7 @@ target("math_sparse_traits")
     set_kind("headeronly")
     add_includedirs("../../..")
     add_headerfiles("sparse_traits.hpp")
-    add_deps("common_aligned_allocator", "math_concepts", "math_index_pair")
+    add_deps("math_concepts", "math_index_pair")
     if is_config("basjoo_use_boost_unordered", true) then
         add_defines("BASJOO_USE_BOOST_UNORDERED=1", {public = true})
         add_packages("boost", {public = true})

@@ -18,6 +18,7 @@
 #include <concepts>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <memory_resource>
 #include <ranges>
 #include <span>
@@ -26,7 +27,6 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/cubic_interpolation.hpp"
 #include "basjoo/math/dense/dense_formatter.hpp"
@@ -39,7 +39,7 @@
 
 namespace basjoo::math {
 
-template <GeneralArithmetic T, Allocatory Alloc = ::basjoo::common::AlignedAllocator<T>>
+template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
 class PiecewiseCubicFunction final {
   public:
     using value_type = T;
@@ -637,10 +637,10 @@ class PiecewiseCubicFunction final {
     bool m_periodic{false};
 };
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<float>>
+template <Allocatory Alloc = std::allocator<float>>
 using PiecewiseCubicFunction1s = PiecewiseCubicFunction<float, Alloc>;
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<double>>
+template <Allocatory Alloc = std::allocator<double>>
 using PiecewiseCubicFunction1d = PiecewiseCubicFunction<double, Alloc>;
 
 namespace pmr {

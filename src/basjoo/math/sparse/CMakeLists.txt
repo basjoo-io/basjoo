@@ -13,7 +13,6 @@ basjoo_cxx_library(
   HDRS
     "sparse_traits.hpp"
   DEPS
-    common_aligned_allocator
     math_concepts
     math_index_pair
 )

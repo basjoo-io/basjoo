@@ -16,6 +16,7 @@
 #include <cmath>
 #include <concepts>
 #include <format>
+#include <memory>
 #include <ranges>
 #include <span>
 #include <stdexcept>
@@ -25,7 +26,6 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/cubic_interpolation.hpp"
 #include "basjoo/math/dense/vec2.hpp"
@@ -36,7 +36,7 @@
 
 namespace basjoo::math {
 
-template <VecArithmetic T, Allocatory Alloc = ::basjoo::common::AlignedAllocator<T, alignof(T)>>
+template <VecArithmetic T, Allocatory Alloc = std::allocator<T>>
     requires std::floating_point<typename T::value_type>
 class PiecewiseCubicCurve final {
   public:
@@ -830,16 +830,16 @@ class PiecewiseCubicCurve final {
     PiecewiseCubicFunction<value_type, allocator_type> m_vec_of_s;
 };
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<Vec2s, alignof(Vec2s)>>
+template <Allocatory Alloc = std::allocator<Vec2s>>
 using PiecewiseCubicCurve2s = PiecewiseCubicCurve<Vec2s, Alloc>;
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<Vec2d, alignof(Vec2d)>>
+template <Allocatory Alloc = std::allocator<Vec2d>>
 using PiecewiseCubicCurve2d = PiecewiseCubicCurve<Vec2d, Alloc>;
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<Vec3s, alignof(Vec3s)>>
+template <Allocatory Alloc = std::allocator<Vec3s>>
 using PiecewiseCubicCurve3s = PiecewiseCubicCurve<Vec3s, Alloc>;
 
-template <Allocatory Alloc = ::basjoo::common::AlignedAllocator<Vec3d, alignof(Vec3d)>>
+template <Allocatory Alloc = std::allocator<Vec3d>>
 using PiecewiseCubicCurve3d = PiecewiseCubicCurve<Vec3d, Alloc>;
 
 namespace pmr {

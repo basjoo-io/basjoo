@@ -50,7 +50,6 @@ basjoo_cxx_library(
     "chebyshev.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_concepts
 )
 
@@ -100,7 +99,6 @@ basjoo_cxx_library(
     "polygon.hpp"
   DEPS
     zpp_bits
-    common_aligned_allocator
     math_concepts
     math_utils
     math_piecewise_linear_curve

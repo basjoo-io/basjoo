@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <format>
 #include <limits>
+#include <memory>
 #include <memory_resource>
 #include <numbers>
 #include <span>
@@ -29,7 +30,6 @@
 
 #include "zpp_bits.h"
 
-#include "basjoo/common/aligned_allocator.hpp"
 #include "basjoo/math/concepts.hpp"
 
 namespace basjoo::math {
@@ -38,7 +38,7 @@ namespace basjoo::math {
 // sized at construction, when N is std::dynamic_extent.
 template <
     std::floating_point Scalar = double, std::size_t N = std::dynamic_extent,
-    Allocatory Alloc = ::basjoo::common::AlignedAllocator<Scalar>>
+    Allocatory Alloc = std::allocator<Scalar>>
     requires(N >= 2)
 class Chebyshev final {
   public:
