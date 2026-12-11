@@ -42,6 +42,13 @@
 // (-Wmismatched-new-delete).
 namespace {
 std::size_t g_num_news{0};
+// MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL > 0) allocate a proxy for every container from
+// its allocator, which a null memory resource cannot serve.
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0
+constexpr bool kContainerProxies{true};
+#else
+constexpr bool kContainerProxies{false};
+#endif
 } // namespace
 
 [[gnu::noinline]] auto operator new(std::size_t size) -> void* {
@@ -465,7 +472,8 @@ TEST_CASE_TEMPLATE(
 }
 
 // With a fixed-size parameter and a null memory resource, solve() must not allocate; neither may a
-// dynamic one with a memory resource that has room, as everything goes through it.
+// dynamic one with a memory resource that has room, as everything goes through it. Under MSVC's
+// checked iterators a fixed-size one gets the arena too, for the proxies of its containers.
 TEST_CASE_TEMPLATE(
     "ZeroAllocationTest", P, ::basjoo::math::Vec2<float>, ::basjoo::math::Vec2<double>,
     ::basjoo::math::Vec3<float>, ::basjoo::math::Vec3<double>,
@@ -480,9 +488,10 @@ TEST_CASE_TEMPLATE(
         buffer.data(), buffer.size(), std::pmr::null_memory_resource()
     };
     const BoxQpSolver<P> solver{Settings<T>{
-        .memory_resource = P::extents_type::static_extent(0) == std::dynamic_extent
-                               ? static_cast<std::pmr::memory_resource*>(&arena)
-                               : std::pmr::null_memory_resource()
+        .memory_resource =
+            P::extents_type::static_extent(0) == std::dynamic_extent || kContainerProxies
+                ? static_cast<std::pmr::memory_resource*>(&arena)
+                : std::pmr::null_memory_resource()
     }};
 
     const std::size_t num_news{g_num_news};

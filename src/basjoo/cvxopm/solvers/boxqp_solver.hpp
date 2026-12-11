@@ -188,14 +188,15 @@ struct BoxQpSolver final {
         }
         // Built in place and returned as it stands: a fixed param_type written element by element
         // and then copied whole would stall the copy on GCC (see dense.instructions.md). The empty
-        // vectors take settings.memory_resource, which saves the calls to
-        // std::pmr::get_default_resource() their default constructor makes.
+        // containers take settings.memory_resource too, which saves the calls to
+        // std::pmr::get_default_resource() their default constructor makes, and serves the proxy
+        // MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL > 0) allocate for each.
         std::pair<Result<param_type>, Info<value_type, index_type>> output{
             Result<param_type>{
                 .prim_vars{param_type(num_vars, 0.0, settings.memory_resource)},
                 .dual_vars{std::pmr::vector<value_type>(settings.memory_resource)},
                 .prim_inf_cert{std::pmr::vector<value_type>(settings.memory_resource)},
-                .dual_inf_cert{}
+                .dual_inf_cert{param_type(settings.memory_resource)}
             },
             Info<value_type, index_type>{}
         };

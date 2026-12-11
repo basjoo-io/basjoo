@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include "basjoo/cvxopm/info.hpp"
 #include "basjoo/cvxopm/problems/dense_problem.hpp"
@@ -83,8 +84,13 @@ struct LbfgsSolver final {
             );
             g0 = g;
         }
+        // The empty containers take settings.memory_resource too, as MSVC's checked iterators
+        // (_ITERATOR_DEBUG_LEVEL > 0) allocate a proxy for each from its allocator.
         Result<param_type> result{
-            .prim_vars{std::move(x)}, .dual_vars{}, .prim_inf_cert{}, .dual_inf_cert{}
+            .prim_vars{std::move(x)},
+            .dual_vars{std::pmr::vector<value_type>(settings.memory_resource)},
+            .prim_inf_cert{std::pmr::vector<value_type>(settings.memory_resource)},
+            .dual_inf_cert{param_type(settings.memory_resource)}
         };
         Info<value_type, index_type> info;
         info.iter = i;

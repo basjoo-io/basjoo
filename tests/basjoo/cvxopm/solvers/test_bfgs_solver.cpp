@@ -12,6 +12,7 @@
 
 #include "basjoo/cvxopm/solvers/bfgs_solver.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <memory_resource>
@@ -35,6 +36,13 @@
 // (-Wmismatched-new-delete).
 namespace {
 std::size_t g_num_news{0};
+// MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL > 0) allocate a proxy for every container from
+// its allocator, which a null memory resource cannot serve.
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0
+constexpr bool kContainerProxies{true};
+#else
+constexpr bool kContainerProxies{false};
+#endif
 } // namespace
 
 [[gnu::noinline]] auto operator new(std::size_t size) -> void* {
@@ -181,6 +189,7 @@ TEST_CASE_TEMPLATE(
 
 // With a fixed-size parameter and a null memory resource, solve() must not allocate. The proxy of a
 // QuadraticMdFunction does not fit inline and allocates once, in make_proxy, before the window.
+// Under MSVC's checked iterators the solver gets an arena instead, for its containers' proxies.
 TEST_CASE_TEMPLATE(
     "ZeroAllocationTest", P, ::basjoo::math::Vec2<float>, ::basjoo::math::Vec2<double>,
     ::basjoo::math::Vec3<float>, ::basjoo::math::Vec3<double>,
@@ -196,9 +205,15 @@ TEST_CASE_TEMPLATE(
     const DenseProblem<P> dense_problem(
         ::basjoo::math::makeMdFunctionProxy(std::move(quadratic_mdfunction))
     );
-    const BfgsSolver<P> solver{
-        Settings<T>{.eps_abs{1E-6}, .memory_resource = std::pmr::null_memory_resource()}
+    std::array<std::byte, 4096> buffer{};
+    std::pmr::monotonic_buffer_resource arena{
+        buffer.data(), buffer.size(), std::pmr::null_memory_resource()
     };
+    const BfgsSolver<P> solver{Settings<T>{
+        .eps_abs{1E-6},
+        .memory_resource = kContainerProxies ? static_cast<std::pmr::memory_resource*>(&arena)
+                                             : std::pmr::null_memory_resource()
+    }};
     const P prim_vars_0(n, static_cast<T>(1.0), typename P::allocator_type{});
 
     const std::size_t num_news{g_num_news};
