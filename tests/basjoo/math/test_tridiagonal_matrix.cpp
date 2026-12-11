@@ -17,6 +17,7 @@
 #include <memory>
 #include <memory_resource>
 #include <random>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
