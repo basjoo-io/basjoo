@@ -28,13 +28,12 @@
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/dense_formatter.hpp"
 #include "basjoo/math/dense/detail/dense_degenerate_trait.hpp"
-#include "basjoo/math/dense/mat22.hpp"
 #include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/dense/vec3.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/functions/boundary_mode.hpp"
+#include "basjoo/math/pentadiagonal_matrix.hpp"
 #include "basjoo/math/quintic_interpolation.hpp"
-#include "basjoo/math/tridiagonal_matrix.hpp"
 #include "basjoo/math/utils.hpp"
 
 namespace basjoo::math {
@@ -199,8 +198,6 @@ class PiecewiseQuinticFunction final {
             );
         }
 #endif
-        constexpr std::array<param_type, 3> kFactors{-(7.0 / 60.0), -(2.0 / 15.0), -(7.0 / 60.0)};
-
         if (b0[0].order > b0[1].order) {
             std::swap(b0[0], b0[1]);
         }
@@ -208,113 +205,180 @@ class PiecewiseQuinticFunction final {
             std::swap(bf[0], bf[1]);
         }
 
+        // The unknowns of knot j are (u_j, v_j) = (M_j - c_j Q_j, Q_j), interleaved, with
+        // (M, Q) = (y'', y''''). Row 2i holds the continuity of y''' at knot i, where v_{i+1}
+        // cancels, and row 2i + 1 that of y' plus h_{i-1}^2 / 6 times that of y''', where u_{i-1}
+        // cancels: the system is pentadiagonal. c_j = h_{j-1}^2 / 6 and c_0 = 0, but c_1 is
+        // 7 h_0^2 / 60 when y' is prescribed at the start, so that no leading pivot vanishes (a
+        // (1, 4) start would with h_0^2 / 6, a (3, 4) one with 7 h_0^2 / 60). Rows 0, 1 and
+        // 2 size - 2, 2 size - 1 are the boundary conditions.
         const size_type size{m_ts.size()};
+        const size_type dim{size * 2};
         std::vector<param_type, param_allocator_type> hs(size - 1, get_allocator());
         std::vector<value_type, allocator_type> ds(size - 1, get_allocator());
-        std::vector<block_type, block_allocator_type> a_low(size - 1, get_allocator());
-        std::vector<block_type, block_allocator_type> a_diag(size, get_allocator());
-        std::vector<block_type, block_allocator_type> a_up(size - 1, get_allocator());
-        std::vector<value_type, allocator_type> b(size * 2, value_type{0.0}, get_allocator());
+        std::vector<param_type, param_allocator_type> cs(size, param_type{0.0}, get_allocator());
+        std::vector<param_type, param_allocator_type> a_low2(
+            dim - 2, param_type{0.0}, get_allocator()
+        );
+        std::vector<param_type, param_allocator_type> a_low1(
+            dim - 1, param_type{0.0}, get_allocator()
+        );
+        std::vector<param_type, param_allocator_type> a_diag(dim, param_type{0.0}, get_allocator());
+        std::vector<param_type, param_allocator_type> a_up1(
+            dim - 1, param_type{0.0}, get_allocator()
+        );
+        std::vector<param_type, param_allocator_type> a_up2(
+            dim - 2, param_type{0.0}, get_allocator()
+        );
+        std::vector<value_type, allocator_type> b(dim, value_type{0.0}, get_allocator());
 
-        // Block row i holds the continuity of y' and of y''' at knot i, block column i the unknowns
-        // (M_i, Q_i) = (y'', y'''') there; rows 0 and size - 1 are the boundary conditions.
-        hs[0] = m_ts[1] - m_ts[0];
-        ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
-        for (size_type i{1}; i < size - 1; ++i) {
+        for (size_type i{0}; i < size - 1; ++i) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
-            a_low[i - 1] = block_type(
-                hs[i - 1], hs[i - 1] * hs[i - 1] * hs[i - 1] * kFactors[0], -(6.0 / hs[i - 1]),
-                hs[i - 1]
-            );
-            a_diag[i] = block_type(
-                (hs[i] + hs[i - 1]) * 2.0,
-                (hs[i - 1] * hs[i - 1] * hs[i - 1] + hs[i] * hs[i] * hs[i]) * kFactors[1],
-                6.0 / hs[i] + 6.0 / hs[i - 1], (hs[i] + hs[i - 1]) * 2.0
-            );
-            a_up[i] = block_type(hs[i], hs[i] * hs[i] * hs[i] * kFactors[2], -(6.0 / hs[i]), hs[i]);
-            b[i * 2] = (ds[i] - ds[i - 1]) * 6.0;
+        }
+        cs[1] = b0[0].order == 1 ? hs[0] * hs[0] * (7.0 / 60.0) : hs[0] * hs[0] / 6.0;
+        for (size_type j{2}; j < size; ++j) {
+            cs[j] = hs[j - 1] * hs[j - 1] / 6.0;
+        }
+        for (size_type i{1}; i < size - 1; ++i) {
+            const param_type g{hs[i - 1]};
+            const param_type h{hs[i]};
+            const param_type e = g * 3.0 + h * 2.0 + g * g / h;
+            a_low2[i * 2 - 2] = -(6.0 / g);
+            a_low1[i * 2 - 1] = g - cs[i - 1] * 6.0 / g;
+            a_diag[i * 2] = 6.0 / g + 6.0 / h;
+            a_up1[i * 2] = cs[i] * (6.0 / g + 6.0 / h) + (g + h) * 2.0;
+            a_up2[i * 2] = -(6.0 / h);
+            a_low2[i * 2 - 1] = g * g * g / 20.0;
+            a_low1[i * 2] = e;
+            a_diag[i * 2 + 1] =
+                cs[i] * e + g * g * g / 5.0 + g * g * h / 3.0 - h * h * h * (2.0 / 15.0);
+            a_up1[i * 2 + 1] = h - g * g / h;
+            a_up2[i * 2 + 1] = h * h * h / 20.0;
+            b[i * 2 + 1] = (ds[i] - ds[i - 1]) * 6.0;
         }
 
+        // Row 0 holds the condition of the lower order, row 1 the other one, rewritten in u and v.
+        const param_type h0{hs[0]};
+        const param_type h0_sqr{h0 * h0};
         if (b0[0].order == 1 && b0[1].order == 2) {
-            const param_type h2 = hs[0] * hs[0];
-            a_diag[0] = block_type(1.0, 0.0, -15.0 / h2, 1.0);
-            a_up[0] = block_type(0.0, 0.0, -7.5 / h2, 0.875);
+            a_diag[0] = 1.0;
             b[0] = b0[1].derivative;
-            b[1] = (b0[0].derivative - ds[0]) / (h2 * hs[0]) * 45.0;
+            a_low1[0] = -15.0 / h0_sqr;
+            a_diag[1] = 1.0;
+            a_up1[1] = -7.5 / h0_sqr;
+            a_up2[1] = -7.5 * cs[1] / h0_sqr + 0.875;
+            b[1] = (b0[0].derivative - ds[0]) / (h0_sqr * h0) * 45.0;
         } else if (b0[0].order == 2 && b0[1].order == 4) {
-            a_diag[0] = block_type(1.0, 0.0, 0.0, 1.0);
-            a_up[0] = block_type(0.0, 0.0, 0.0, 0.0);
+            a_diag[0] = 1.0;
             b[0] = b0[0].derivative;
+            a_diag[1] = 1.0;
             b[1] = b0[1].derivative;
         } else if (b0[0].order == 1 && b0[1].order == 3) {
-            const param_type h2 = hs[0] * hs[0];
-            a_diag[0] = block_type(1.0, h2 * kFactors[1] * 0.5, 3.0 / h2, 1.0);
-            a_up[0] = block_type(0.5, h2 * kFactors[2] * 0.5, -(3.0 / h2), 0.5);
-            b[0] = (ds[0] - b0[0].derivative) / hs[0] * 3.0;
-            b[1] = -(b0[1].derivative / hs[0] * 3.0);
+            a_diag[0] = 1.0;
+            a_up1[0] = -h0_sqr / 15.0;
+            a_up2[0] = 0.5;
+            b[0] = (ds[0] - b0[0].derivative) / h0 * 3.0;
+            a_low1[0] = 3.0 / h0_sqr;
+            a_diag[1] = 1.0;
+            a_up1[1] = -3.0 / h0_sqr;
+            a_up2[1] = -3.0 * cs[1] / h0_sqr + 0.5;
+            b[1] = -(b0[1].derivative / h0 * 3.0);
         } else if (b0[0].order == 2 && b0[1].order == 3) {
-            a_diag[0] = block_type(1.0, 0.0, 3.0 / (hs[0] * hs[0]), 1.0);
-            a_up[0] = block_type(0.0, 0.0, -(3.0 / (hs[0] * hs[0])), 0.5);
+            a_diag[0] = 1.0;
             b[0] = b0[0].derivative;
-            b[1] = -(b0[1].derivative / hs[0] * 3.0);
+            a_low1[0] = 3.0 / h0_sqr;
+            a_diag[1] = 1.0;
+            a_up1[1] = -3.0 / h0_sqr;
+            a_up2[1] = -3.0 * cs[1] / h0_sqr + 0.5;
+            b[1] = -(b0[1].derivative / h0 * 3.0);
         } else if (b0[0].order == 3 && b0[1].order == 4) {
-            const param_type h2 = hs[0] * hs[0];
-            a_diag[0] = block_type(1.0, h2 / 3.0, 0.0, 1.0);
-            a_up[0] = block_type(-1.0, h2 / 6.0, 0.0, 0.0);
-            b[0] = -b0[0].derivative * hs[0];
+            a_diag[0] = 1.0;
+            a_up1[0] = h0_sqr / 3.0;
+            a_up2[0] = -1.0;
+            b[0] = -b0[0].derivative * h0;
+            a_diag[1] = 1.0;
             b[1] = b0[1].derivative;
         } else {
-            const param_type h2 = hs[0] * hs[0];
-            a_diag[0] = block_type(1.0, h2 * kFactors[1] * 0.5, 0.0, 1.0);
-            a_up[0] = block_type(0.5, h2 * kFactors[2] * 0.5, 0.0, 0.0);
-            b[0] = (ds[0] - b0[0].derivative) / hs[0] * 3.0;
+            a_diag[0] = 1.0;
+            a_up1[0] = -h0_sqr / 15.0;
+            a_up2[0] = 0.5;
+            b[0] = (ds[0] - b0[0].derivative) / h0 * 3.0;
+            a_diag[1] = 1.0;
             b[1] = b0[1].derivative;
         }
 
+        // Row q = 2 size - 1 has no place for u_{size-2}, so it takes a condition free of
+        // M_{size-2}, or a combination that cancels it. A (1, 3) or (2, 3) end puts the y'
+        // condition or the y''' one plus 3 / h^2 times the y'' one in row p = 2 size - 2: the y'''
+        // condition alone would leave the leading 3 x 3 block singular on 2 points after a (3, 4)
+        // start.
+        const param_type hf{hs[size - 2]};
+        const param_type hf_sqr{hf * hf};
+        const param_type cp{cs[size - 2]};
+        const param_type cq{cs[size - 1]};
+        const size_type p{dim - 2};
+        const size_type q{dim - 1};
         if (bf[0].order == 1 && bf[1].order == 2) {
-            const param_type h2 = hs[size - 2] * hs[size - 2];
-            a_low[size - 2] = block_type(0.0, 0.0, -7.5 / h2, 0.875);
-            a_diag[size - 1] = block_type(1.0, 0.0, -15.0 / h2, 1.0);
-            b[size * 2 - 2] = bf[1].derivative;
-            b[size * 2 - 1] = (ds[size - 2] - bf[0].derivative) / (h2 * hs[size - 2]) * 45.0;
+            a_low2[p - 2] = -7.5 / hf_sqr;
+            a_low1[p - 1] = -7.5 * cp / hf_sqr + 0.875;
+            a_diag[p] = -15.0 / hf_sqr;
+            a_up1[p] = -15.0 * cq / hf_sqr + 1.0;
+            b[p] = (ds[size - 2] - bf[0].derivative) / (hf_sqr * hf) * 45.0;
+            a_low1[q - 1] = 1.0;
+            a_diag[q] = cq;
+            b[q] = bf[1].derivative;
         } else if (bf[0].order == 2 && bf[1].order == 4) {
-            a_low[size - 2] = block_type(0.0, 0.0, 0.0, 0.0);
-            a_diag[size - 1] = block_type(1.0, 0.0, 0.0, 1.0);
-            b[size * 2 - 2] = bf[0].derivative;
-            b[size * 2 - 1] = bf[1].derivative;
+            a_diag[p] = 1.0;
+            a_up1[p] = cq;
+            b[p] = bf[0].derivative;
+            a_diag[q] = 1.0;
+            b[q] = bf[1].derivative;
         } else if (bf[0].order == 1 && bf[1].order == 3) {
-            const param_type h2 = hs[size - 2] * hs[size - 2];
-            a_low[size - 2] = block_type(0.5, h2 * kFactors[0] * 0.5, -(3.0 / h2), 0.5);
-            a_diag[size - 1] = block_type(1.0, h2 * kFactors[1] * 0.5, 3.0 / h2, 1.0);
-            b[size * 2 - 2] = (bf[0].derivative - ds[size - 2]) / hs[size - 2] * 3.0;
-            b[size * 2 - 1] = bf[1].derivative / hs[size - 2] * 3.0;
+            a_low2[p - 2] = 0.5;
+            a_low1[p - 1] = 0.5 * cp - hf_sqr * (7.0 / 120.0);
+            a_diag[p] = 1.0;
+            a_up1[p] = cq - hf_sqr / 15.0;
+            b[p] = (bf[0].derivative - ds[size - 2]) / hf * 3.0;
+            a_low2[q - 2] = hf_sqr / 40.0;
+            a_low1[q - 1] = 1.5;
+            a_diag[q] = 1.5 * cq + hf_sqr / 10.0;
+            b[q] = (bf[0].derivative - ds[size - 2]) / hf * 3.0 + bf[1].derivative * hf * 0.5;
         } else if (bf[0].order == 2 && bf[1].order == 3) {
-            a_low[size - 2] = block_type(0.0, 0.0, -(3.0 / (hs[size - 2] * hs[size - 2])), 0.5);
-            a_diag[size - 1] = block_type(1.0, 0.0, 3.0 / (hs[size - 2] * hs[size - 2]), 1.0);
-            b[size * 2 - 2] = bf[0].derivative;
-            b[size * 2 - 1] = bf[1].derivative / hs[size - 2] * 3.0;
+            a_low2[p - 2] = -3.0 / hf_sqr;
+            a_low1[p - 1] = -3.0 * cp / hf_sqr + 0.5;
+            a_diag[p] = 6.0 / hf_sqr;
+            a_up1[p] = 6.0 * cq / hf_sqr + 1.0;
+            b[p] = bf[1].derivative / hf * 3.0 + bf[0].derivative * 3.0 / hf_sqr;
+            a_low1[q - 1] = 1.0;
+            a_diag[q] = cq;
+            b[q] = bf[0].derivative;
         } else if (bf[0].order == 3 && bf[1].order == 4) {
-            const param_type h2 = hs[size - 2] * hs[size - 2];
-            a_low[size - 2] = block_type(-1.0, h2 / 6.0, 0.0, 0.0);
-            a_diag[size - 1] = block_type(1.0, h2 / 3.0, 0.0, 1.0);
-            b[size * 2 - 2] = bf[0].derivative * hs[size - 2];
-            b[size * 2 - 1] = bf[1].derivative;
+            a_low2[p - 2] = -1.0;
+            a_low1[p - 1] = -cp + hf_sqr / 6.0;
+            a_diag[p] = 1.0;
+            a_up1[p] = cq + hf_sqr / 3.0;
+            b[p] = bf[0].derivative * hf;
+            a_diag[q] = 1.0;
+            b[q] = bf[1].derivative;
         } else {
-            const param_type h2 = hs[size - 2] * hs[size - 2];
-            a_low[size - 2] = block_type(0.5, h2 * kFactors[0] * 0.5, 0.0, 0.0);
-            a_diag[size - 1] = block_type(1.0, h2 * kFactors[1] * 0.5, 0.0, 1.0);
-            b[size * 2 - 2] = (bf[0].derivative - ds[size - 2]) / hs[size - 2] * 3.0;
-            b[size * 2 - 1] = bf[1].derivative;
+            a_low2[p - 2] = 0.5;
+            a_low1[p - 1] = 0.5 * cp - hf_sqr * (7.0 / 120.0);
+            a_diag[p] = 1.0;
+            a_up1[p] = cq - hf_sqr / 15.0;
+            b[p] = (bf[0].derivative - ds[size - 2]) / hf * 3.0;
+            a_diag[q] = 1.0;
+            b[q] = bf[1].derivative;
         }
 
-        const TridiagonalMatrix<block_type, std::dynamic_extent, block_allocator_type> A{
-            std::move(a_low), std::move(a_diag), std::move(a_up)
+        const PentadiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
+            std::move(a_low2), std::move(a_low1), std::move(a_diag), std::move(a_up1),
+            std::move(a_up2)
         };
 
-        A.solve(std::span{b});
+        b = A.template solve<value_type>(std::move(b));
         for (size_type i{0}; i < size; ++i) {
-            m_ddys[i] = b[i * 2];
+            m_ddys[i] = b[i * 2] + cs[i] * b[i * 2 + 1];
             m_d4ys[i] = b[i * 2 + 1];
         }
     }
@@ -369,60 +433,55 @@ class PiecewiseQuinticFunction final {
             );
         }
 #endif
-        constexpr std::array<param_type, 3> kFactors{-(7.0 / 60.0), -(2.0 / 15.0), -(7.0 / 60.0)};
-
+        // The unknowns and rows of the non-periodic system, with c_j = h_{j-1}^2 / 6 for every j:
+        // the last segment joins knot size - 1 to knot 0, and the bands wrap around.
         const size_type size{m_ts.size() - 1};
+        const size_type dim{size * 2};
         std::vector<param_type, param_allocator_type> hs(size, get_allocator());
         std::vector<value_type, allocator_type> ds(size, get_allocator());
-        std::vector<block_type, block_allocator_type> a_low(size, get_allocator());
-        std::vector<block_type, block_allocator_type> a_diag(size, get_allocator());
-        std::vector<block_type, block_allocator_type> a_up(size, get_allocator());
-        std::vector<value_type, allocator_type> b(size * 2, value_type{0.0}, get_allocator());
+        std::vector<param_type, param_allocator_type> cs(size, get_allocator());
+        std::vector<param_type, param_allocator_type> a_low2(dim, get_allocator());
+        std::vector<param_type, param_allocator_type> a_low1(dim, get_allocator());
+        std::vector<param_type, param_allocator_type> a_diag(dim, get_allocator());
+        std::vector<param_type, param_allocator_type> a_up1(dim, get_allocator());
+        std::vector<param_type, param_allocator_type> a_up2(dim, get_allocator());
+        std::vector<value_type, allocator_type> b(dim, value_type{0.0}, get_allocator());
 
-        // Block row i holds the continuity of y' and of y''' at knot i, block column i the unknowns
-        // (M_i, Q_i) = (y'', y'''') there; the last segment joins knot size - 1 to knot 0.
-        hs[0] = m_ts[1] - m_ts[0];
-        ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
-        for (size_type i{1}; i < size; ++i) {
+        for (size_type i{0}; i < size; ++i) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
-            a_low[i - 1] = block_type(
-                hs[i - 1], hs[i - 1] * hs[i - 1] * hs[i - 1] * kFactors[0], -(6.0 / hs[i - 1]),
-                hs[i - 1]
-            );
-            a_diag[i] = block_type(
-                (hs[i] + hs[i - 1]) * 2.0,
-                (hs[i - 1] * hs[i - 1] * hs[i - 1] + hs[i] * hs[i] * hs[i]) * kFactors[1],
-                6.0 / hs[i] + 6.0 / hs[i - 1], (hs[i] + hs[i - 1]) * 2.0
-            );
-            a_up[i - 1] = block_type(
-                hs[i - 1], hs[i - 1] * hs[i - 1] * hs[i - 1] * kFactors[2], -(6.0 / hs[i - 1]),
-                hs[i - 1]
-            );
-            b[i * 2] = (ds[i] - ds[i - 1]) * 6.0;
         }
-        a_diag[0] = block_type(
-            (hs[0] + hs[size - 1]) * 2.0,
-            (hs[size - 1] * hs[size - 1] * hs[size - 1] + hs[0] * hs[0] * hs[0]) * kFactors[1],
-            6.0 / hs[0] + 6.0 / hs[size - 1], (hs[0] + hs[size - 1]) * 2.0
-        );
-        b[0] = (ds[0] - ds[size - 1]) * 6.0;
-        a_low[size - 1] = block_type(
-            hs[size - 1], hs[size - 1] * hs[size - 1] * hs[size - 1] * kFactors[0],
-            -(6.0 / hs[size - 1]), hs[size - 1]
-        );
-        a_up[size - 1] = block_type(
-            hs[size - 1], hs[size - 1] * hs[size - 1] * hs[size - 1] * kFactors[2],
-            -(6.0 / hs[size - 1]), hs[size - 1]
-        );
+        cs[0] = hs[size - 1] * hs[size - 1] / 6.0;
+        for (size_type j{1}; j < size; ++j) {
+            cs[j] = hs[j - 1] * hs[j - 1] / 6.0;
+        }
+        for (size_type i{0}; i < size; ++i) {
+            const size_type im{i == 0 ? size - 1 : i - 1};
+            const param_type g{hs[im]};
+            const param_type h{hs[i]};
+            const param_type e = g * 3.0 + h * 2.0 + g * g / h;
+            a_low2[i == 0 ? dim - 2 : i * 2 - 2] = -(6.0 / g);
+            a_low1[i == 0 ? dim - 1 : i * 2 - 1] = g - cs[im] * 6.0 / g;
+            a_diag[i * 2] = 6.0 / g + 6.0 / h;
+            a_up1[i * 2] = cs[i] * (6.0 / g + 6.0 / h) + (g + h) * 2.0;
+            a_up2[i * 2] = -(6.0 / h);
+            a_low2[i == 0 ? dim - 1 : i * 2 - 1] = g * g * g / 20.0;
+            a_low1[i * 2] = e;
+            a_diag[i * 2 + 1] =
+                cs[i] * e + g * g * g / 5.0 + g * g * h / 3.0 - h * h * h * (2.0 / 15.0);
+            a_up1[i * 2 + 1] = h - g * g / h;
+            a_up2[i * 2 + 1] = h * h * h / 20.0;
+            b[i * 2 + 1] = (ds[i] - ds[im]) * 6.0;
+        }
 
-        const CyclicTridiagonalMatrix<block_type, std::dynamic_extent, block_allocator_type> A{
-            std::move(a_low), std::move(a_diag), std::move(a_up)
+        const CyclicPentadiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
+            std::move(a_low2), std::move(a_low1), std::move(a_diag), std::move(a_up1),
+            std::move(a_up2)
         };
 
-        A.solve(std::span{b});
+        b = A.template solve<value_type>(std::move(b));
         for (size_type i{0}; i < size; ++i) {
-            m_ddys[i] = b[i * 2];
+            m_ddys[i] = b[i * 2] + cs[i] * b[i * 2 + 1];
             m_d4ys[i] = b[i * 2 + 1];
         }
         m_ddys[size] = m_ddys[0];
@@ -694,9 +753,6 @@ class PiecewiseQuinticFunction final {
   private:
     using param_allocator_type =
         typename std::allocator_traits<allocator_type>::template rebind_alloc<param_type>;
-    using block_type = Mat22<param_type>;
-    using block_allocator_type =
-        std::allocator_traits<allocator_type>::template rebind_alloc<block_type>;
 
     [[using gnu: pure, flatten, leaf, hot]]
     auto derivative2(param_type t) const noexcept -> value_type {

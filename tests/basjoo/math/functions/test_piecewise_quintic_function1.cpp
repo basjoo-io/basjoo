@@ -525,7 +525,7 @@ TEST_CASE("BoundaryModesTest") {
     constexpr std::array<double, 5> kStartValues{0.0, 0.7, -0.4, 1.1, -0.9};
     constexpr std::array<double, 5> kEndValues{0.0, -0.3, 0.6, -1.4, 0.5};
 
-    for (const std::size_t size : {2UZ, 7UZ}) {
+    for (const std::size_t size : {2UZ, 3UZ, 7UZ}) {
         std::vector<double> ts{0.0};
         std::vector<double> ys{kValues[0]};
         for (std::size_t i{1}; i < size; ++i) {

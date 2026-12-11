@@ -57,12 +57,10 @@ basjoo_cxx_library(
     zpp_bits
     math_concepts
     math_dense_formatter
-    math_mat22
+    math_pentadiagonal_matrix
     math_quintic_interpolation
-    math_tridiagonal_matrix
     math_utils
     math_vec2
     math_vec3
-    math_vector
     math_vector
 )
