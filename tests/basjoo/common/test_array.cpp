@@ -45,6 +45,10 @@ static_assert(std::is_same_v<decltype(createArray<double>(1)), std::vector<doubl
 static_assert(std::is_same_v<decltype(createArray<double, 3>(3)), std::array<double, 3>>);
 static_assert(noexcept(createArray<double, 3>(3)));
 static_assert(!noexcept(createArray<double>(3)));
+// Trivially copyable elements are copied without throwing; elements holding heap memory may fail
+// to allocate.
+static_assert(noexcept(createArray<std::array<double, 2>, 3>(3)));
+static_assert(!noexcept(createArray<std::vector<double>, 3>(3)));
 
 // Both kinds of storage are built in constant expressions; a fixed N ignores n.
 static_assert(createArray<double>(4, 1.5).size() == 4);
