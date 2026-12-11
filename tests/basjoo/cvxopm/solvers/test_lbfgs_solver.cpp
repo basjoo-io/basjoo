@@ -32,18 +32,21 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-owning-memory,readability-inconsistent-declaration-parameter-name)
 // Counts every global operator new of this binary, so that ZeroAllocationTest can check that
 // solve() allocates nothing for fixed-size parameters.
+// All six stay out of line: GCC on macOS may inline one of a pair but not the other, and then
+// takes free() of a pointer from operator new, or the converse, for a mismatch
+// (-Wmismatched-new-delete).
 namespace {
 std::size_t g_num_news{0};
 } // namespace
 
-auto operator new(std::size_t size) -> void* {
+[[gnu::noinline]] auto operator new(std::size_t size) -> void* {
     ++g_num_news;
     if (void* ptr{std::malloc(size)}; ptr != nullptr) {
         return ptr;
     }
     throw std::bad_alloc();
 }
-auto operator new(std::size_t size, std::align_val_t align) -> void* {
+[[gnu::noinline]] auto operator new(std::size_t size, std::align_val_t align) -> void* {
     ++g_num_news;
     const auto alignment{static_cast<std::size_t>(align)};
 #ifdef _MSC_VER
@@ -56,18 +59,20 @@ auto operator new(std::size_t size, std::align_val_t align) -> void* {
     }
     throw std::bad_alloc();
 }
-auto operator delete(void* ptr) noexcept -> void { std::free(ptr); }
-auto operator delete(void* ptr, [[maybe_unused]] std::size_t size) noexcept -> void {
+[[gnu::noinline]] auto operator delete(void* ptr) noexcept -> void { std::free(ptr); }
+[[gnu::noinline]] auto operator delete(void* ptr, [[maybe_unused]] std::size_t size) noexcept
+    -> void {
     std::free(ptr);
 }
-auto operator delete(void* ptr, [[maybe_unused]] std::align_val_t align) noexcept -> void {
+[[gnu::noinline]] auto operator delete(void* ptr, [[maybe_unused]] std::align_val_t align) noexcept
+    -> void {
 #ifdef _MSC_VER
     _aligned_free(ptr);
 #else
     std::free(ptr);
 #endif
 }
-auto operator delete(
+[[gnu::noinline]] auto operator delete(
     void* ptr, [[maybe_unused]] std::size_t size, [[maybe_unused]] std::align_val_t align
 ) noexcept -> void {
     ::operator delete(ptr, align);
