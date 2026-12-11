@@ -28,6 +28,13 @@ if is_mode("release", "releasedbg") then
     set_optimize("faster")
 end
 
+-- mode.minsizerel hides the symbols of shared libraries too, which mode.release leaves alone. GCC
+-- caps the visibility of a template instantiated in a library (OsqpProblem<pmr::Vector<double>>)
+-- at that of its arguments, so the library would export none of it. Keep them visible, as CMake does.
+if is_mode("minsizerel") and is_kind("shared") then
+    set_symbols("none")
+end
+
 set_languages("c23", "cxx23")
 set_encodings("utf-8")
 set_warnings("more", "error")
