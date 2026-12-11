@@ -50,8 +50,5 @@ __pycache__/
 # Claude Code local settings (personal overrides)
 /.claude/settings.local.json
 
-# Cursor local configuration
-/.cursor/mcp.json
-
 # Force Include Developer Files
-/!developers/**
+!/developers/**
