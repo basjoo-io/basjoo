@@ -54,6 +54,8 @@ xmake f -m release && xmake build && xmake test
 
 devcontainer 中必须使用 `--system-site-packages`：ROS 2 的 pytest 插件会导入系统安装的包。
 
+在 Windows 上需开启开发者模式，并以 `git clone -c core.symlinks=true ...` 克隆：`pyproject.toml` 与 `.claude/rules` 是符号链接。
+
 ### 构建选项
 
 | CMake                       | xmake                        | 默认值     | 说明                                    |
@@ -156,7 +158,7 @@ const auto [result, info] = solver.solve(problem, Param{-1.0, 1.0});
 
 ## 参与贡献
 
-面向开发者与编码代理的约定见 [`AGENTS.md`](AGENTS.md) 与 [`.claude/rules/`](.claude/rules)。每次改动都需同步 CMake 与 xmake、补充测试，并使用 `clang-format` / `ruff format` 格式化。
+面向开发者与编码代理的约定见 [`AGENTS.md`](AGENTS.md) 与 [`.github/instructions/`](.github/instructions)。每次改动都需同步 CMake 与 xmake、补充测试，并使用 `clang-format` / `ruff format` 格式化。
 
 ## 许可证
 

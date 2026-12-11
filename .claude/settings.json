@@ -3,10 +3,7 @@
   "permissions": {
     "allow": [
       "Bash(cmake:*)",
-      "Bash(cmake --preset:*)",
-      "Bash(cmake --build:*)",
       "Bash(ctest:*)",
-      "Bash(ctest --preset:*)",
       "Bash(xmake:*)",
       "Bash(ninja:*)",
       "Bash(make:*)",
@@ -65,8 +62,8 @@
       {
         "hooks": [
           {
-            "type": "prompt",
-            "prompt": "Before compacting, ensure the summary preserves: 1) The current build preset being used (linux-gcc-x64, linux-clang-x64, etc.) 2) Any specific test names or CMake targets being worked on 3) Any compilation errors or warnings being debugged 4) The module context (common, math, cvxopm, bicycle) 5) Any file paths and line numbers relevant to the current task"
+            "type": "command",
+            "command": "echo 'Preserve in the summary: the build preset and build directory in use; the test targets and ctest regexes being run; compiler errors or warnings under investigation; the module being changed (common, math, cvxopm, bicycle, quadrotor); relevant file paths with line numbers; which verification levels (L0, L1, L2) ran and which were skipped.'"
           }
         ]
       }

@@ -187,7 +187,7 @@ struct BoxQpSolver final {
             held[worst] = Bound::NONE;
         }
         // Built in place and returned as it stands: a fixed param_type written element by element
-        // and then copied whole would stall the copy on GCC (see basjoo-numerics.md). The empty
+        // and then copied whole would stall the copy on GCC (see dense.instructions.md). The empty
         // vectors take settings.memory_resource, which saves the calls to
         // std::pmr::get_default_resource() their default constructor makes.
         std::pair<Result<param_type>, Info<value_type, index_type>> output{

@@ -54,6 +54,8 @@ xmake f -m release && xmake build && xmake test
 
 `--system-site-packages` is required in the devcontainer, where ROS 2 pytest plugins import system-installed packages.
 
+On Windows, turn on Developer Mode and clone with `git clone -c core.symlinks=true ...`: `pyproject.toml` and `.claude/rules` are symlinks.
+
 ### Options
 
 | CMake                       | xmake                        | Default    | Description                                       |
@@ -156,7 +158,7 @@ More usage lives in the tests under [`tests/basjoo/`](tests/basjoo), which mirro
 
 ## Contributing
 
-Conventions for humans and coding agents are in [`AGENTS.md`](AGENTS.md) and [`.claude/rules/`](.claude/rules). Every change keeps CMake and xmake in sync, adds tests, and is formatted with `clang-format` / `ruff format`.
+Conventions for humans and coding agents are in [`AGENTS.md`](AGENTS.md) and [`.github/instructions/`](.github/instructions). Every change keeps CMake and xmake in sync, adds tests, and is formatted with `clang-format` / `ruff format`.
 
 ## License
 
