@@ -18,6 +18,13 @@ target("test_math_chebyshev")
     add_deps("math_chebyshev", "math_utils")
 target_end()
 
+target("test_math_pentadiagonal_matrix")
+    add_rules("basjoo.cxx.test")
+    add_includedirs("../../../src")
+    add_files("test_pentadiagonal_matrix.cpp")
+    add_deps("common_array", "math_concepts", "math_pentadiagonal_matrix", "math_lu_dcmp", "math_matrix", "math_vec2", "math_vector")
+target_end()
+
 target("test_math_tridiagonal_matrix")
     add_rules("basjoo.cxx.test")
     add_includedirs("../../../src")
