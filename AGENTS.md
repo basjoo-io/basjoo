@@ -50,3 +50,4 @@ Run the cheapest level that covers the change, and say what you skipped. A test'
 - Keep diffs surgical: no unrequested features, abstractions, refactors or reformatting.
 - Mention unrelated dead code instead of deleting it; remove only what your change orphaned.
 - Decide how you will verify a change before making it.
+- For a task with several steps, keep short notes in `out/notes/` (Claude Code: `out/notes/$CLAUDE_CODE_SESSION_ID.md`, re-injected after compaction): files changed, errors under investigation with exact messages, decisions, next steps, failed attempts. Update them at each milestone.

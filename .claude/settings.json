@@ -63,7 +63,32 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo 'Preserve in the summary: the build preset and build directory in use; the test targets and ctest regexes being run; compiler errors or warnings under investigation; the module being changed (common, math, cvxopm, bicycle, quadrotor); relevant file paths with line numbers; which verification levels (L0, L1, L2) ran and which were skipped.'"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/compaction.py\" instructions"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/compaction.py\" state"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/compaction.py\" rules"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/compaction.py\" archive"
           }
         ]
       }
