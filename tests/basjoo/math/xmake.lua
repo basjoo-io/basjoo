@@ -29,7 +29,7 @@ target("test_math_tridiagonal_matrix")
     add_rules("basjoo.cxx.test")
     add_includedirs("../../../src")
     add_files("test_tridiagonal_matrix.cpp")
-    add_deps("common_array", "math_concepts", "math_tridiagonal_matrix", "math_lu_dcmp", "math_mat22", "math_matrix", "math_vec2", "math_vector")
+    add_deps("common_array", "math_concepts", "math_tridiagonal_matrix", "math_lu_dcmp", "math_matrix", "math_vec2", "math_vector")
 target_end()
 
 target("test_math_cubic_interpolation")

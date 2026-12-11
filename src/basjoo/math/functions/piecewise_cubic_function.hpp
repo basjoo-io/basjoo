@@ -185,7 +185,7 @@ class PiecewiseCubicFunction final {
             std::move(a_low), std::move(a_diag), std::move(a_up)
         };
 
-        A.solve(std::span{m_ddys});
+        m_ddys = A.template solve<value_type>(std::move(m_ddys));
     }
 
     template <
@@ -243,8 +243,8 @@ class PiecewiseCubicFunction final {
         std::vector<value_type, allocator_type> ds(size, get_allocator());
         std::vector<param_type, param_allocator_type> a_diag(size, get_allocator());
 
-        // The right-hand side is assembled in the first size elements of m_ddys, where it is
-        // solved for; the last element repeats the first.
+        // The right-hand side is assembled in the first size elements of m_ddys and solved for
+        // without the last one, which then repeats the first.
         hs[0] = m_ts[1] - m_ts[0];
         ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
         for (std::size_t i{1}; i < size; i++) {
@@ -261,8 +261,9 @@ class PiecewiseCubicFunction final {
             std::move(a_low), std::move(a_diag), std::move(hs)
         };
 
-        A.solve(std::span{m_ddys}.first(size));
-        m_ddys[size] = m_ddys[0];
+        m_ddys.pop_back();
+        m_ddys = A.template solve<value_type>(std::move(m_ddys));
+        m_ddys.push_back(m_ddys[0]);
     }
 
     [[using gnu: pure, flatten, leaf, hot]]

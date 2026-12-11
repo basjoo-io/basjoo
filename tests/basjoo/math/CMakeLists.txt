@@ -48,7 +48,6 @@ basjoo_cxx_test(
     math_concepts
     math_tridiagonal_matrix
     math_lu_dcmp
-    math_mat22
     math_matrix
     math_vec2
     math_vector
