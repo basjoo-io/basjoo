@@ -113,6 +113,40 @@ basjoo_cxx_test(
 
 basjoo_cxx_test(
   NAME
+    test_math_band_dcmp
+  SRCS
+    "test_band_dcmp.cpp"
+  DEPS
+    math_band_dcmp
+    math_band_matrix
+    math_concepts
+    math_lu_dcmp
+    math_mat33
+    math_matrix
+    math_vec2
+    math_vec3
+    math_vector
+)
+
+basjoo_cxx_test(
+  NAME
+    test_math_cyclic_band_dcmp
+  SRCS
+    "test_cyclic_band_dcmp.cpp"
+  DEPS
+    math_cyclic_band_dcmp
+    math_cyclic_band_matrix
+    math_concepts
+    math_lu_dcmp
+    math_mat33
+    math_matrix
+    math_vec2
+    math_vec3
+    math_vector
+)
+
+basjoo_cxx_test(
+  NAME
     test_math_qdldl_dcmp
   SRCS
     "test_qdldl_dcmp.cpp"

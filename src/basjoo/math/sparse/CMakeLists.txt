@@ -121,6 +121,28 @@ basjoo_cxx_library(
 
 basjoo_cxx_library(
   NAME
+    math_band_dcmp
+  HDRS
+    "band_dcmp.hpp"
+  DEPS
+    math_concepts
+    math_band_matrix
+)
+
+basjoo_cxx_library(
+  NAME
+    math_cyclic_band_dcmp
+  HDRS
+    "cyclic_band_dcmp.hpp"
+  DEPS
+    common_array
+    math_concepts
+    math_band_dcmp
+    math_cyclic_band_matrix
+)
+
+basjoo_cxx_library(
+  NAME
     math_qdldl_dcmp
   HDRS
     "qdldl_dcmp.hpp"

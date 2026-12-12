@@ -105,6 +105,20 @@ target("math_cyclic_band_matrix")
     end
 target_end()
 
+target("math_band_dcmp")
+    set_kind("headeronly")
+    add_includedirs("../../..")
+    add_headerfiles("band_dcmp.hpp")
+    add_deps("math_concepts", "math_band_matrix")
+target_end()
+
+target("math_cyclic_band_dcmp")
+    set_kind("headeronly")
+    add_includedirs("../../..")
+    add_headerfiles("cyclic_band_dcmp.hpp")
+    add_deps("common_array", "math_concepts", "math_band_dcmp", "math_cyclic_band_matrix")
+target_end()
+
 target("math_qdldl_dcmp")
     set_kind("headeronly")
     add_includedirs("../../..")
