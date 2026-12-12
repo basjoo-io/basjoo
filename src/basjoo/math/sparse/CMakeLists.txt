@@ -13,6 +13,7 @@ basjoo_cxx_library(
   HDRS
     "sparse_traits.hpp"
   DEPS
+    common_array
     math_concepts
     math_index_pair
 )
@@ -31,6 +32,8 @@ basjoo_cxx_library(
     math_coo_matrix
     math_csc_matrix
     math_csr_matrix
+    math_band_matrix
+    math_cyclic_band_matrix
 )
 
 basjoo_cxx_library(
@@ -92,6 +95,32 @@ basjoo_cxx_library(
 
 basjoo_cxx_library(
   NAME
+    math_band_matrix
+  HDRS
+    "band_matrix.hpp"
+  DEPS
+    common_array
+    zpp_bits
+    math_concepts
+    math_dok_matrix
+    math_sparse_traits
+)
+
+basjoo_cxx_library(
+  NAME
+    math_cyclic_band_matrix
+  HDRS
+    "cyclic_band_matrix.hpp"
+  DEPS
+    common_array
+    zpp_bits
+    math_concepts
+    math_dok_matrix
+    math_sparse_traits
+)
+
+basjoo_cxx_library(
+  NAME
     math_qdldl_dcmp
   HDRS
     "qdldl_dcmp.hpp"
@@ -102,7 +131,7 @@ basjoo_cxx_library(
 )
 
 if(BASJOO_USE_BOOST_UNORDERED)
-  set_property(TARGET math_sparse_traits math_index_pair math_dok_matrix math_lil_matrix math_coo_matrix math_csc_matrix math_csr_matrix
+  set_property(TARGET math_sparse_traits math_index_pair math_dok_matrix math_lil_matrix math_coo_matrix math_csc_matrix math_csr_matrix math_band_matrix math_cyclic_band_matrix
     APPEND PROPERTY
       INTERFACE_COMPILE_DEFINITIONS "BASJOO_USE_BOOST_UNORDERED=1"
   )

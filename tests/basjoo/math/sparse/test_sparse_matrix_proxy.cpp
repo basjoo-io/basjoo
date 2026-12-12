@@ -15,14 +15,18 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <span>
+#include <system_error>
 #include <utility>
 #include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/math/sparse/band_matrix.hpp"
 #include "basjoo/math/sparse/coo_matrix.hpp"
 #include "basjoo/math/sparse/csc_matrix.hpp"
 #include "basjoo/math/sparse/csr_matrix.hpp"
+#include "basjoo/math/sparse/cyclic_band_matrix.hpp"
 #include "basjoo/math/sparse/dok_matrix.hpp"
 #include "basjoo/math/sparse/lil_matrix.hpp"
 
@@ -198,7 +202,7 @@ TEST_CASE_TEMPLATE("out-of-range indices are ignored", T,
 // clang-format off
 TEST_CASE_TEMPLATE("a default or allocator-constructed matrix is 0 x 0", T,
     DokMatrix<double, int>, LilMatrix<double, int>, CooMatrix<double, int>, CscMatrix<double, int>,
-    CsrMatrix<double, int>) {
+    CsrMatrix<double, int>, BandMatrix<double, int>, CyclicBandMatrix<double, int>) {
     // clang-format on
     for (T matrix : {T{}, T(typename T::allocator_type{})}) {
         CHECK_EQ(matrix.nrows(), 0);
@@ -212,6 +216,72 @@ TEST_CASE_TEMPLATE("a default or allocator-constructed matrix is 0 x 0", T,
         CHECK_EQ(dok_matrix.nrows(), 0);
         CHECK_EQ(dok_matrix.ncols(), 0);
     }
+}
+
+TEST_CASE_TEMPLATE(
+    "band matrices go through the proxy and its archives", T, BandMatrix<double, int>,
+    CyclicBandMatrix<double, int>
+) {
+    T matrix(6, 6, 3);
+    matrix.updateCoeff(0, 1, 1.5);
+    matrix.updateCoeff(5, 5, 3775.0);
+    const SparseMatrixProxy<double, int> original{makeSparseMatrixProxy(matrix)};
+    CHECK_EQ(original->nrows(), 6);
+    CHECK_EQ(original->ncols(), 6);
+    CHECK_EQ(original->nnzs(), 2);
+    CHECK_EQ(original->coeff(0, 1), 1.5);
+    CHECK_EQ(original->operator[](5, 5), 3775.0);
+    CHECK_EQ(original->coeff(-1, 0), 0.0);
+
+    SparseMatrixProxy<double, int> copy{original};
+    copy->reserve(10);
+    copy->compress();
+    copy->resize(7, 7);
+    copy->updateCoeff(6, 6, 9.0);
+    CHECK_EQ(copy->nnzs(), 3);
+    CHECK_EQ(original->nrows(), 6);
+    copy->clear();
+    CHECK_EQ(copy->nnzs(), 0);
+    CHECK_EQ(original->nnzs(), 2);
+
+    const auto check_archive{[&original](auto& self) {
+        auto [data, out] = zpp::bits::data_out();
+        out(self).or_throw();
+        // An archive replaces the matrix, whatever its type.
+        SparseMatrixProxy<double, int> read{makeSparseMatrixProxy(DokMatrix<double, int>(1, 1))};
+        zpp::bits::in(data)(read).or_throw();
+        CHECK(proxy_typeid(*read) == proxy_typeid(*original));
+        CHECK_EQ(read->nrows(), 6);
+        CHECK_EQ(read->ncols(), 6);
+        CHECK_EQ(read->nnzs(), 2);
+        CHECK_EQ(read->coeff(0, 1), 1.5);
+        CHECK_EQ(read->coeff(5, 5), 3775.0);
+    }};
+    check_archive(original);
+    SparseMatrixProxy<double, int> writable{original};
+    check_archive(writable);
+}
+
+// The archive knows the fully dynamic band matrices on the default allocator only.
+// clang-format off
+TEST_CASE_TEMPLATE("other band matrices go through the proxy, but not its archives", T,
+    BandMatrix<double, int, std::dynamic_extent, std::dynamic_extent, 3>,
+    BandMatrix<double, int, 6, 6, 3>, pmr::BandMatrix<double, int>,
+    CyclicBandMatrix<double, int, std::dynamic_extent, std::dynamic_extent, 3>,
+    CyclicBandMatrix<double, int, 6, 6>, pmr::CyclicBandMatrix<double, int>) {
+    // clang-format on
+    T matrix(6, 6, 3);
+    matrix.updateCoeff(0, 1, 1.5);
+    SparseMatrixProxy<double, int> proxy{makeSparseMatrixProxy(matrix)};
+    proxy->updateCoeff(5, 5, 3775.0);
+    CHECK_EQ(proxy->nnzs(), 2);
+    CHECK_EQ(proxy->coeff(0, 1), 1.5);
+    CHECK_EQ(proxy->coeff(5, 5), 3775.0);
+
+    auto [data, out] = zpp::bits::data_out();
+    CHECK(out(proxy) == std::errc::invalid_argument);
+    CHECK(out(std::as_const(proxy)) == std::errc::invalid_argument);
+    CHECK(zpp::bits::success(out(matrix)));
 }
 
 } // namespace basjoo::math

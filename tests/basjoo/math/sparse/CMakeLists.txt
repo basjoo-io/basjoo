@@ -10,6 +10,8 @@ basjoo_cxx_test(
     math_coo_matrix
     math_csc_matrix
     math_csr_matrix
+    math_band_matrix
+    math_cyclic_band_matrix
 )
 
 basjoo_cxx_test(
@@ -75,6 +77,38 @@ basjoo_cxx_test(
     math_lil_matrix
     math_coo_matrix
     math_csc_matrix
+)
+
+basjoo_cxx_test(
+  NAME
+    test_math_band_matrix
+  SRCS
+    "test_band_matrix.cpp"
+  DEPS
+    math_band_matrix
+    math_concepts
+    math_dok_matrix
+    math_lil_matrix
+    math_coo_matrix
+    math_csc_matrix
+    math_csr_matrix
+    math_matrix
+)
+
+basjoo_cxx_test(
+  NAME
+    test_math_cyclic_band_matrix
+  SRCS
+    "test_cyclic_band_matrix.cpp"
+  DEPS
+    math_cyclic_band_matrix
+    math_concepts
+    math_dok_matrix
+    math_lil_matrix
+    math_coo_matrix
+    math_csc_matrix
+    math_csr_matrix
+    math_matrix
 )
 
 basjoo_cxx_test(

@@ -13,8 +13,11 @@
 #pragma once
 
 #include <concepts>
+#include <cstddef>
+#include <mdspan>
 #include <memory>
 #include <memory_resource>
+#include <span>
 
 #ifndef BASJOO_USE_BOOST_UNORDERED
 #include <unordered_map>
@@ -22,6 +25,7 @@
 #include "boost/unordered/unordered_flat_map.hpp"
 #endif
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/sparse/index_pair.hpp"
 
@@ -42,6 +46,25 @@ class CscMatrix;
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class CsrMatrix;
 
+// The rows and columns are either both fixed or both dynamic. The bands are centered on the main
+// diagonal, so their number is odd; so is std::dynamic_extent.
+template <
+    ScalarArithmetic Scalar, std::integral Index, std::size_t NRows = std::dynamic_extent,
+    std::size_t NCols = std::dynamic_extent, std::size_t NBands = std::dynamic_extent,
+    Allocatory Alloc = std::allocator<Scalar>>
+    requires((NRows == std::dynamic_extent) == (NCols == std::dynamic_extent)) && (NBands % 2 == 1)
+class BandMatrix;
+
+// Square, with at least NBands - 1 rows: in exactly that many, the two outermost bands already
+// meet.
+template <
+    ScalarArithmetic Scalar, std::integral Index, std::size_t NRows = std::dynamic_extent,
+    std::size_t NCols = std::dynamic_extent, std::size_t NBands = std::dynamic_extent,
+    Allocatory Alloc = std::allocator<Scalar>>
+    requires(NRows == NCols) && (NBands % 2 == 1) &&
+            (NBands == std::dynamic_extent || NRows >= NBands - 1)
+class CyclicBandMatrix;
+
 namespace pmr {
 
 template <ScalarArithmetic Scalar, std::integral Index>
@@ -58,6 +81,18 @@ using CscMatrix = ::basjoo::math::CscMatrix<Scalar, Index, std::pmr::polymorphic
 
 template <ScalarArithmetic Scalar, std::integral Index>
 using CsrMatrix = ::basjoo::math::CsrMatrix<Scalar, Index, std::pmr::polymorphic_allocator<Scalar>>;
+
+template <
+    ScalarArithmetic Scalar, std::integral Index, std::size_t NRows = std::dynamic_extent,
+    std::size_t NCols = std::dynamic_extent, std::size_t NBands = std::dynamic_extent>
+using BandMatrix = ::basjoo::math::BandMatrix<
+    Scalar, Index, NRows, NCols, NBands, std::pmr::polymorphic_allocator<Scalar>>;
+
+template <
+    ScalarArithmetic Scalar, std::integral Index, std::size_t NRows = std::dynamic_extent,
+    std::size_t NCols = std::dynamic_extent, std::size_t NBands = std::dynamic_extent>
+using CyclicBandMatrix = ::basjoo::math::CyclicBandMatrix<
+    Scalar, Index, NRows, NCols, NBands, std::pmr::polymorphic_allocator<Scalar>>;
 
 } // namespace pmr
 
@@ -175,6 +210,44 @@ struct SparseTraits<CsrMatrix<Scalar, Index, Alloc>> final {
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using allocator_type = Alloc;
+};
+
+template <
+    ScalarArithmetic Scalar, std::integral Index, std::size_t NRows, std::size_t NCols,
+    std::size_t NBands, Allocatory Alloc>
+struct SparseTraits<BandMatrix<Scalar, Index, NRows, NCols, NBands, Alloc>> final {
+    using value_type = Scalar;
+    using index_type = Index;
+    using reference = value_type&;
+    using const_reference = const value_type&;
+    using size_type = std::size_t;
+    using difference_type = std::ptrdiff_t;
+    using allocator_type = Alloc;
+    using extents_type = std::extents<size_type, NRows, NCols, NBands>;
+    using storage_type = ::basjoo::common::Array<
+        value_type,
+        NCols == std::dynamic_extent || NBands == std::dynamic_extent ? std::dynamic_extent
+                                                                      : NCols * NBands,
+        allocator_type>;
+};
+
+template <
+    ScalarArithmetic Scalar, std::integral Index, std::size_t NRows, std::size_t NCols,
+    std::size_t NBands, Allocatory Alloc>
+struct SparseTraits<CyclicBandMatrix<Scalar, Index, NRows, NCols, NBands, Alloc>> final {
+    using value_type = Scalar;
+    using index_type = Index;
+    using reference = value_type&;
+    using const_reference = const value_type&;
+    using size_type = std::size_t;
+    using difference_type = std::ptrdiff_t;
+    using allocator_type = Alloc;
+    using extents_type = std::extents<size_type, NRows, NCols, NBands>;
+    using storage_type = ::basjoo::common::Array<
+        value_type,
+        NCols == std::dynamic_extent || NBands == std::dynamic_extent ? std::dynamic_extent
+                                                                      : NCols * NBands,
+        allocator_type>;
 };
 
 } // namespace basjoo::math

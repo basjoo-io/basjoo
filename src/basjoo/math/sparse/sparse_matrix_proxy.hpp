@@ -21,9 +21,11 @@
 #include "zpp_bits.h"
 
 #include "basjoo/math/concepts.hpp"
+#include "basjoo/math/sparse/band_matrix.hpp"
 #include "basjoo/math/sparse/coo_matrix.hpp"
 #include "basjoo/math/sparse/csc_matrix.hpp"
 #include "basjoo/math/sparse/csr_matrix.hpp"
+#include "basjoo/math/sparse/cyclic_band_matrix.hpp"
 #include "basjoo/math/sparse/dok_matrix.hpp"
 #include "basjoo/math/sparse/lil_matrix.hpp"
 
@@ -69,7 +71,9 @@ enum class SparseMatrixProxyTag : std::uint8_t {
     LIL,
     COO,
     CSC,
-    CSR
+    CSR,
+    BAND,
+    CYCLIC_BAND
 };
 
 template <ScalarArithmetic Scalar, std::integral Index>
@@ -110,9 +114,24 @@ constexpr auto serialize(auto& archive, const pro::proxy<SparseMatrixFacade<Scal
         }
         return archive(*sparse_matrix);
     }
+    if (const auto* sparse_matrix = proxy_cast<BandMatrix<Scalar, Index>>(&*self)) {
+        if (auto result = archive(SparseMatrixProxyTag::BAND); zpp::bits::failure(result))
+            [[unlikely]] {
+            return result;
+        }
+        return archive(*sparse_matrix);
+    }
+    if (const auto* sparse_matrix = proxy_cast<CyclicBandMatrix<Scalar, Index>>(&*self)) {
+        if (auto result = archive(SparseMatrixProxyTag::CYCLIC_BAND); zpp::bits::failure(result))
+            [[unlikely]] {
+            return result;
+        }
+        return archive(*sparse_matrix);
+    }
     return std::errc::invalid_argument;
 }
 
+// NOLINTBEGIN(readability-function-cognitive-complexity)
 template <ScalarArithmetic Scalar, std::integral Index>
 constexpr auto serialize(auto& archive, pro::proxy<SparseMatrixFacade<Scalar, Index>>& self)
     -> zpp::bits::errc {
@@ -149,6 +168,20 @@ constexpr auto serialize(auto& archive, pro::proxy<SparseMatrixFacade<Scalar, In
         if (auto* sparse_matrix = proxy_cast<CsrMatrix<Scalar, Index>>(&*self)) {
             if (auto result = archive(SparseMatrixProxyTag::CSR); zpp::bits::failure(result))
                 [[unlikely]] {
+                return result;
+            }
+            return archive(*sparse_matrix);
+        }
+        if (auto* sparse_matrix = proxy_cast<BandMatrix<Scalar, Index>>(&*self)) {
+            if (auto result = archive(SparseMatrixProxyTag::BAND); zpp::bits::failure(result))
+                [[unlikely]] {
+                return result;
+            }
+            return archive(*sparse_matrix);
+        }
+        if (auto* sparse_matrix = proxy_cast<CyclicBandMatrix<Scalar, Index>>(&*self)) {
+            if (auto result = archive(SparseMatrixProxyTag::CYCLIC_BAND);
+                zpp::bits::failure(result)) [[unlikely]] {
                 return result;
             }
             return archive(*sparse_matrix);
@@ -200,10 +233,27 @@ constexpr auto serialize(auto& archive, pro::proxy<SparseMatrixFacade<Scalar, In
             self = pro::make_proxy<SparseMatrixFacade<Scalar, Index>>(std::move(sparse_matrix));
             return {};
         }
+        case SparseMatrixProxyTag::BAND: {
+            BandMatrix<Scalar, Index> sparse_matrix{};
+            if (auto result = archive(sparse_matrix); zpp::bits::failure(result)) [[unlikely]] {
+                return result;
+            }
+            self = pro::make_proxy<SparseMatrixFacade<Scalar, Index>>(std::move(sparse_matrix));
+            return {};
+        }
+        case SparseMatrixProxyTag::CYCLIC_BAND: {
+            CyclicBandMatrix<Scalar, Index> sparse_matrix{};
+            if (auto result = archive(sparse_matrix); zpp::bits::failure(result)) [[unlikely]] {
+                return result;
+            }
+            self = pro::make_proxy<SparseMatrixFacade<Scalar, Index>>(std::move(sparse_matrix));
+            return {};
+        }
         }
         return std::errc::invalid_argument;
     }
 }
+// NOLINTEND(readability-function-cognitive-complexity)
 
 } // namespace detail
 
