@@ -39,7 +39,10 @@ basjoo_cxx_library(
     math_concepts
     math_dense_formatter
     math_cubic_interpolation
-    math_tridiagonal_matrix
+    math_band_dcmp
+    math_band_matrix
+    math_cyclic_band_dcmp
+    math_cyclic_band_matrix
     math_utils
     math_vec2
     math_vec3
@@ -57,7 +60,10 @@ basjoo_cxx_library(
     zpp_bits
     math_concepts
     math_dense_formatter
-    math_pentadiagonal_matrix
+    math_band_dcmp
+    math_band_matrix
+    math_cyclic_band_dcmp
+    math_cyclic_band_matrix
     math_quintic_interpolation
     math_utils
     math_vec2

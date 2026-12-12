@@ -35,7 +35,10 @@
 #include "basjoo/math/dense/vec3.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/functions/boundary_mode.hpp"
-#include "basjoo/math/tridiagonal_matrix.hpp"
+#include "basjoo/math/sparse/band_dcmp.hpp"
+#include "basjoo/math/sparse/band_matrix.hpp"
+#include "basjoo/math/sparse/cyclic_band_dcmp.hpp"
+#include "basjoo/math/sparse/cyclic_band_matrix.hpp"
 #include "basjoo/math/utils.hpp"
 
 namespace basjoo::math {
@@ -144,48 +147,49 @@ class PiecewiseCubicFunction final {
             );
         }
 #endif
+        using matrix_type = BandMatrix<
+            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 3,
+            param_allocator_type>;
         const size_type size{m_ts.size()};
         std::vector<param_type, param_allocator_type> hs(size - 1, get_allocator());
         std::vector<value_type, allocator_type> ds(size - 1, get_allocator());
-        std::vector<param_type, param_allocator_type> a_diag(size, get_allocator());
+        matrix_type A(size, size, get_allocator());
 
-        // The right-hand side is assembled in m_ddys, where it is solved for.
+        // The right-hand side is assembled in m_ddys, where it is solved for. Row i of A is
+        // hs[i - 1], 2 (hs[i - 1] + hs[i]), hs[i], and column i reads the same.
         hs[0] = m_ts[1] - m_ts[0];
         ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
         for (size_type i{1}; i < size - 1; i++) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
-            a_diag[i] = (hs[i] + hs[i - 1]) * 2.0;
+            const auto a{A.col(i)};
+            a[0] = hs[i - 1];
+            a[1] = (hs[i] + hs[i - 1]) * 2.0;
+            a[2] = hs[i];
             m_ddys[i] = (ds[i] - ds[i - 1]) * 6.0;
         }
+        A.updateCoeff(1, 0, hs[0]);
+        A.updateCoeff(size - 2, size - 1, hs[size - 2]);
 
-        std::vector<param_type, param_allocator_type> a_low(hs, get_allocator());
-        std::vector<param_type, param_allocator_type> a_up(hs, get_allocator());
-
+        // Rows 0 and size - 1 are the boundary conditions.
+        A.updateCoeff(0, 0, 1.0);
         if (b0.order == 2) {
-            a_diag[0] = 1.0;
-            a_up[0] = 0.0;
+            A.updateCoeff(0, 1, 0.0);
             m_ddys[0] = b0.derivative;
         } else {
-            a_diag[0] = 1.0;
-            a_up[0] = 0.5;
+            A.updateCoeff(0, 1, 0.5);
             m_ddys[0] = (ds[0] - b0.derivative) * 3.0 / hs[0];
         }
+        A.updateCoeff(size - 1, size - 1, 1.0);
         if (bf.order == 2) {
-            a_diag[size - 1] = 1.0;
-            a_low[size - 2] = 0.0;
+            A.updateCoeff(size - 1, size - 2, 0.0);
             m_ddys[size - 1] = bf.derivative;
         } else {
-            a_diag[size - 1] = 1.0;
-            a_low[size - 2] = 0.5;
+            A.updateCoeff(size - 1, size - 2, 0.5);
             m_ddys[size - 1] = (bf.derivative - ds[size - 2]) * 3.0 / hs[size - 2];
         }
 
-        const TridiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
-            std::move(a_low), std::move(a_diag), std::move(a_up)
-        };
-
-        m_ddys = A.template solve<value_type>(std::move(m_ddys));
+        m_ddys = BandDcmp<matrix_type>(std::move(A)).solve(std::move(m_ddys));
     }
 
     template <
@@ -238,31 +242,32 @@ class PiecewiseCubicFunction final {
             );
         }
 #endif
+        using matrix_type = CyclicBandMatrix<
+            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 3,
+            param_allocator_type>;
         const std::size_t size{m_ts.size() - 1};
         std::vector<param_type, param_allocator_type> hs(size, get_allocator());
         std::vector<value_type, allocator_type> ds(size, get_allocator());
-        std::vector<param_type, param_allocator_type> a_diag(size, get_allocator());
+        matrix_type A(size, size, get_allocator());
 
         // The right-hand side is assembled in the first size elements of m_ddys and solved for
-        // without the last one, which then repeats the first.
-        hs[0] = m_ts[1] - m_ts[0];
-        ds[0] = (m_ys[1] - m_ys[0]) / hs[0];
-        for (std::size_t i{1}; i < size; i++) {
+        // without the last one, which then repeats the first. Row i of A is hs[i - 1],
+        // 2 (hs[i - 1] + hs[i]), hs[i], and column i reads the same, wrapping around.
+        for (std::size_t i{0}; i < size; i++) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
-            a_diag[i] = (hs[i] + hs[i - 1]) * 2.0;
-            m_ddys[i] = (ds[i] - ds[i - 1]) * 6.0;
         }
-        a_diag[0] = (hs[0] + hs[size - 1]) * 2.0;
-        m_ddys[0] = (ds[0] - ds[size - 1]) * 6.0;
-
-        std::vector<param_type, param_allocator_type> a_low(hs, get_allocator());
-        const CyclicTridiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
-            std::move(a_low), std::move(a_diag), std::move(hs)
-        };
+        for (std::size_t i{0}; i < size; i++) {
+            const std::size_t im{i == 0 ? size - 1 : i - 1};
+            const auto a{A.col(i)};
+            a[0] = hs[im];
+            a[1] = (hs[i] + hs[im]) * 2.0;
+            a[2] = hs[i];
+            m_ddys[i] = (ds[i] - ds[im]) * 6.0;
+        }
 
         m_ddys.pop_back();
-        m_ddys = A.template solve<value_type>(std::move(m_ddys));
+        m_ddys = CyclicBandDcmp<matrix_type>(std::move(A)).solve(std::move(m_ddys));
         m_ddys.push_back(m_ddys[0]);
     }
 

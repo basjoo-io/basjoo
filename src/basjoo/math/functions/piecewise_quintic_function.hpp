@@ -32,8 +32,11 @@
 #include "basjoo/math/dense/vec3.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/functions/boundary_mode.hpp"
-#include "basjoo/math/pentadiagonal_matrix.hpp"
 #include "basjoo/math/quintic_interpolation.hpp"
+#include "basjoo/math/sparse/band_dcmp.hpp"
+#include "basjoo/math/sparse/band_matrix.hpp"
+#include "basjoo/math/sparse/cyclic_band_dcmp.hpp"
+#include "basjoo/math/sparse/cyclic_band_matrix.hpp"
 #include "basjoo/math/utils.hpp"
 
 namespace basjoo::math {
@@ -212,24 +215,15 @@ class PiecewiseQuinticFunction final {
         // 7 h_0^2 / 60 when y' is prescribed at the start, so that no leading pivot vanishes (a
         // (1, 4) start would with h_0^2 / 6, a (3, 4) one with 7 h_0^2 / 60). Rows 0, 1 and
         // 2 size - 2, 2 size - 1 are the boundary conditions.
+        using matrix_type = BandMatrix<
+            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 5,
+            param_allocator_type>;
         const size_type size{m_ts.size()};
         const size_type dim{size * 2};
         std::vector<param_type, param_allocator_type> hs(size - 1, get_allocator());
         std::vector<value_type, allocator_type> ds(size - 1, get_allocator());
         std::vector<param_type, param_allocator_type> cs(size, param_type{0.0}, get_allocator());
-        std::vector<param_type, param_allocator_type> a_low2(
-            dim - 2, param_type{0.0}, get_allocator()
-        );
-        std::vector<param_type, param_allocator_type> a_low1(
-            dim - 1, param_type{0.0}, get_allocator()
-        );
-        std::vector<param_type, param_allocator_type> a_diag(dim, param_type{0.0}, get_allocator());
-        std::vector<param_type, param_allocator_type> a_up1(
-            dim - 1, param_type{0.0}, get_allocator()
-        );
-        std::vector<param_type, param_allocator_type> a_up2(
-            dim - 2, param_type{0.0}, get_allocator()
-        );
+        matrix_type A(dim, dim, get_allocator());
         std::vector<value_type, allocator_type> b(dim, value_type{0.0}, get_allocator());
 
         for (size_type i{0}; i < size - 1; ++i) {
@@ -244,17 +238,19 @@ class PiecewiseQuinticFunction final {
             const param_type g{hs[i - 1]};
             const param_type h{hs[i]};
             const param_type e = g * 3.0 + h * 2.0 + g * g / h;
-            a_low2[i * 2 - 2] = -(6.0 / g);
-            a_low1[i * 2 - 1] = g - cs[i - 1] * 6.0 / g;
-            a_diag[i * 2] = 6.0 / g + 6.0 / h;
-            a_up1[i * 2] = cs[i] * (6.0 / g + 6.0 / h) + (g + h) * 2.0;
-            a_up2[i * 2] = -(6.0 / h);
-            a_low2[i * 2 - 1] = g * g * g / 20.0;
-            a_low1[i * 2] = e;
-            a_diag[i * 2 + 1] =
-                cs[i] * e + g * g * g / 5.0 + g * g * h / 3.0 - h * h * h * (2.0 / 15.0);
-            a_up1[i * 2 + 1] = h - g * g / h;
-            a_up2[i * 2 + 1] = h * h * h / 20.0;
+            A.updateCoeff(i * 2, i * 2 - 2, -(6.0 / g));
+            A.updateCoeff(i * 2, i * 2 - 1, g - cs[i - 1] * 6.0 / g);
+            A.updateCoeff(i * 2, i * 2, 6.0 / g + 6.0 / h);
+            A.updateCoeff(i * 2, i * 2 + 1, cs[i] * (6.0 / g + 6.0 / h) + (g + h) * 2.0);
+            A.updateCoeff(i * 2, i * 2 + 2, -(6.0 / h));
+            A.updateCoeff(i * 2 + 1, i * 2 - 1, g * g * g / 20.0);
+            A.updateCoeff(i * 2 + 1, i * 2, e);
+            A.updateCoeff(
+                i * 2 + 1, i * 2 + 1,
+                cs[i] * e + g * g * g / 5.0 + g * g * h / 3.0 - h * h * h * (2.0 / 15.0)
+            );
+            A.updateCoeff(i * 2 + 1, i * 2 + 2, h - g * g / h);
+            A.updateCoeff(i * 2 + 1, i * 2 + 3, h * h * h / 20.0);
             b[i * 2 + 1] = (ds[i] - ds[i - 1]) * 6.0;
         }
 
@@ -262,49 +258,49 @@ class PiecewiseQuinticFunction final {
         const param_type h0{hs[0]};
         const param_type h0_sqr{h0 * h0};
         if (b0[0].order == 1 && b0[1].order == 2) {
-            a_diag[0] = 1.0;
+            A.updateCoeff(0, 0, 1.0);
             b[0] = b0[1].derivative;
-            a_low1[0] = -15.0 / h0_sqr;
-            a_diag[1] = 1.0;
-            a_up1[1] = -7.5 / h0_sqr;
-            a_up2[1] = -7.5 * cs[1] / h0_sqr + 0.875;
+            A.updateCoeff(1, 0, -15.0 / h0_sqr);
+            A.updateCoeff(1, 1, 1.0);
+            A.updateCoeff(1, 2, -7.5 / h0_sqr);
+            A.updateCoeff(1, 3, -7.5 * cs[1] / h0_sqr + 0.875);
             b[1] = (b0[0].derivative - ds[0]) / (h0_sqr * h0) * 45.0;
         } else if (b0[0].order == 2 && b0[1].order == 4) {
-            a_diag[0] = 1.0;
+            A.updateCoeff(0, 0, 1.0);
             b[0] = b0[0].derivative;
-            a_diag[1] = 1.0;
+            A.updateCoeff(1, 1, 1.0);
             b[1] = b0[1].derivative;
         } else if (b0[0].order == 1 && b0[1].order == 3) {
-            a_diag[0] = 1.0;
-            a_up1[0] = -h0_sqr / 15.0;
-            a_up2[0] = 0.5;
+            A.updateCoeff(0, 0, 1.0);
+            A.updateCoeff(0, 1, -h0_sqr / 15.0);
+            A.updateCoeff(0, 2, 0.5);
             b[0] = (ds[0] - b0[0].derivative) / h0 * 3.0;
-            a_low1[0] = 3.0 / h0_sqr;
-            a_diag[1] = 1.0;
-            a_up1[1] = -3.0 / h0_sqr;
-            a_up2[1] = -3.0 * cs[1] / h0_sqr + 0.5;
+            A.updateCoeff(1, 0, 3.0 / h0_sqr);
+            A.updateCoeff(1, 1, 1.0);
+            A.updateCoeff(1, 2, -3.0 / h0_sqr);
+            A.updateCoeff(1, 3, -3.0 * cs[1] / h0_sqr + 0.5);
             b[1] = -(b0[1].derivative / h0 * 3.0);
         } else if (b0[0].order == 2 && b0[1].order == 3) {
-            a_diag[0] = 1.0;
+            A.updateCoeff(0, 0, 1.0);
             b[0] = b0[0].derivative;
-            a_low1[0] = 3.0 / h0_sqr;
-            a_diag[1] = 1.0;
-            a_up1[1] = -3.0 / h0_sqr;
-            a_up2[1] = -3.0 * cs[1] / h0_sqr + 0.5;
+            A.updateCoeff(1, 0, 3.0 / h0_sqr);
+            A.updateCoeff(1, 1, 1.0);
+            A.updateCoeff(1, 2, -3.0 / h0_sqr);
+            A.updateCoeff(1, 3, -3.0 * cs[1] / h0_sqr + 0.5);
             b[1] = -(b0[1].derivative / h0 * 3.0);
         } else if (b0[0].order == 3 && b0[1].order == 4) {
-            a_diag[0] = 1.0;
-            a_up1[0] = h0_sqr / 3.0;
-            a_up2[0] = -1.0;
+            A.updateCoeff(0, 0, 1.0);
+            A.updateCoeff(0, 1, h0_sqr / 3.0);
+            A.updateCoeff(0, 2, -1.0);
             b[0] = -b0[0].derivative * h0;
-            a_diag[1] = 1.0;
+            A.updateCoeff(1, 1, 1.0);
             b[1] = b0[1].derivative;
         } else {
-            a_diag[0] = 1.0;
-            a_up1[0] = -h0_sqr / 15.0;
-            a_up2[0] = 0.5;
+            A.updateCoeff(0, 0, 1.0);
+            A.updateCoeff(0, 1, -h0_sqr / 15.0);
+            A.updateCoeff(0, 2, 0.5);
             b[0] = (ds[0] - b0[0].derivative) / h0 * 3.0;
-            a_diag[1] = 1.0;
+            A.updateCoeff(1, 1, 1.0);
             b[1] = b0[1].derivative;
         }
 
@@ -320,63 +316,58 @@ class PiecewiseQuinticFunction final {
         const size_type p{dim - 2};
         const size_type q{dim - 1};
         if (bf[0].order == 1 && bf[1].order == 2) {
-            a_low2[p - 2] = -7.5 / hf_sqr;
-            a_low1[p - 1] = -7.5 * cp / hf_sqr + 0.875;
-            a_diag[p] = -15.0 / hf_sqr;
-            a_up1[p] = -15.0 * cq / hf_sqr + 1.0;
+            A.updateCoeff(p, p - 2, -7.5 / hf_sqr);
+            A.updateCoeff(p, p - 1, -7.5 * cp / hf_sqr + 0.875);
+            A.updateCoeff(p, p, -15.0 / hf_sqr);
+            A.updateCoeff(p, q, -15.0 * cq / hf_sqr + 1.0);
             b[p] = (ds[size - 2] - bf[0].derivative) / (hf_sqr * hf) * 45.0;
-            a_low1[q - 1] = 1.0;
-            a_diag[q] = cq;
+            A.updateCoeff(q, p, 1.0);
+            A.updateCoeff(q, q, cq);
             b[q] = bf[1].derivative;
         } else if (bf[0].order == 2 && bf[1].order == 4) {
-            a_diag[p] = 1.0;
-            a_up1[p] = cq;
+            A.updateCoeff(p, p, 1.0);
+            A.updateCoeff(p, q, cq);
             b[p] = bf[0].derivative;
-            a_diag[q] = 1.0;
+            A.updateCoeff(q, q, 1.0);
             b[q] = bf[1].derivative;
         } else if (bf[0].order == 1 && bf[1].order == 3) {
-            a_low2[p - 2] = 0.5;
-            a_low1[p - 1] = 0.5 * cp - hf_sqr * (7.0 / 120.0);
-            a_diag[p] = 1.0;
-            a_up1[p] = cq - hf_sqr / 15.0;
+            A.updateCoeff(p, p - 2, 0.5);
+            A.updateCoeff(p, p - 1, 0.5 * cp - hf_sqr * (7.0 / 120.0));
+            A.updateCoeff(p, p, 1.0);
+            A.updateCoeff(p, q, cq - hf_sqr / 15.0);
             b[p] = (bf[0].derivative - ds[size - 2]) / hf * 3.0;
-            a_low2[q - 2] = hf_sqr / 40.0;
-            a_low1[q - 1] = 1.5;
-            a_diag[q] = 1.5 * cq + hf_sqr / 10.0;
+            A.updateCoeff(q, q - 2, hf_sqr / 40.0);
+            A.updateCoeff(q, p, 1.5);
+            A.updateCoeff(q, q, 1.5 * cq + hf_sqr / 10.0);
             b[q] = (bf[0].derivative - ds[size - 2]) / hf * 3.0 + bf[1].derivative * hf * 0.5;
         } else if (bf[0].order == 2 && bf[1].order == 3) {
-            a_low2[p - 2] = -3.0 / hf_sqr;
-            a_low1[p - 1] = -3.0 * cp / hf_sqr + 0.5;
-            a_diag[p] = 6.0 / hf_sqr;
-            a_up1[p] = 6.0 * cq / hf_sqr + 1.0;
+            A.updateCoeff(p, p - 2, -3.0 / hf_sqr);
+            A.updateCoeff(p, p - 1, -3.0 * cp / hf_sqr + 0.5);
+            A.updateCoeff(p, p, 6.0 / hf_sqr);
+            A.updateCoeff(p, q, 6.0 * cq / hf_sqr + 1.0);
             b[p] = bf[1].derivative / hf * 3.0 + bf[0].derivative * 3.0 / hf_sqr;
-            a_low1[q - 1] = 1.0;
-            a_diag[q] = cq;
+            A.updateCoeff(q, p, 1.0);
+            A.updateCoeff(q, q, cq);
             b[q] = bf[0].derivative;
         } else if (bf[0].order == 3 && bf[1].order == 4) {
-            a_low2[p - 2] = -1.0;
-            a_low1[p - 1] = -cp + hf_sqr / 6.0;
-            a_diag[p] = 1.0;
-            a_up1[p] = cq + hf_sqr / 3.0;
+            A.updateCoeff(p, p - 2, -1.0);
+            A.updateCoeff(p, p - 1, -cp + hf_sqr / 6.0);
+            A.updateCoeff(p, p, 1.0);
+            A.updateCoeff(p, q, cq + hf_sqr / 3.0);
             b[p] = bf[0].derivative * hf;
-            a_diag[q] = 1.0;
+            A.updateCoeff(q, q, 1.0);
             b[q] = bf[1].derivative;
         } else {
-            a_low2[p - 2] = 0.5;
-            a_low1[p - 1] = 0.5 * cp - hf_sqr * (7.0 / 120.0);
-            a_diag[p] = 1.0;
-            a_up1[p] = cq - hf_sqr / 15.0;
+            A.updateCoeff(p, p - 2, 0.5);
+            A.updateCoeff(p, p - 1, 0.5 * cp - hf_sqr * (7.0 / 120.0));
+            A.updateCoeff(p, p, 1.0);
+            A.updateCoeff(p, q, cq - hf_sqr / 15.0);
             b[p] = (bf[0].derivative - ds[size - 2]) / hf * 3.0;
-            a_diag[q] = 1.0;
+            A.updateCoeff(q, q, 1.0);
             b[q] = bf[1].derivative;
         }
 
-        const PentadiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
-            std::move(a_low2), std::move(a_low1), std::move(a_diag), std::move(a_up1),
-            std::move(a_up2)
-        };
-
-        b = A.template solve<value_type>(std::move(b));
+        b = BandDcmp<matrix_type>(std::move(A)).solve(std::move(b));
         for (size_type i{0}; i < size; ++i) {
             m_ddys[i] = b[i * 2] + cs[i] * b[i * 2 + 1];
             m_d4ys[i] = b[i * 2 + 1];
@@ -434,52 +425,47 @@ class PiecewiseQuinticFunction final {
         }
 #endif
         // The unknowns and rows of the non-periodic system, with c_j = h_{j-1}^2 / 6 for every j:
-        // the last segment joins knot size - 1 to knot 0, and the bands wrap around.
+        // the last segment joins knot size - 1 to knot 0, and the bands wrap around. A is filled in
+        // by columns: those of knot j hold the rows 2 j - 2 to 2 j + 2 and 2 j - 1 to 2 j + 3, on
+        // either side of the knot and at its neighbors.
+        using matrix_type = CyclicBandMatrix<
+            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 5,
+            param_allocator_type>;
         const size_type size{m_ts.size() - 1};
         const size_type dim{size * 2};
         std::vector<param_type, param_allocator_type> hs(size, get_allocator());
         std::vector<value_type, allocator_type> ds(size, get_allocator());
         std::vector<param_type, param_allocator_type> cs(size, get_allocator());
-        std::vector<param_type, param_allocator_type> a_low2(dim, get_allocator());
-        std::vector<param_type, param_allocator_type> a_low1(dim, get_allocator());
-        std::vector<param_type, param_allocator_type> a_diag(dim, get_allocator());
-        std::vector<param_type, param_allocator_type> a_up1(dim, get_allocator());
-        std::vector<param_type, param_allocator_type> a_up2(dim, get_allocator());
+        matrix_type A(dim, dim, get_allocator());
         std::vector<value_type, allocator_type> b(dim, value_type{0.0}, get_allocator());
 
         for (size_type i{0}; i < size; ++i) {
             hs[i] = m_ts[i + 1] - m_ts[i];
             ds[i] = (m_ys[i + 1] - m_ys[i]) / hs[i];
         }
-        cs[0] = hs[size - 1] * hs[size - 1] / 6.0;
-        for (size_type j{1}; j < size; ++j) {
-            cs[j] = hs[j - 1] * hs[j - 1] / 6.0;
-        }
-        for (size_type i{0}; i < size; ++i) {
-            const size_type im{i == 0 ? size - 1 : i - 1};
-            const param_type g{hs[im]};
-            const param_type h{hs[i]};
+        for (size_type j{0}; j < size; ++j) {
+            const size_type jm{j == 0 ? size - 1 : j - 1};
+            const param_type f{hs[jm == 0 ? size - 1 : jm - 1]};
+            const param_type g{hs[jm]};
+            const param_type h{hs[j]};
             const param_type e = g * 3.0 + h * 2.0 + g * g / h;
-            a_low2[i == 0 ? dim - 2 : i * 2 - 2] = -(6.0 / g);
-            a_low1[i == 0 ? dim - 1 : i * 2 - 1] = g - cs[im] * 6.0 / g;
-            a_diag[i * 2] = 6.0 / g + 6.0 / h;
-            a_up1[i * 2] = cs[i] * (6.0 / g + 6.0 / h) + (g + h) * 2.0;
-            a_up2[i * 2] = -(6.0 / h);
-            a_low2[i == 0 ? dim - 1 : i * 2 - 1] = g * g * g / 20.0;
-            a_low1[i * 2] = e;
-            a_diag[i * 2 + 1] =
-                cs[i] * e + g * g * g / 5.0 + g * g * h / 3.0 - h * h * h * (2.0 / 15.0);
-            a_up1[i * 2 + 1] = h - g * g / h;
-            a_up2[i * 2 + 1] = h * h * h / 20.0;
-            b[i * 2 + 1] = (ds[i] - ds[im]) * 6.0;
+            cs[j] = g * g / 6.0;
+            const auto u{A.col(j * 2)};
+            u[0] = -(6.0 / g);
+            u[1] = g - f * f / g;
+            u[2] = 6.0 / g + 6.0 / h;
+            u[3] = e;
+            u[4] = -(6.0 / h);
+            const auto v{A.col(j * 2 + 1)};
+            v[0] = g * g * g / 20.0;
+            v[1] = cs[j] * (6.0 / g + 6.0 / h) + (g + h) * 2.0;
+            v[2] = cs[j] * e + g * g * g / 5.0 + g * g * h / 3.0 - h * h * h * (2.0 / 15.0);
+            v[3] = h - cs[j] * 6.0 / h;
+            v[4] = h * h * h / 20.0;
+            b[j * 2 + 1] = (ds[j] - ds[jm]) * 6.0;
         }
 
-        const CyclicPentadiagonalMatrix<param_type, std::dynamic_extent, param_allocator_type> A{
-            std::move(a_low2), std::move(a_low1), std::move(a_diag), std::move(a_up1),
-            std::move(a_up2)
-        };
-
-        b = A.template solve<value_type>(std::move(b));
+        b = CyclicBandDcmp<matrix_type>(std::move(A)).solve(std::move(b));
         for (size_type i{0}; i < size; ++i) {
             m_ddys[i] = b[i * 2] + cs[i] * b[i * 2 + 1];
             m_d4ys[i] = b[i * 2 + 1];
