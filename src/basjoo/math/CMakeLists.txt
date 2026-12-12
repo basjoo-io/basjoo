@@ -56,26 +56,6 @@ basjoo_cxx_library(
 
 basjoo_cxx_library(
   NAME
-    math_pentadiagonal_matrix
-  HDRS
-    "pentadiagonal_matrix.hpp"
-  DEPS
-    common_array
-    math_concepts
-)
-
-basjoo_cxx_library(
-  NAME
-    math_tridiagonal_matrix
-  HDRS
-    "tridiagonal_matrix.hpp"
-  DEPS
-    common_array
-    math_concepts
-)
-
-basjoo_cxx_library(
-  NAME
     math_utils
   HDRS
     "utils.hpp"

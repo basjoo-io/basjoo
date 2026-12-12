@@ -25,36 +25,6 @@ basjoo_cxx_test(
 
 basjoo_cxx_test(
   NAME
-    test_math_pentadiagonal_matrix
-  SRCS
-    "test_pentadiagonal_matrix.cpp"
-  DEPS
-    common_array
-    math_concepts
-    math_pentadiagonal_matrix
-    math_lu_dcmp
-    math_matrix
-    math_vec2
-    math_vector
-)
-
-basjoo_cxx_test(
-  NAME
-    test_math_tridiagonal_matrix
-  SRCS
-    "test_tridiagonal_matrix.cpp"
-  DEPS
-    common_array
-    math_concepts
-    math_tridiagonal_matrix
-    math_lu_dcmp
-    math_matrix
-    math_vec2
-    math_vector
-)
-
-basjoo_cxx_test(
-  NAME
     test_math_cubic_interpolation
   SRCS
     "test_cubic_interpolation.cpp"
