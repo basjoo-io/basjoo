@@ -305,4 +305,76 @@ struct isGeneralArithmetic final
 template <typename T>
 inline constexpr bool isGeneralArithmeticV = isGeneralArithmetic<T>::value;
 
+namespace detail {
+
+// The layout_type of T, void when it has none.
+template <typename T, typename = void>
+struct LayoutOf final {
+    using type = void;
+};
+
+template <typename T>
+struct LayoutOf<T, std::void_t<typename std::remove_cvref_t<T>::layout_type>> final {
+    using type = typename std::remove_cvref_t<T>::layout_type;
+};
+
+template <typename T>
+using LayoutOfT = typename LayoutOf<T>::type;
+
+} // namespace detail
+
+template <typename T, typename M, typename = void>
+struct isMatSolveRhs final : public std::false_type {};
+
+// A dense right-hand side; the next specialization excludes these.
+template <typename T, typename M>
+struct isMatSolveRhs<
+    T, M,
+    std::enable_if_t<
+        (isVecArithmeticV<T> ||
+         (isMatArithmeticV<T> && (std::is_void_v<detail::LayoutOfT<M>> ||
+                                  std::is_same_v<detail::LayoutOfT<T>, detail::LayoutOfT<M>>))) &&
+
+        std::is_same_v<
+            typename std::remove_cvref_t<T>::value_type,
+            typename std::remove_cvref_t<M>::value_type>>>
+    final : public std::true_type {};
+
+template <typename T, typename M>
+struct isMatSolveRhs<
+    T, M,
+    std::enable_if_t<
+        !isVecArithmeticV<T> && !isMatArithmeticV<T> &&
+
+        std::is_default_constructible_v<typename std::remove_cvref_t<T>::value_type> &&
+
+        std::is_convertible_v<
+            decltype(std::declval<std::remove_cvref_t<T>&>().size()), std::size_t> &&
+        std::is_same_v<
+            decltype(std::declval<std::remove_cvref_t<T>&>().data()),
+            typename std::remove_cvref_t<T>::value_type*> &&
+        std::is_same_v<
+            decltype(std::declval<const std::remove_cvref_t<T>&>().data()),
+            const typename std::remove_cvref_t<T>::value_type*> &&
+        std::is_same_v<
+            decltype(std::declval<std::remove_cvref_t<T>&>()[std::declval<std::size_t&>()]),
+            typename std::remove_cvref_t<T>::value_type&> &&
+
+        std::is_same_v<
+            decltype(std::declval<const typename std::remove_cvref_t<T>::value_type&>() + std::declval<const typename std::remove_cvref_t<T>::value_type&>()),
+            typename std::remove_cvref_t<T>::value_type> &&
+        std::is_same_v<
+            decltype(std::declval<const typename std::remove_cvref_t<T>::value_type&>() - std::declval<const typename std::remove_cvref_t<T>::value_type&>()),
+            typename std::remove_cvref_t<T>::value_type> &&
+        std::is_same_v<
+            decltype(std::declval<const typename std::remove_cvref_t<M>::value_type&>() * std::declval<const typename std::remove_cvref_t<T>::value_type&>()),
+            typename std::remove_cvref_t<T>::value_type> &&
+        std::is_same_v<
+            decltype(std::declval<const typename std::remove_cvref_t<T>::value_type&>() / std::declval<const typename std::remove_cvref_t<M>::value_type&>()),
+            typename std::remove_cvref_t<T>::value_type>>>
+    final : public std::true_type {};
+
+template <typename T, typename M>
+inline constexpr bool isMatSolveRhsV = isMatSolveRhs<T, M>::value;
+
 } // namespace basjoo::math

@@ -13,7 +13,9 @@
 #pragma once
 
 #include <concepts>
+#include <format>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "qdldl.h"
@@ -113,20 +115,56 @@ class QdldlDcmp final {
         return;
     }
 
-    template <typename VectorType>
-        requires requires(std::remove_cvref_t<VectorType> b) {
-            { b.data() } -> std::same_as<value_type*>;
-        }
+    // Solves for each column of a matrix b. QDLDL takes contiguous scalars of the matrix's type;
+    // anything else runs the same substitutions here.
     [[nodiscard]]
-    auto solve(VectorType b) const noexcept(!BASJOO_CHECK_PARAMS) -> VectorType {
+    auto solve(MatSolveRhs<matrix_type> auto b) const noexcept(
+        !BASJOO_CHECK_PARAMS &&
+        std::is_nothrow_copy_constructible_v<std::remove_cvref_t<decltype(b[0])>>
+    ) -> decltype(b) {
+        using rhs_type = decltype(b);
+        size_type n, nrhs{1}, stride{0}, inc{1};
+        if constexpr (MatArithmetic<rhs_type>) {
+            n = static_cast<size_type>(b.nrows());
+            nrhs = static_cast<size_type>(b.ncols());
+            stride = static_cast<size_type>(b.stride(1));
+            inc = static_cast<size_type>(b.stride(0));
+        } else if constexpr (VecArithmetic<rhs_type>) {
+            n = static_cast<size_type>(b.extent(0));
+        } else {
+            n = static_cast<size_type>(b.size());
+        }
 #if BASJOO_CHECK_PARAMS == 1
-        if (b.size() != m_dinv.size()) [[unlikely]] {
+        if (n != m_dinv.size()) [[unlikely]] {
             throw std::invalid_argument(
-                "QdldlDcmp::solve: vector size does not match matrix dimension."
+                std::format(
+                    "Invalid arguments detected! basjoo::math::QdldlDcmp::solve() requires b to "
+                    "have as many rows as the matrix: b has {0:d} while the matrix has {1:d}.",
+                    n, m_dinv.size()
+                )
             );
         }
 #endif
-        QDLDL_solve(m_dinv.size(), m_lp.data(), m_li.data(), m_lx.data(), m_dinv.data(), b.data());
+        for (size_type c{0}; c < nrhs; ++c) {
+            auto* const x{b.data() + c * stride};
+            if constexpr (std::is_same_v<typename rhs_type::value_type, value_type>) {
+                if (inc == 1) {
+                    QDLDL_solve(n, m_lp.data(), m_li.data(), m_lx.data(), m_dinv.data(), x);
+                    continue;
+                }
+            }
+            for (size_type j{0}; j < n; ++j) {
+                for (index_type p{m_lp[j]}; p < m_lp[j + 1]; ++p) {
+                    x[m_li[p] * inc] = x[m_li[p] * inc] - m_lx[p] * x[j * inc];
+                }
+            }
+            for (size_type j{n}; j-- > 0;) {
+                x[j * inc] = m_dinv[j] * x[j * inc];
+                for (index_type p{m_lp[j]}; p < m_lp[j + 1]; ++p) {
+                    x[j * inc] = x[j * inc] - m_lx[p] * x[m_li[p] * inc];
+                }
+            }
+        }
         return b;
     }
 

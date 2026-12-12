@@ -12,9 +12,15 @@
 
 #include "basjoo/math/concepts.hpp"
 
+#include <array>
 #include <complex>
 #include <cstddef>
+#include <deque>
+#include <list>
 #include <mdspan>
+#include <memory_resource>
+#include <span>
+#include <string>
 #include <vector>
 
 #include "basjoo/math/dense/dense_arithmetic_base.hpp"
@@ -22,6 +28,7 @@
 // Brings the dense operator templates constrained on ScalarArithmetic into scope, the setting in
 // which an operator-probing ComplexArithmetic recursed into itself on MSVC.
 #include "basjoo/math/dense/vector.hpp"
+#include "basjoo/math/sparse/csc_matrix.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
@@ -77,6 +84,17 @@ struct ComplexLike {
     friend auto operator-(double, ComplexLike) -> ComplexLike;
     friend auto operator*(double, ComplexLike) -> ComplexLike;
     friend auto operator/(double, ComplexLike) -> ComplexLike;
+};
+
+// Has the arithmetic of a right-hand side's elements, but a decomposition could not keep its last
+// few rows in a std::array of them. Declared only, too.
+struct NoDefault {
+    explicit NoDefault(double);
+
+    friend auto operator+(const NoDefault&, const NoDefault&) -> NoDefault;
+    friend auto operator-(const NoDefault&, const NoDefault&) -> NoDefault;
+    friend auto operator*(double, const NoDefault&) -> NoDefault;
+    friend auto operator/(const NoDefault&, double) -> NoDefault;
 };
 
 } // namespace test_concepts
@@ -160,4 +178,70 @@ TEST_CASE_TEMPLATE(
 ) {
     static_assert(!basjoo::math::VecArithmetic<T>);
     static_assert(!basjoo::math::MatArithmetic<T>);
+}
+
+TEST_CASE_TEMPLATE(
+    "MatSolveRhs accepts dense right-hand sides and containers of scalars and vectors", T,
+    basjoo::math::Vec2d, basjoo::math::Vec3d, basjoo::math::Vector<double>,
+    basjoo::math::Vector<double, int, 5>, basjoo::math::pmr::Vector<double>,
+    basjoo::math::Matrix<double>, basjoo::math::Mat33d, std::vector<double>, std::array<double, 4>,
+    std::pmr::vector<double>, std::vector<basjoo::math::Vec2d>, std::array<basjoo::math::Vec3d, 7>,
+    std::vector<basjoo::math::Vector<double>>, std::vector<basjoo::math::Mat22d>,
+    std::vector<std::complex<double>>, std::vector<basjoo::math::Vec2s>
+) {
+    using basjoo::math::Matrix;
+    using basjoo::math::MatSolveRhs;
+    using sparse_type = basjoo::math::CscMatrix<double, int>;
+
+    static_assert(MatSolveRhs<T, Matrix<double>>);
+    static_assert(MatSolveRhs<const T, Matrix<double>>);
+    static_assert(MatSolveRhs<const T&, const Matrix<double>&>);
+    static_assert(MatSolveRhs<T&&, Matrix<double>&&>);
+    static_assert(MatSolveRhs<T, sparse_type>);
+    static_assert(MatSolveRhs<const T&, const sparse_type&>);
+}
+
+TEST_CASE_TEMPLATE(
+    "MatSolveRhs rejects other scalars, views and containers it cannot solve in", T,
+    basjoo::math::Vec2s, basjoo::math::Vector<float>, basjoo::math::Vector<std::complex<double>>,
+    basjoo::math::Matrix<float>, std::vector<float>, std::vector<int>, std::span<double>,
+    std::span<const double>, std::mdspan<double, std::dextents<std::size_t, 1>>,
+    std::mdspan<double, std::dextents<std::size_t, 2>>, std::vector<bool>, std::deque<double>,
+    std::list<double>, std::string, std::vector<std::vector<double>>,
+    std::vector<test_concepts::NoDefault>, double, double*, double[4], void*
+) {
+    using basjoo::math::Matrix;
+    using basjoo::math::MatSolveRhs;
+    using sparse_type = basjoo::math::CscMatrix<double, int>;
+
+    static_assert(!MatSolveRhs<T, Matrix<double>>);
+    static_assert(!MatSolveRhs<const T&, const Matrix<double>&>);
+    static_assert(!MatSolveRhs<T, sparse_type>);
+    static_assert(!MatSolveRhs<const T&, const sparse_type&>);
+}
+
+TEST_CASE(
+    "MatSolveRhs matches the scalars of a container and the layout of a matrix to the matrix"
+) {
+    using basjoo::math::Matrix;
+    using basjoo::math::MatSolveRhs;
+    using complex_type = std::complex<double>;
+    using left_type =
+        Matrix<double, std::size_t, std::dynamic_extent, std::dynamic_extent, std::layout_left>;
+    using right_type =
+        Matrix<double, std::size_t, std::dynamic_extent, std::dynamic_extent, std::layout_right>;
+    using sparse_type = basjoo::math::CscMatrix<double, int>;
+
+    // The product of the matrix's scalar and an element must be an element.
+    static_assert(MatSolveRhs<std::vector<double>, Matrix<float>>);
+    static_assert(!MatSolveRhs<std::vector<double>, Matrix<complex_type>>);
+    static_assert(MatSolveRhs<std::vector<basjoo::math::Vec2z>, Matrix<complex_type>>);
+
+    // A matrix without a layout of its own takes either.
+    static_assert(MatSolveRhs<left_type, left_type>);
+    static_assert(!MatSolveRhs<left_type, right_type>);
+    static_assert(!MatSolveRhs<right_type, left_type>);
+    static_assert(MatSolveRhs<right_type, right_type>);
+    static_assert(MatSolveRhs<left_type, sparse_type>);
+    static_assert(MatSolveRhs<right_type, sparse_type>);
 }

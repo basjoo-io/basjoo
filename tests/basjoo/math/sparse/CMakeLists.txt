@@ -84,5 +84,9 @@ basjoo_cxx_test(
     "test_qdldl_dcmp.cpp"
   DEPS
     math_qdldl_dcmp
+    math_csc_matrix
+    math_mat33
+    math_matrix
+    math_vec2
     math_vector
 )

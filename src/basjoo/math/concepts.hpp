@@ -153,4 +153,41 @@ concept SparseMatArithmetic = (
 template <typename T>
 concept GeneralArithmetic = ScalarArithmetic<T> || VecArithmetic<T> || MatArithmetic<T>;
 
+// A right-hand side b of A x = b that a decomposition of the matrix type M overwrites with x:
+// - a dense vector of M's scalars;
+// - a dense matrix of M's scalars, whose columns are solved for one by one; it shares the layout of
+//   M when M has one;
+// - a contiguous container that owns its elements, one per row: scalars, or vectors such as Vec2d,
+//   which M's scalars multiply and divide. The const data() of a view points to mutable elements,
+//   which rules it out: a decomposition solves in its own copy of b, and a copied view aliases.
+template <typename T, typename M>
+concept MatSolveRhs = (
+    (VecArithmetic<T> || (
+        MatArithmetic<T> && (
+            !requires { typename std::remove_cvref_t<M>::layout_type; } ||
+            std::same_as<typename std::remove_cvref_t<T>::layout_type, typename std::remove_cvref_t<M>::layout_type>
+        )
+    )) &&
+
+    std::same_as<typename std::remove_cvref_t<T>::value_type, typename std::remove_cvref_t<M>::value_type>
+) || (
+    !VecArithmetic<T> && !MatArithmetic<T> &&
+
+    std::default_initializable<typename std::remove_cvref_t<T>::value_type> &&
+
+    requires(std::remove_cvref_t<T> a, const std::remove_cvref_t<T> b, std::size_t i) {
+        { a.size() } -> std::convertible_to<std::size_t>;
+        { a.data() } -> std::same_as<typename std::remove_cvref_t<T>::value_type*>;
+        { b.data() } -> std::same_as<const typename std::remove_cvref_t<T>::value_type*>;
+        { a[i] } -> std::same_as<typename std::remove_cvref_t<T>::value_type&>;
+    } &&
+
+    requires(const typename std::remove_cvref_t<T>::value_type a, const typename std::remove_cvref_t<T>::value_type b, const typename std::remove_cvref_t<M>::value_type c) {
+        { a + b } -> std::same_as<typename std::remove_cvref_t<T>::value_type>;
+        { a - b } -> std::same_as<typename std::remove_cvref_t<T>::value_type>;
+        { c * a } -> std::same_as<typename std::remove_cvref_t<T>::value_type>;
+        { a / c } -> std::same_as<typename std::remove_cvref_t<T>::value_type>;
+    }
+);
+
 } // namespace basjoo::math

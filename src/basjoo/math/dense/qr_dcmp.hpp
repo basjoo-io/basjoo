@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <complex>
+#include <format>
 #include <stdexcept>
 #include <type_traits>
 
@@ -238,135 +239,43 @@ class QrDcmp final {
         }
     }
 
+    // NOLINTBEGIN(readability-function-cognitive-complexity)
+    // Solves for each column of a matrix b, which shares the layout of the factorization: LAPACKE
+    // applies one storage order to every matrix argument. LAPACK solves for scalars of the matrix's
+    // type; a container of anything else runs loops on its factors.
     [[nodiscard]]
-    auto solve(VecArithmetic auto b) const -> decltype(b) {
-#if BASJOO_CHECK_PARAMS == 1
-        if (static_cast<size_type>(m_qr.ncols()) != static_cast<size_type>(b.extent(0))) {
-            throw std::invalid_argument("vector size mismatched!");
-        }
-#endif
-        if constexpr (kLapack) {
-            const lapack_int n = static_cast<lapack_int>(b.extent(0));
-            constexpr lapack_int matrix_layout{
-                std::is_same_v<typename matrix_type::layout_type, std::layout_left>
-                    ? LAPACK_COL_MAJOR
-                    : LAPACK_ROW_MAJOR
-            };
-            // One stride is 1, so the product is the leading dimension whichever layout is in use.
-            const auto lda{static_cast<lapack_int>(m_qr.stride(0) * m_qr.stride(1))};
-            const lapack_int ldb{
-                std::is_same_v<typename matrix_type::layout_type, std::layout_left> ? n : 1
-            };
-            detail::DenseDegenerateTraitT<matrix_type> work(
-                static_cast<size_type>(n), m_qr.get_allocator()
-            );
-            [[maybe_unused]] lapack_int info;
-            if constexpr (std::is_same_v<value_type, float>) {
-                info = LAPACKE_sormqr_work(
-                    matrix_layout, 'L', 'T', n, 1, n, m_qr.data(), lda, m_tau.data(), b.data(), ldb,
-                    work.data(), n
-                );
-            }
-            if constexpr (std::is_same_v<value_type, double>) {
-                info = LAPACKE_dormqr_work(
-                    matrix_layout, 'L', 'T', n, 1, n, m_qr.data(), lda, m_tau.data(), b.data(), ldb,
-                    work.data(), n
-                );
-            }
-            if constexpr (std::is_same_v<value_type, std::complex<float>>) {
-                info = LAPACKE_cunmqr_work(
-                    matrix_layout, 'L', 'C', n, 1, n,
-                    reinterpret_cast<const lapack_complex_float*>(m_qr.data()), lda,
-                    reinterpret_cast<const lapack_complex_float*>(m_tau.data()),
-                    reinterpret_cast<lapack_complex_float*>(b.data()), ldb,
-                    reinterpret_cast<lapack_complex_float*>(work.data()), n
-                );
-            }
-            if constexpr (std::is_same_v<value_type, std::complex<double>>) {
-                info = LAPACKE_zunmqr_work(
-                    matrix_layout, 'L', 'C', n, 1, n,
-                    reinterpret_cast<const lapack_complex_double*>(m_qr.data()), lda,
-                    reinterpret_cast<const lapack_complex_double*>(m_tau.data()),
-                    reinterpret_cast<lapack_complex_double*>(b.data()), ldb,
-                    reinterpret_cast<lapack_complex_double*>(work.data()), n
-                );
-            }
-            if (info != 0) {
-                throw std::runtime_error("QrDcmp: LAPACKE_xormqr_work failed");
-            }
-            if constexpr (std::is_same_v<value_type, float>) {
-                info = LAPACKE_strtrs_work(
-                    matrix_layout, 'U', 'N', 'N', n, 1, m_qr.data(), lda, b.data(), ldb
-                );
-            }
-            if constexpr (std::is_same_v<value_type, double>) {
-                info = LAPACKE_dtrtrs_work(
-                    matrix_layout, 'U', 'N', 'N', n, 1, m_qr.data(), lda, b.data(), ldb
-                );
-            }
-            if constexpr (std::is_same_v<value_type, std::complex<float>>) {
-                info = LAPACKE_ctrtrs_work(
-                    matrix_layout, 'U', 'N', 'N', n, 1,
-                    reinterpret_cast<const lapack_complex_float*>(m_qr.data()), lda,
-                    reinterpret_cast<lapack_complex_float*>(b.data()), ldb
-                );
-            }
-            if constexpr (std::is_same_v<value_type, std::complex<double>>) {
-                info = LAPACKE_ztrtrs_work(
-                    matrix_layout, 'U', 'N', 'N', n, 1,
-                    reinterpret_cast<const lapack_complex_double*>(m_qr.data()), lda,
-                    reinterpret_cast<lapack_complex_double*>(b.data()), ldb
-                );
-            }
-            if (info != 0) {
-                throw std::runtime_error("QrDcmp: LAPACKE_xtrtrs_work failed");
-            }
-            return b;
+    auto solve(MatSolveRhs<matrix_type> auto b) const -> decltype(b) {
+        using rhs_type = decltype(b);
+        size_type n, nrhs{1}, stride{0};
+        if constexpr (MatArithmetic<rhs_type>) {
+            n = static_cast<size_type>(b.nrows());
+            nrhs = static_cast<size_type>(b.ncols());
+            stride = static_cast<size_type>(b.stride(1));
+        } else if constexpr (VecArithmetic<rhs_type>) {
+            n = static_cast<size_type>(b.extent(0));
         } else {
-            const size_type n{static_cast<size_type>(b.extent(0))};
-            for (size_type k{0}; k < n - 1; ++k) {
-                value_type sum(0.0);
-                for (size_type i{k}; i < n; ++i) {
-                    sum += m_qr[i, k] * b[i];
-                }
-                sum *= m_tau[k];
-                for (size_type i{k}; i < n; ++i) {
-                    b[i] -= m_qr[i, k] * sum;
-                }
-            }
-            for (int i = n - 1; i >= 0; --i) {
-                value_type sum(b[i]);
-                for (size_type k = i + 1; k < n; ++k) {
-                    sum -= m_qr[i, k] * b[k];
-                }
-                b[i] = -m_qr[i, i] * m_tau[i] * sum;
-            }
-            return b;
+            n = static_cast<size_type>(b.size());
         }
-    }
-
-    // LAPACKE applies one storage order to every matrix argument, so b must share the layout of
-    // the factorization.
-    [[nodiscard]]
-    auto solve(MatArithmetic auto b) const -> decltype(b)
-        requires std::same_as<typename decltype(b)::layout_type, typename matrix_type::layout_type>
-    {
 #if BASJOO_CHECK_PARAMS == 1
-        if (m_qr.ncols() != b.nrows()) {
-            throw std::invalid_argument("matrix size mismatched!");
+        if (n != static_cast<size_type>(m_qr.ncols())) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! basjoo::math::QrDcmp::solve() requires b to have "
+                    "as many rows as the matrix: b has {0:d} while the matrix has {1:d}.",
+                    n, m_qr.nrows()
+                )
+            );
         }
 #endif
-        if constexpr (kLapack) {
+        if constexpr (kLapack && std::is_same_v<typename rhs_type::value_type, value_type>) {
             // The workspace keeps the factorization's static extent (no heap use on embedded
             // targets), but ormqr applying Q from the left needs lwork >= ncols(b): reject wider b.
-            if (b.ncols() > m_qr.ncols()) [[unlikely]] {
+            if (nrhs > static_cast<size_type>(m_qr.ncols())) [[unlikely]] {
                 throw std::invalid_argument(
                     "QrDcmp::solve: b has more columns than the workspace of this factorization "
                     "holds"
                 );
             }
-            const lapack_int nrows = b.nrows();
-            const lapack_int ncols = b.ncols();
             constexpr lapack_int matrix_layout{
                 std::is_same_v<typename matrix_type::layout_type, std::layout_left>
                     ? LAPACK_COL_MAJOR
@@ -374,27 +283,28 @@ class QrDcmp final {
             };
             // One stride is 1, so the product is the leading dimension whichever layout is in use.
             const auto lda{static_cast<lapack_int>(m_qr.stride(0) * m_qr.stride(1))};
-            const auto ldb{static_cast<lapack_int>(b.stride(0) * b.stride(1))};
-            detail::DenseDegenerateTraitT<matrix_type> work(
-                static_cast<size_type>(nrows), m_qr.get_allocator()
-            );
+            lapack_int ldb{matrix_layout == LAPACK_COL_MAJOR ? static_cast<lapack_int>(n) : 1};
+            if constexpr (MatArithmetic<rhs_type>) {
+                ldb = static_cast<lapack_int>(b.stride(0) * b.stride(1));
+            }
+            detail::DenseDegenerateTraitT<matrix_type> work(n, m_qr.get_allocator());
             const auto lwork{static_cast<lapack_int>(work.size())};
             [[maybe_unused]] lapack_int info;
             if constexpr (std::is_same_v<value_type, float>) {
                 info = LAPACKE_sormqr_work(
-                    matrix_layout, 'L', 'T', nrows, ncols, nrows, m_qr.data(), lda, m_tau.data(),
-                    b.data(), ldb, work.data(), lwork
+                    matrix_layout, 'L', 'T', n, nrhs, n, m_qr.data(), lda, m_tau.data(), b.data(),
+                    ldb, work.data(), lwork
                 );
             }
             if constexpr (std::is_same_v<value_type, double>) {
                 info = LAPACKE_dormqr_work(
-                    matrix_layout, 'L', 'T', nrows, ncols, nrows, m_qr.data(), lda, m_tau.data(),
-                    b.data(), ldb, work.data(), lwork
+                    matrix_layout, 'L', 'T', n, nrhs, n, m_qr.data(), lda, m_tau.data(), b.data(),
+                    ldb, work.data(), lwork
                 );
             }
             if constexpr (std::is_same_v<value_type, std::complex<float>>) {
                 info = LAPACKE_cunmqr_work(
-                    matrix_layout, 'L', 'C', nrows, ncols, nrows,
+                    matrix_layout, 'L', 'C', n, nrhs, n,
                     reinterpret_cast<const lapack_complex_float*>(m_qr.data()), lda,
                     reinterpret_cast<const lapack_complex_float*>(m_tau.data()),
                     reinterpret_cast<lapack_complex_float*>(b.data()), ldb,
@@ -403,7 +313,7 @@ class QrDcmp final {
             }
             if constexpr (std::is_same_v<value_type, std::complex<double>>) {
                 info = LAPACKE_zunmqr_work(
-                    matrix_layout, 'L', 'C', nrows, ncols, nrows,
+                    matrix_layout, 'L', 'C', n, nrhs, n,
                     reinterpret_cast<const lapack_complex_double*>(m_qr.data()), lda,
                     reinterpret_cast<const lapack_complex_double*>(m_tau.data()),
                     reinterpret_cast<lapack_complex_double*>(b.data()), ldb,
@@ -415,24 +325,24 @@ class QrDcmp final {
             }
             if constexpr (std::is_same_v<value_type, float>) {
                 info = LAPACKE_strtrs_work(
-                    matrix_layout, 'U', 'N', 'N', nrows, ncols, m_qr.data(), lda, b.data(), ldb
+                    matrix_layout, 'U', 'N', 'N', n, nrhs, m_qr.data(), lda, b.data(), ldb
                 );
             }
             if constexpr (std::is_same_v<value_type, double>) {
                 info = LAPACKE_dtrtrs_work(
-                    matrix_layout, 'U', 'N', 'N', nrows, ncols, m_qr.data(), lda, b.data(), ldb
+                    matrix_layout, 'U', 'N', 'N', n, nrhs, m_qr.data(), lda, b.data(), ldb
                 );
             }
             if constexpr (std::is_same_v<value_type, std::complex<float>>) {
                 info = LAPACKE_ctrtrs_work(
-                    matrix_layout, 'U', 'N', 'N', nrows, ncols,
+                    matrix_layout, 'U', 'N', 'N', n, nrhs,
                     reinterpret_cast<const lapack_complex_float*>(m_qr.data()), lda,
                     reinterpret_cast<lapack_complex_float*>(b.data()), ldb
                 );
             }
             if constexpr (std::is_same_v<value_type, std::complex<double>>) {
                 info = LAPACKE_ztrtrs_work(
-                    matrix_layout, 'U', 'N', 'N', nrows, ncols,
+                    matrix_layout, 'U', 'N', 'N', n, nrhs,
                     reinterpret_cast<const lapack_complex_double*>(m_qr.data()), lda,
                     reinterpret_cast<lapack_complex_double*>(b.data()), ldb
                 );
@@ -440,34 +350,65 @@ class QrDcmp final {
             if (info != 0) {
                 throw std::runtime_error("QrDcmp: LAPACKE_xtrtrs_work failed");
             }
-            return b;
+        } else if constexpr (kLapack) {
+            // geqrf's Q is the product of the reflections I - m_tau[k] v v^H, where v is 1 in row
+            // k, the column k of m_qr below it and 0 above it. std::conj turns a real into a
+            // complex.
+            for (size_type k{0}; k < n; ++k) {
+                value_type tau{m_tau[k]};
+                if constexpr (ComplexArithmetic<value_type>) {
+                    tau = std::conj(tau);
+                }
+                auto sum{b[k]};
+                for (size_type i{k + 1}; i < n; ++i) {
+                    if constexpr (ComplexArithmetic<value_type>) {
+                        sum = sum + std::conj(m_qr[i, k]) * b[i];
+                    } else {
+                        sum = sum + m_qr[i, k] * b[i];
+                    }
+                }
+                sum = tau * sum;
+                b[k] = b[k] - sum;
+                for (size_type i{k + 1}; i < n; ++i) {
+                    b[i] = b[i] - m_qr[i, k] * sum;
+                }
+            }
+            for (size_type i{n}; i-- > 0;) {
+                for (size_type k{i + 1}; k < n; ++k) {
+                    b[i] = b[i] - m_qr[i, k] * b[k];
+                }
+                b[i] = b[i] / m_qr[i, i];
+            }
         } else {
-            const auto nrows{static_cast<size_type>(b.nrows())};
-            const auto ncols{static_cast<size_type>(b.ncols())};
-            for (size_type k{0}; k < nrows - 1; ++k) {
-                for (size_type j{0}; j < ncols; ++j) {
-                    value_type sum(0.0);
-                    for (size_type i{k}; i < nrows; ++i) {
-                        sum += m_qr[i, k] * b[i, j];
+            // Consecutive elements of a column are inc apart.
+            size_type inc{1};
+            if constexpr (MatArithmetic<rhs_type>) {
+                inc = static_cast<size_type>(b.stride(0));
+            }
+            for (size_type c{0}; c < nrhs; ++c) {
+                auto* const x{b.data() + c * stride};
+                for (size_type k{0}; k + 1 < n; ++k) {
+                    auto sum{m_qr[k, k] * x[k * inc]};
+                    for (size_type i{k + 1}; i < n; ++i) {
+                        sum = sum + m_qr[i, k] * x[i * inc];
                     }
-                    sum *= m_tau[k];
-                    for (size_type i{k}; i < nrows; ++i) {
-                        b[i, j] -= m_qr[i, k] * sum;
+                    sum = m_tau[k] * sum;
+                    for (size_type i{k}; i < n; ++i) {
+                        x[i * inc] = x[i * inc] - m_qr[i, k] * sum;
                     }
                 }
-            }
-            for (size_type j{0}; j < ncols; ++j) {
-                for (int i = nrows - 1; i >= 0; --i) {
-                    value_type sum(b[i, j]);
-                    for (size_type k = i + 1; k < nrows; ++k) {
-                        sum -= m_qr[i, k] * b[k, j];
+                for (size_type i{n}; i-- > 0;) {
+                    auto sum{x[i * inc]};
+                    for (size_type k{i + 1}; k < n; ++k) {
+                        sum = sum - m_qr[i, k] * x[k * inc];
                     }
-                    b[i, j] = -m_qr[i, i] * m_tau[i] * sum;
+                    x[i * inc] = -m_qr[i, i] * m_tau[i] * sum;
                 }
             }
-            return b;
         }
+        return b;
     }
+    // NOLINTEND(readability-function-cognitive-complexity)
 
   private:
     // LAPACK serves float, double and their complex types; any other scalar runs the native code.

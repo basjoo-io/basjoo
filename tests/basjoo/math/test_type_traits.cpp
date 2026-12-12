@@ -12,16 +12,24 @@
 
 #include "basjoo/math/type_traits.hpp"
 
+#include <array>
 #include <complex>
 #include <cstddef>
+#include <deque>
+#include <list>
 #include <mdspan>
+#include <memory_resource>
+#include <span>
+#include <string>
 #include <vector>
 
+#include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/dense_arithmetic_base.hpp"
 #include "basjoo/math/dense/matrix.hpp"
 // Brings the dense operator templates constrained on ScalarArithmetic into scope, the setting in
 // which an operator-probing complex check recursed into itself on MSVC.
 #include "basjoo/math/dense/vector.hpp"
+#include "basjoo/math/sparse/csc_matrix.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
@@ -77,6 +85,17 @@ struct ComplexLike {
     friend auto operator-(double, ComplexLike) -> ComplexLike;
     friend auto operator*(double, ComplexLike) -> ComplexLike;
     friend auto operator/(double, ComplexLike) -> ComplexLike;
+};
+
+// Has the arithmetic of a right-hand side's elements, but a decomposition could not keep its last
+// few rows in a std::array of them. Declared only, too.
+struct NoDefault {
+    explicit NoDefault(double);
+
+    friend auto operator+(const NoDefault&, const NoDefault&) -> NoDefault;
+    friend auto operator-(const NoDefault&, const NoDefault&) -> NoDefault;
+    friend auto operator*(double, const NoDefault&) -> NoDefault;
+    friend auto operator/(const NoDefault&, double) -> NoDefault;
 };
 
 } // namespace test_type_traits
@@ -160,4 +179,80 @@ TEST_CASE_TEMPLATE(
 ) {
     static_assert(!basjoo::math::isVecArithmeticV<T>);
     static_assert(!basjoo::math::isMatArithmeticV<T>);
+}
+
+TEST_CASE_TEMPLATE(
+    "isMatSolveRhs accepts dense right-hand sides and containers of scalars and vectors", T,
+    basjoo::math::Vec2d, basjoo::math::Vec3d, basjoo::math::Vector<double>,
+    basjoo::math::Vector<double, int, 5>, basjoo::math::pmr::Vector<double>,
+    basjoo::math::Matrix<double>, basjoo::math::Mat33d, std::vector<double>, std::array<double, 4>,
+    std::pmr::vector<double>, std::vector<basjoo::math::Vec2d>, std::array<basjoo::math::Vec3d, 7>,
+    std::vector<basjoo::math::Vector<double>>, std::vector<basjoo::math::Mat22d>,
+    std::vector<std::complex<double>>, std::vector<basjoo::math::Vec2s>
+) {
+    using basjoo::math::isMatSolveRhsV;
+    using basjoo::math::Matrix;
+    using sparse_type = basjoo::math::CscMatrix<double, int>;
+
+    static_assert(isMatSolveRhsV<T, Matrix<double>>);
+    static_assert(isMatSolveRhsV<const T, Matrix<double>>);
+    static_assert(isMatSolveRhsV<const T&, const Matrix<double>&>);
+    static_assert(isMatSolveRhsV<T&&, Matrix<double>&&>);
+    static_assert(isMatSolveRhsV<T, sparse_type>);
+    static_assert(isMatSolveRhsV<const T&, const sparse_type&>);
+
+    // type_traits.hpp leaves concepts.hpp out, so nothing but this keeps the two in step.
+    static_assert(
+        isMatSolveRhsV<T, Matrix<double>> == basjoo::math::MatSolveRhs<T, Matrix<double>>
+    );
+}
+
+TEST_CASE_TEMPLATE(
+    "isMatSolveRhs rejects other scalars, views and containers it cannot solve in", T,
+    basjoo::math::Vec2s, basjoo::math::Vector<float>, basjoo::math::Vector<std::complex<double>>,
+    basjoo::math::Matrix<float>, std::vector<float>, std::vector<int>, std::span<double>,
+    std::span<const double>, std::mdspan<double, std::dextents<std::size_t, 1>>,
+    std::mdspan<double, std::dextents<std::size_t, 2>>, std::vector<bool>, std::deque<double>,
+    std::list<double>, std::string, std::vector<std::vector<double>>,
+    std::vector<test_type_traits::NoDefault>, double, double*, double[4], void*
+) {
+    using basjoo::math::isMatSolveRhsV;
+    using basjoo::math::Matrix;
+    using sparse_type = basjoo::math::CscMatrix<double, int>;
+
+    static_assert(!isMatSolveRhsV<T, Matrix<double>>);
+    static_assert(!isMatSolveRhsV<const T&, const Matrix<double>&>);
+    static_assert(!isMatSolveRhsV<T, sparse_type>);
+    static_assert(!isMatSolveRhsV<const T&, const sparse_type&>);
+
+    // type_traits.hpp leaves concepts.hpp out, so nothing but this keeps the two in step.
+    static_assert(
+        isMatSolveRhsV<T, Matrix<double>> == basjoo::math::MatSolveRhs<T, Matrix<double>>
+    );
+}
+
+TEST_CASE(
+    "isMatSolveRhs matches the scalars of a container and the layout of a matrix to the matrix"
+) {
+    using basjoo::math::isMatSolveRhsV;
+    using basjoo::math::Matrix;
+    using complex_type = std::complex<double>;
+    using left_type =
+        Matrix<double, std::size_t, std::dynamic_extent, std::dynamic_extent, std::layout_left>;
+    using right_type =
+        Matrix<double, std::size_t, std::dynamic_extent, std::dynamic_extent, std::layout_right>;
+    using sparse_type = basjoo::math::CscMatrix<double, int>;
+
+    // The product of the matrix's scalar and an element must be an element.
+    static_assert(isMatSolveRhsV<std::vector<double>, Matrix<float>>);
+    static_assert(!isMatSolveRhsV<std::vector<double>, Matrix<complex_type>>);
+    static_assert(isMatSolveRhsV<std::vector<basjoo::math::Vec2z>, Matrix<complex_type>>);
+
+    // A matrix without a layout of its own takes either.
+    static_assert(isMatSolveRhsV<left_type, left_type>);
+    static_assert(!isMatSolveRhsV<left_type, right_type>);
+    static_assert(!isMatSolveRhsV<right_type, left_type>);
+    static_assert(isMatSolveRhsV<right_type, right_type>);
+    static_assert(isMatSolveRhsV<left_type, sparse_type>);
+    static_assert(isMatSolveRhsV<right_type, sparse_type>);
 }

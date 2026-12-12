@@ -66,6 +66,7 @@ basjoo_cxx_test(
   DEPS
     math_type_traits
     math_lu_dcmp
+    math_vec2
     math_vector
     math_vector
     math_matrix
@@ -80,6 +81,7 @@ basjoo_cxx_test(
   DEPS
     math_type_traits
     math_qr_dcmp
+    math_vec2
     math_vector
     math_vector
     math_matrix

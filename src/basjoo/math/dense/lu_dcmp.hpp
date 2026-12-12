@@ -13,8 +13,10 @@
 #pragma once
 
 #include <complex>
+#include <format>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 #include "lapacke.h"
 
@@ -168,15 +170,34 @@ class LuDcmp final {
         }
     }
 
+    // Solves for each column of a matrix b, which shares the layout of the factorization: LAPACKE
+    // applies one storage order to every matrix argument. LAPACK solves for scalars of the matrix's
+    // type; a container of anything else runs the native loops on its factors.
     [[nodiscard]]
-    auto solve(VecArithmetic auto b) const -> decltype(b) {
+    auto solve(MatSolveRhs<matrix_type> auto b) const -> decltype(b) {
+        using rhs_type = decltype(b);
+        size_type n, nrhs{1}, stride{0};
+        if constexpr (MatArithmetic<rhs_type>) {
+            n = static_cast<size_type>(b.nrows());
+            nrhs = static_cast<size_type>(b.ncols());
+            stride = static_cast<size_type>(b.stride(1));
+        } else if constexpr (VecArithmetic<rhs_type>) {
+            n = static_cast<size_type>(b.extent(0));
+        } else {
+            n = static_cast<size_type>(b.size());
+        }
 #if BASJOO_CHECK_PARAMS == 1
-        if (static_cast<size_type>(m_lu.ncols()) != static_cast<size_type>(b.extent(0))) {
-            throw std::invalid_argument("vector size mismatched!");
+        if (n != static_cast<size_type>(m_lu.ncols())) [[unlikely]] {
+            throw std::invalid_argument(
+                std::format(
+                    "Invalid arguments detected! basjoo::math::LuDcmp::solve() requires b to have "
+                    "as many rows as the matrix: b has {0:d} while the matrix has {1:d}.",
+                    n, m_lu.nrows()
+                )
+            );
         }
 #endif
-        if constexpr (kLapack) {
-            lapack_int n = static_cast<lapack_int>(b.extent(0));
+        if constexpr (kLapack && std::is_same_v<typename rhs_type::value_type, value_type>) {
             constexpr lapack_int matrix_layout{
                 std::is_same_v<typename matrix_type::layout_type, std::layout_left>
                     ? LAPACK_COL_MAJOR
@@ -184,30 +205,31 @@ class LuDcmp final {
             };
             // One stride is 1, so the product is the leading dimension whichever layout is in use.
             const auto lda{static_cast<lapack_int>(m_lu.stride(0) * m_lu.stride(1))};
-            const lapack_int ldb{
-                std::is_same_v<typename matrix_type::layout_type, std::layout_left> ? n : 1
-            };
+            lapack_int ldb{matrix_layout == LAPACK_COL_MAJOR ? static_cast<lapack_int>(n) : 1};
+            if constexpr (MatArithmetic<rhs_type>) {
+                ldb = static_cast<lapack_int>(b.stride(0) * b.stride(1));
+            }
             [[maybe_unused]] lapack_int info;
             if constexpr (std::is_same_v<value_type, float>) {
                 info = LAPACKE_sgetrs_work(
-                    matrix_layout, 'N', n, 1, m_lu.data(), lda, m_ipiv.data(), b.data(), ldb
+                    matrix_layout, 'N', n, nrhs, m_lu.data(), lda, m_ipiv.data(), b.data(), ldb
                 );
             }
             if constexpr (std::is_same_v<value_type, double>) {
                 info = LAPACKE_dgetrs_work(
-                    matrix_layout, 'N', n, 1, m_lu.data(), lda, m_ipiv.data(), b.data(), ldb
+                    matrix_layout, 'N', n, nrhs, m_lu.data(), lda, m_ipiv.data(), b.data(), ldb
                 );
             }
             if constexpr (std::is_same_v<value_type, std::complex<float>>) {
                 info = LAPACKE_cgetrs_work(
-                    matrix_layout, 'N', n, 1,
+                    matrix_layout, 'N', n, nrhs,
                     reinterpret_cast<const lapack_complex_float*>(m_lu.data()), lda, m_ipiv.data(),
                     reinterpret_cast<lapack_complex_float*>(b.data()), ldb
                 );
             }
             if constexpr (std::is_same_v<value_type, std::complex<double>>) {
                 info = LAPACKE_zgetrs_work(
-                    matrix_layout, 'N', n, 1,
+                    matrix_layout, 'N', n, nrhs,
                     reinterpret_cast<const lapack_complex_double*>(m_lu.data()), lda, m_ipiv.data(),
                     reinterpret_cast<lapack_complex_double*>(b.data()), ldb
                 );
@@ -215,95 +237,34 @@ class LuDcmp final {
             if (info != 0) {
                 throw std::runtime_error("LuDcmp: LAPACKE_xgetrs_work failed");
             }
-            return b;
         } else {
-            const size_type n{static_cast<size_type>(b.extent(0))};
-            for (size_type i{0}; i < n; ++i) {
-                for (size_type k{0}; k < i; ++k) {
-                    b[i] -= m_lu[i, k] * b[k];
+            // Consecutive elements of a column are inc apart.
+            size_type inc{1};
+            if constexpr (MatArithmetic<rhs_type>) {
+                inc = static_cast<size_type>(b.stride(0));
+            }
+            for (size_type c{0}; c < nrhs; ++c) {
+                auto* const x{b.data() + c * stride};
+                if constexpr (kLapack) {
+                    // getrf swapped row i with the later row m_ipiv[i], counted from 1.
+                    for (size_type i{0}; i < n; ++i) {
+                        std::swap(x[i * inc], x[(m_ipiv[i] - 1) * inc]);
+                    }
                 }
-            }
-            for (int i = n - 1; i > -1; --i) {
-                for (size_type k = i + 1; k < n; ++k) {
-                    b[i] -= m_lu[i, k] * b[k];
-                }
-                b[i] /= m_lu[i, i];
-            }
-            return b;
-        }
-    }
-
-    // LAPACKE applies one storage order to every matrix argument, so b must share the layout of
-    // the factorization.
-    [[nodiscard]]
-    auto solve(MatArithmetic auto b) const -> decltype(b)
-        requires std::same_as<typename decltype(b)::layout_type, typename matrix_type::layout_type>
-    {
-#if BASJOO_CHECK_PARAMS == 1
-        if (m_lu.ncols() != b.nrows()) {
-            throw std::invalid_argument("matrix size mismatched!");
-        }
-#endif
-        if constexpr (kLapack) {
-            lapack_int nrows = b.nrows();
-            lapack_int ncols = b.ncols();
-            constexpr lapack_int matrix_layout{
-                std::is_same_v<typename matrix_type::layout_type, std::layout_left>
-                    ? LAPACK_COL_MAJOR
-                    : LAPACK_ROW_MAJOR
-            };
-            // One stride is 1, so the product is the leading dimension whichever layout is in use.
-            const auto lda{static_cast<lapack_int>(m_lu.stride(0) * m_lu.stride(1))};
-            const auto ldb{static_cast<lapack_int>(b.stride(0) * b.stride(1))};
-            [[maybe_unused]] lapack_int info;
-            if constexpr (std::is_same_v<value_type, float>) {
-                info = LAPACKE_sgetrs_work(
-                    matrix_layout, 'N', nrows, ncols, m_lu.data(), lda, m_ipiv.data(), b.data(), ldb
-                );
-            }
-            if constexpr (std::is_same_v<value_type, double>) {
-                info = LAPACKE_dgetrs_work(
-                    matrix_layout, 'N', nrows, ncols, m_lu.data(), lda, m_ipiv.data(), b.data(), ldb
-                );
-            }
-            if constexpr (std::is_same_v<value_type, std::complex<float>>) {
-                info = LAPACKE_cgetrs_work(
-                    matrix_layout, 'N', nrows, ncols,
-                    reinterpret_cast<const lapack_complex_float*>(m_lu.data()), lda, m_ipiv.data(),
-                    reinterpret_cast<lapack_complex_float*>(b.data()), ldb
-                );
-            }
-            if constexpr (std::is_same_v<value_type, std::complex<double>>) {
-                info = LAPACKE_zgetrs_work(
-                    matrix_layout, 'N', nrows, ncols,
-                    reinterpret_cast<const lapack_complex_double*>(m_lu.data()), lda, m_ipiv.data(),
-                    reinterpret_cast<lapack_complex_double*>(b.data()), ldb
-                );
-            }
-            if (info != 0) {
-                throw std::runtime_error("LuDcmp: LAPACKE_xgetrs_work failed");
-            }
-            return b;
-        } else {
-            const auto nrows{static_cast<size_type>(b.nrows())};
-            const auto ncols{static_cast<size_type>(b.ncols())};
-            for (size_type i{0}; i < nrows; ++i) {
-                for (size_type j{0}; j < ncols; ++j) {
+                for (size_type i{0}; i < n; ++i) {
                     for (size_type k{0}; k < i; ++k) {
-                        b[i, j] -= m_lu[i, k] * b[k, j];
+                        x[i * inc] = x[i * inc] - m_lu[i, k] * x[k * inc];
                     }
                 }
-            }
-            for (int i = nrows - 1; i > -1; --i) {
-                for (int j = ncols - 1; j > -1; --j) {
-                    for (size_type k = i + 1; k < nrows; ++k) {
-                        b[i, j] -= m_lu[i, k] * b[k, j];
+                for (size_type i{n}; i-- > 0;) {
+                    for (size_type k{i + 1}; k < n; ++k) {
+                        x[i * inc] = x[i * inc] - m_lu[i, k] * x[k * inc];
                     }
-                    b[i, j] /= m_lu[i, i];
+                    x[i * inc] = x[i * inc] / m_lu[i, i];
                 }
             }
-            return b;
         }
+        return b;
     }
 
   private:

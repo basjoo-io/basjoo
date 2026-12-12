@@ -16,12 +16,14 @@
 #include <complex>
 #include <stdexcept>
 #include <type_traits>
+#include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 
 #include "basjoo/math/dense/detail/dense_degenerate_trait.hpp"
 #include "basjoo/math/dense/matrix.hpp"
+#include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/type_traits.hpp"
 
@@ -319,6 +321,54 @@ TEST_CASE_TEMPLATE("LuDcmp solves vector and matrix right-hand sides at every st
         check_matrix(make_rhs(kN + 2));
     }
 
+    SUBCASE("containers of scalars and of vectors") {
+        std::vector<double> b1(kN);
+        std::vector<Vec2d> b2(kN);
+        std::vector<Vector<double>> b3(kN, Vector<double>(3));
+        for (std::size_t i{0}; i < kN; ++i) {
+            b1[i] = static_cast<double>(i) - 1.5;
+            b2[i] = Vec2d{b1[i], 2.0 * b1[i] + 1.0};
+            for (std::size_t j{0}; j < 3; ++j) {
+                b3[i][j] = static_cast<double>(i * 3 + j) - 3.0;
+            }
+        }
+        const std::vector<double> x1 = dcmp.solve(b1);
+        const std::vector<Vec2d> x2 = dcmp.solve(b2);
+        const std::vector<Vector<double>> x3 = dcmp.solve(b3);
+        for (std::size_t i{0}; i < kN; ++i) {
+            double ax1{0.0};
+            Vec2d ax2{0.0, 0.0};
+            Vector<double> ax3(3, 0.0);
+            for (std::size_t k{0}; k < kN; ++k) {
+                ax1 += A[i, k] * x1[k];
+                ax2 += A[i, k] * x2[k];
+                ax3 += A[i, k] * x3[k];
+            }
+            CHECK_EQ(ax1, doctest::Approx(b1[i]).epsilon(1E-12));
+            for (std::size_t j{0}; j < 2; ++j) {
+                CHECK_EQ(ax2[j], doctest::Approx(b2[i][j]).epsilon(1E-12));
+            }
+            for (std::size_t j{0}; j < 3; ++j) {
+                CHECK_EQ(ax3[j], doctest::Approx(b3[i][j]).epsilon(1E-12));
+            }
+        }
+    }
+
+#if BASJOO_CHECK_PARAMS == 1
+    SUBCASE("a right-hand side of another number of rows") {
+        CHECK_THROWS_AS(
+            static_cast<void>(dcmp.solve(std::vector<double>(kN + 1))), std::invalid_argument
+        );
+        CHECK_THROWS_AS(
+            static_cast<void>(dcmp.solve(std::vector<Vec2d>(kN - 1))), std::invalid_argument
+        );
+        CHECK_THROWS_AS(
+            static_cast<void>(dcmp.solve(Vector<double>(kN + 1))), std::invalid_argument
+        );
+        CHECK_THROWS_AS(static_cast<void>(dcmp.solve(rhs_type(kN + 1, 1))), std::invalid_argument);
+    }
+#endif
+
     SUBCASE("a right-hand side of the other storage order does not match solve") {
         using other_layout = std::conditional_t<
             std::is_same_v<layout_type, std::layout_left>, std::layout_right, std::layout_left>;
@@ -328,6 +378,44 @@ TEST_CASE_TEMPLATE("LuDcmp solves vector and matrix right-hand sides at every st
         static_assert(!requires(const LuDcmp<T, C::kLapack>& d, const other_rhs_type& b) {
             d.solve(b);
         });
+    }
+}
+
+// clang-format off
+TEST_CASE_TEMPLATE("LuDcmp solves a complex system for vectors in a container", C,
+    Case<Matrix<std::complex<double>, std::size_t, 5, 5, std::layout_left>, false>, Case<Matrix<std::complex<double>, std::size_t, 5, 5, std::layout_left>, true>,
+    Case<Matrix<std::complex<double>, std::size_t, 5, 5, std::layout_right>, false>, Case<Matrix<std::complex<double>, std::size_t, 5, 5, std::layout_right>, true>) {
+    // clang-format on
+    using T = typename C::matrix_type;
+    constexpr std::size_t kN{5};
+
+    // The largest element of each column is off the diagonal, so LAPACK swaps rows.
+    T A(kN, kN, 0.0);
+    for (std::size_t i{0}; i < kN; ++i) {
+        for (std::size_t j{0}; j < kN; ++j) {
+            A[i, j] = std::complex<double>(
+                0.125 * static_cast<double>((i * 3 + j * 5) % 7),
+                0.25 - 0.125 * static_cast<double>(j)
+            );
+        }
+        A[i, i] += std::complex<double>(1.0, -0.5);
+        A[i, (i + 1) % kN] += std::complex<double>(2.0, 3.0);
+    }
+    std::vector<Vec2z> b(kN);
+    for (std::size_t i{0}; i < kN; ++i) {
+        const auto r{static_cast<double>(i)};
+        b[i] = Vec2z{std::complex<double>(r - 1.5, 2.5 - r), std::complex<double>(0.5 * r, -3.0)};
+    }
+
+    const std::vector<Vec2z> x = LuDcmp<T, C::kLapack>(A).solve(b);
+    for (std::size_t i{0}; i < kN; ++i) {
+        Vec2z ax{0.0, 0.0};
+        for (std::size_t k{0}; k < kN; ++k) {
+            ax += A[i, k] * x[k];
+        }
+        for (std::size_t j{0}; j < 2; ++j) {
+            CHECK_LT(std::abs(ax[j] - b[i][j]), 1E-12);
+        }
     }
 }
 

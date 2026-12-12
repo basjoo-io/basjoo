@@ -108,6 +108,7 @@ basjoo_cxx_test(
     math_dense_arithmetic_base
     math_matrix
     math_vector
+    math_csc_matrix
 )
 
 basjoo_cxx_test(
@@ -117,7 +118,9 @@ basjoo_cxx_test(
     "test_type_traits.cpp"
   DEPS
     math_type_traits
+    math_concepts
     math_dense_arithmetic_base
     math_matrix
     math_vector
+    math_csc_matrix
 )

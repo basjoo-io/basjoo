@@ -13,11 +13,17 @@
 #include "basjoo/math/sparse/qdldl_dcmp.hpp"
 
 #include <array>
+#include <mdspan>
+#include <span>
 #include <stdexcept>
+#include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 
+#include "basjoo/math/dense/mat33.hpp"
+#include "basjoo/math/dense/matrix.hpp"
+#include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/sparse/csc_matrix.hpp"
 
@@ -34,6 +40,12 @@ namespace basjoo::math {
 //   A^{-1} = (1/18) * [  5  -2   1 ]
 //                     [ -2   8  -4 ]
 //                     [  1  -4  11 ]
+
+constexpr std::array<std::array<double, 3>, 3> kInverse{
+    {{5.0 / 18.0, -2.0 / 18.0, 1.0 / 18.0},
+     {-2.0 / 18.0, 8.0 / 18.0, -4.0 / 18.0},
+     {1.0 / 18.0, -4.0 / 18.0, 11.0 / 18.0}}
+};
 
 TEST_CASE("FactorAndSolve") {
     CscMatrix<double, int> mat(3, 3);
@@ -70,6 +82,64 @@ TEST_CASE("FactorAndSolve") {
         CHECK(x[0] == doctest::Approx(1.0 / 18.0).epsilon(1e-14));
         CHECK(x[1] == doctest::Approx(-4.0 / 18.0).epsilon(1e-14));
         CHECK(x[2] == doctest::Approx(11.0 / 18.0).epsilon(1e-14));
+    }
+
+    // Columns 0 and 1 of the identity.
+    SUBCASE("SolveContainers") {
+        const std::vector<double> x = dcmp.solve(std::vector<double>{1.0, 0.0, 0.0});
+        const std::vector<Vec2d> y =
+            dcmp.solve(std::vector<Vec2d>{Vec2d{1.0, 0.0}, Vec2d{0.0, 1.0}, Vec2d{0.0, 0.0}});
+        for (std::size_t i{0}; i < 3; ++i) {
+            CHECK_EQ(x[i], doctest::Approx(kInverse[i][0]).epsilon(1E-14));
+            CHECK_EQ(y[i][0], doctest::Approx(kInverse[i][0]).epsilon(1E-14));
+            CHECK_EQ(y[i][1], doctest::Approx(kInverse[i][1]).epsilon(1E-14));
+        }
+    }
+
+    SUBCASE("NothrowUnlessChecked") {
+        static_assert(noexcept(dcmp.solve(std::vector<Vec2d>{})) == !BASJOO_CHECK_PARAMS);
+        static_assert(!noexcept(dcmp.solve(std::vector<Vector<double>>{})));
+    }
+
+#if BASJOO_CHECK_PARAMS == 1
+    SUBCASE("ErrorNumRows") {
+        CHECK_THROWS_AS(
+            static_cast<void>(dcmp.solve(std::vector<double>(4))), std::invalid_argument
+        );
+        CHECK_THROWS_AS(static_cast<void>(dcmp.solve(Matrix<double>(2, 3))), std::invalid_argument);
+    }
+#endif
+}
+
+// The solution overwrites a copy of the right-hand side: that of a view still points to the
+// original.
+TEST_CASE_TEMPLATE("RejectsViews", T, std::span<double>, std::span<const double>) {
+    static_assert(!requires(const QdldlDcmp<CscMatrix<double, int>>& d, T b) { d.solve(b); });
+}
+
+// Mat33 pads each of its columns, or rows, to four elements.
+// clang-format off
+TEST_CASE_TEMPLATE("SolveMatrix", T,
+    Matrix<double, std::size_t, std::dynamic_extent, std::dynamic_extent, std::layout_left>,
+    Matrix<double, std::size_t, std::dynamic_extent, std::dynamic_extent, std::layout_right>,
+    Mat33<double, std::size_t, std::layout_left>, Mat33<double, std::size_t, std::layout_right>) {
+    // clang-format on
+    CscMatrix<double, int> mat(3, 3);
+    mat.updateCoeff(0, 0, 4.0);
+    mat.updateCoeff(0, 1, 1.0);
+    mat.updateCoeff(1, 1, 3.0);
+    mat.updateCoeff(1, 2, 1.0);
+    mat.updateCoeff(2, 2, 2.0);
+
+    T identity(3, 3, 0.0);
+    for (std::size_t i{0}; i < 3; ++i) {
+        identity[i, i] = 1.0;
+    }
+    const T x = QdldlDcmp<CscMatrix<double, int>>(mat).solve(identity);
+    for (std::size_t i{0}; i < 3; ++i) {
+        for (std::size_t j{0}; j < 3; ++j) {
+            CHECK_EQ(x[i, j], doctest::Approx(kInverse[i][j]).epsilon(1E-14));
+        }
     }
 }
 
