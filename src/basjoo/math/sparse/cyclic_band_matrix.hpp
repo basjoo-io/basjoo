@@ -25,6 +25,7 @@
 #include "zpp_bits.h"
 
 #include "basjoo/common/array.hpp"
+#include "basjoo/common/macros.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/sparse/dok_matrix.hpp"
 #include "basjoo/math/sparse/sparse_traits.hpp"
@@ -407,7 +408,7 @@ class CyclicBandMatrix final {
         return i < j ? s + ncols() : s - ncols();
     }
 
-    [[no_unique_address]] extents_type m_extents{
+    BASJOO_NO_UNIQUE_ADDRESS extents_type m_extents{
         NRows == std::dynamic_extent ? 0 : NRows, NCols == std::dynamic_extent ? 0 : NCols,
         NBands == std::dynamic_extent ? 1 : NBands
     };

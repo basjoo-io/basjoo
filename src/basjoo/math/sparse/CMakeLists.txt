@@ -100,6 +100,7 @@ basjoo_cxx_library(
     "band_matrix.hpp"
   DEPS
     common_array
+    common_macros
     zpp_bits
     math_concepts
     math_dok_matrix
@@ -113,6 +114,7 @@ basjoo_cxx_library(
     "cyclic_band_matrix.hpp"
   DEPS
     common_array
+    common_macros
     zpp_bits
     math_concepts
     math_dok_matrix

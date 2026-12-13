@@ -12,6 +12,14 @@
 
 #pragma once
 
+// An empty member marked with it takes no space. MSVC accepts [[no_unique_address]] but ignores it,
+// to keep its ABI.
+#ifdef _MSC_VER
+#define BASJOO_NO_UNIQUE_ADDRESS [[msvc::no_unique_address]]
+#else
+#define BASJOO_NO_UNIQUE_ADDRESS [[no_unique_address]]
+#endif
+
 #define ENABLE_COPY(ClassName)                            \
     ClassName(const ClassName& other) noexcept = default; \
     auto operator=(const ClassName& other) noexcept -> ClassName& = default

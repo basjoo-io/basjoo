@@ -59,6 +59,8 @@ basjoo_cxx_library(
     common_in_in_in_out_result
   HDRS
     "in_in_in_out_result.hpp"
+  DEPS
+    common_macros
 )
 
 basjoo_cxx_library(

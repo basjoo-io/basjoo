@@ -49,6 +49,7 @@ target("common_in_in_in_out_result")
     set_kind("headeronly")
     add_includedirs("../..")
     add_headerfiles("in_in_in_out_result.hpp")
+    add_deps("common_macros")
 target_end()
 
 target("common_array")

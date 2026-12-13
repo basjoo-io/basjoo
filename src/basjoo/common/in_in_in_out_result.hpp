@@ -14,14 +14,16 @@
 
 #include <concepts>
 
+#include "basjoo/common/macros.hpp"
+
 namespace basjoo::common {
 
 template <typename InputIt1, typename InputIt2, typename InputIt3, typename OutputIt>
 struct InInInOutResult final {
-    [[no_unique_address]] InputIt1 in1;
-    [[no_unique_address]] InputIt2 in2;
-    [[no_unique_address]] InputIt3 in3;
-    [[no_unique_address]] OutputIt out;
+    BASJOO_NO_UNIQUE_ADDRESS InputIt1 in1;
+    BASJOO_NO_UNIQUE_ADDRESS InputIt2 in2;
+    BASJOO_NO_UNIQUE_ADDRESS InputIt3 in3;
+    BASJOO_NO_UNIQUE_ADDRESS OutputIt out;
 
     // optional conversion operators
     template <

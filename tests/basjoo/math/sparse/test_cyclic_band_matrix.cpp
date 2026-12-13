@@ -60,6 +60,9 @@ static_assert(std::is_nothrow_default_constructible_v<CyclicBandMatrix<double, i
 static_assert(std::is_nothrow_default_constructible_v<CyclicBandMatrix<double, int, 5, 5, 3>>);
 static_assert(!std::is_nothrow_default_constructible_v<CyclicBandMatrix<double, int, 5, 5>>);
 
+// Fixed sizes take no space.
+static_assert(sizeof(CyclicBandMatrix<double, int, 5, 5, 3>) == sizeof(double) * 5 * 3);
+
 // The rows to test M at, with 5 bands: from the fewest, 4, where the first and the last slot of a
 // column hold the same element.
 template <typename M>

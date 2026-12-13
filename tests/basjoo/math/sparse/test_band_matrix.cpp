@@ -60,6 +60,9 @@ static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int>>);
 static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int, 6, 5, 3>>);
 static_assert(!std::is_nothrow_default_constructible_v<BandMatrix<double, int, 6, 5>>);
 
+// Fixed sizes take no space.
+static_assert(sizeof(BandMatrix<double, int, 6, 5, 3>) == sizeof(double) * 5 * 3);
+
 auto isOnBands(std::size_t i, std::size_t j, std::size_t nbands) -> bool {
     return (i > j ? i - j : j - i) <= nbands / 2;
 }
