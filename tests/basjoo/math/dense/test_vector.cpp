@@ -28,6 +28,7 @@
 #include <sstream>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "zpp_bits.h"
 
@@ -460,14 +461,17 @@ static_assert(std::is_convertible_v<const Vec2d, std::span<const double>>);
 static_assert(std::is_convertible_v<Vec3d, std::span<double>>);
 static_assert(!std::ranges::range<Vec2d> && !std::ranges::range<Vec3d>);
 
-// A static size answers its queries without an object, as Vec2 and Vec3 do.
+// A fixed size gives its extent without an object through static_extent(), as std::mdspan does,
+// and answers the other queries in constant expressions.
 using V5 = Vector<double, std::size_t, 5>;
-static_assert(V5::size() == 5 && V5::extent(0) == 5 && V5::stride() == 1);
-static_assert(!V5::empty() && Vector<double, std::size_t, 0>::empty());
-static_assert(V5::is_unique() && V5::is_exhaustive() && V5::is_strided());
-static_assert(std::is_same_v<decltype(V5::extents()), V5::extents_type>);
-static_assert(std::is_same_v<decltype(V5::mapping()), V5::mapping_type>);
-static_assert(std::is_same_v<decltype(V5::get_allocator()), V5::allocator_type>);
+constexpr V5 kV5;
+static_assert(V5::static_extent(0) == 5);
+static_assert(kV5.size() == 5 && kV5.extent(0) == 5 && kV5.stride() == 1);
+static_assert(!kV5.empty() && Vector<double, std::size_t, 0>{}.empty());
+static_assert(kV5.is_unique() && kV5.is_exhaustive() && kV5.is_strided());
+static_assert(std::is_same_v<decltype(kV5.extents()), V5::extents_type>);
+static_assert(std::is_same_v<decltype(kV5.mapping()), V5::mapping_type>);
+static_assert(std::is_same_v<decltype(kV5.get_allocator()), V5::allocator_type>);
 
 // clang-format off
 TEST_CASE_TEMPLATE("vectors are not ranges but iterate through std::span", T,
@@ -663,6 +667,40 @@ consteval auto constantDynamicVector() -> bool {
 }
 static_assert(constantDynamicVector());
 
+// Counts the allocations it passes on to the default resource.
+class CountingResource final : public std::pmr::memory_resource {
+  public:
+    std::size_t count{0};
+
+  private:
+    auto do_allocate(std::size_t bytes, std::size_t alignment) -> void* override {
+        ++count;
+        return std::pmr::get_default_resource()->allocate(bytes, alignment);
+    }
+
+    auto do_deallocate(void* p, std::size_t bytes, std::size_t alignment) -> void override {
+        std::pmr::get_default_resource()->deallocate(p, bytes, alignment);
+    }
+
+    auto do_is_equal(const std::pmr::memory_resource& other) const noexcept -> bool override {
+        return this == &other;
+    }
+};
+
+TEST_CASE("a dynamic vector built from a range or a list allocates once, to its size") {
+    CountingResource resource;
+    const std::array<double, 3> range{1.0, 2.0, 3.0};
+    const pmr::Vector<double> from_range(range, &resource);
+    CHECK_EQ(resource.count, 1);
+    CHECK_EQ(from_range, pmr::Vector<double>{1.0, 2.0, 3.0});
+    pmr::Vector<double> from_list({4.0, 5.0}, &resource);
+    CHECK_EQ(resource.count, 2);
+    const std::pmr::vector<double> data(std::move(from_list));
+    CHECK_EQ(data, std::pmr::vector<double>{4.0, 5.0});
+    CHECK_EQ(data.capacity(), 2);
+    CHECK_EQ(data.get_allocator().resource(), &resource);
+}
+
 TEST_CASE_TEMPLATE(
     "fixed-size vectors zero every element on default construction", T,
     Vector<float, std::size_t, 16>, Vector<double, std::size_t, 5>,
@@ -670,7 +708,7 @@ TEST_CASE_TEMPLATE(
 ) {
     using V = typename T::value_type;
     constexpr T d; // a constexpr object must have every element initialized
-    CHECK_EQ(d, T(T::size(), V(0.0)));
+    CHECK_EQ(d, T(d.size(), V(0.0)));
 }
 
 } // namespace basjoo::math

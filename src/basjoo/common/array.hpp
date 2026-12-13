@@ -12,12 +12,15 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <memory>
 #include <memory_resource>
+#include <ranges>
 #include <span>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace basjoo::common {
@@ -41,6 +44,27 @@ constexpr auto createArray(
         // cost a second pass once the compiler zeroes them with memset.
         Array<T, N, Alloc> array;
         array.fill(val);
+        return array;
+    }
+}
+
+// The elements of rg on alloc when N is std::dynamic_extent. When N is fixed, the first N of them,
+// then value-initialized elements past the end of rg, alloc being ignored.
+template <
+    typename T, std::size_t N = std::dynamic_extent, typename Alloc = std::allocator<T>,
+    std::ranges::input_range R>
+    requires std::convertible_to<std::ranges::range_reference_t<R>, T>
+[[using gnu: always_inline]]
+constexpr auto createArray(
+    std::from_range_t /*tag*/, R&& rg, [[maybe_unused]] const Alloc& alloc = {}
+) -> Array<T, N, Alloc> {
+    if constexpr (N == std::dynamic_extent) {
+        return Array<T, N, Alloc>(std::from_range, std::forward<R>(rg), alloc);
+    } else {
+        // Left uninitialized, as above: the copy and the fill write every element.
+        Array<T, N, Alloc> array;
+        const auto last{std::ranges::copy(std::views::take(rg, N), array.begin()).out};
+        std::fill(last, array.end(), T{});
         return array;
     }
 }

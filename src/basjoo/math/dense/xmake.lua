@@ -40,7 +40,7 @@ target("math_vector")
     add_includedirs("../../..")
     add_headerfiles("vector.hpp")
     add_packages("zpp_bits", {public = true})
-    add_deps("blas_lapack", "math_concepts", "math_dense_trait", "math_vector_base", "math_vec2", "math_vec3")
+    add_deps("common_array", "blas_lapack", "math_concepts", "math_dense_trait", "math_vector_base", "math_vec2", "math_vec3")
 target_end()
 
 target("math_matrix_base")

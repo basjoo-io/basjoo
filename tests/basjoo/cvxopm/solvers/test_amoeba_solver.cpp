@@ -197,7 +197,7 @@ TEST_CASE_TEMPLATE(
     ::basjoo::math::Vector<float, std::size_t, 5>, ::basjoo::math::Vector<double, std::size_t, 5>
 ) {
     using T = typename P::value_type;
-    constexpr std::size_t n{P::extent(0)};
+    constexpr std::size_t n{P::static_extent(0)};
     ::basjoo::math::QuadraticMdFunction<P> quadratic_mdfunction(n);
     for (std::size_t i{0}; i < n; ++i) {
         quadratic_mdfunction.updateQuadraticCoeff(i, i, 1.0);

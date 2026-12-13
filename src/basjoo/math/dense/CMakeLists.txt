@@ -64,6 +64,7 @@ basjoo_cxx_library(
   HDRS
     "vector.hpp"
   DEPS
+    common_array
     zpp_bits
     blas_lapack
     math_concepts

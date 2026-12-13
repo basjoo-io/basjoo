@@ -55,6 +55,14 @@ static_assert(createArray<double>(4, 1.5).size() == 4);
 static_assert(createArray<double>(4, 1.5).back() == 1.5);
 static_assert(createArray<double, 3>(0, 2.5) == std::array<double, 3>{2.5, 2.5, 2.5});
 static_assert(createArray<int, 2>(7) == std::array<int, 2>{});
+static_assert(
+    createArray<double>(std::from_range, std::array<int, 2>{1, 2}) == std::vector<double>{1.0, 2.0}
+);
+// A fixed N takes the first N elements, and zeros past the end of the range.
+static_assert(
+    createArray<int, 3>(std::from_range, std::array<int, 4>{1, 2, 3, 4}) == std::array{1, 2, 3}
+);
+static_assert(createArray<int, 3>(std::from_range, std::array<int, 1>{5}) == std::array{5, 0, 0});
 
 } // namespace
 
@@ -73,6 +81,18 @@ TEST_CASE("createArray fills n elements on the allocator when N is std::dynamic_
     const auto empty{createArray<int>(0, {}, alloc)};
     CHECK(empty.empty());
     CHECK_EQ(empty.get_allocator().resource(), &resource);
+}
+
+TEST_CASE("createArray copies a range on the allocator when N is std::dynamic_extent") {
+    std::pmr::monotonic_buffer_resource resource;
+    const std::pmr::polymorphic_allocator<double> alloc{&resource};
+    const std::vector<double> range{1.0, 2.0, 3.0};
+
+    const auto array{createArray<double>(std::from_range, range, alloc)};
+    static_assert(std::is_same_v<std::remove_const_t<decltype(array)>, std::pmr::vector<double>>);
+    CHECK_EQ(array, std::pmr::vector<double>{1.0, 2.0, 3.0});
+    CHECK_EQ(array.capacity(), 3);
+    CHECK_EQ(array.get_allocator().resource(), &resource);
 }
 
 TEST_CASE("createArray fills N elements and ignores n and the allocator when N is fixed") {
