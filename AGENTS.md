@@ -24,10 +24,11 @@ Run the cheapest level that covers the change, and say what you skipped. A test'
 - **L0, while iterating (default):** `cmake --build --preset linux-gcc-x64 --target <tests>`, then `ctest --preset linux-gcc-x64 -R <regex>`.
 - **L1, before a commit:** `cmake --build --preset linux-gcc-x64 && ctest --preset linux-gcc-x64`.
 - **L2, only when the user asks.** List the checks the change calls for:
-  - check-params (code under `BASJOO_CHECK_PARAMS`): `cmake --preset linux-gcc-x64 -B out/build/linux-gcc-x64-check -DCMAKE_BUILD_TYPE=Debug -DBASJOO_CHECK_PARAMS=ON`, then `cmake --build out/build/linux-gcc-x64-check` and `ctest --test-dir out/build/linux-gcc-x64-check`. Debug also enables ASan and UBSan.
+  - check-params (code under `BASJOO_CHECK_PARAMS`): `cmake --preset linux-gcc-x64 -B out/build/linux-gcc-x64-check -DCMAKE_BUILD_TYPE=Debug -DBASJOO_CHECK_PARAMS=ON`, then `cmake --build out/build/linux-gcc-x64-check -j 8` and `ctest --test-dir out/build/linux-gcc-x64-check`. Debug also enables ASan and UBSan, and with more jobs the build can exhaust memory.
   - Clang (SIMD or compiler-specific code): the `linux-clang-x64` preset.
   - xmake (build files, `deps/`): `xmake f -m release && xmake build && xmake test`.
   - clang-tidy on the changed lines: `git diff -U0 | /usr/lib/llvm-22/share/clang/clang-tidy-diff.py -p1 -path out/build/linux-clang-x64`. GCC's compile database has flags clang-tidy rejects.
+  - Where the Clang toolchain is incomplete (no `flang`, or no LLVM `libunwind`), skip the Clang build and clang-tidy.
   - pytest (bindings): `uv run --no-sync pytest`. A bare `uv run` rebuilds `out/build/linux-gcc-x64` with a temporary Python.
 
 ## Done means
