@@ -12,6 +12,8 @@
 
 #include "basjoo/math/sparse/lil_matrix.hpp"
 
+#include <cstddef>
+
 #include "zpp_bits.h"
 
 #include "basjoo/math/sparse/coo_matrix.hpp"
@@ -204,6 +206,11 @@ TEST_CASE("Serialization") {
     auto [data, out] = zpp::bits::data_out();
     out(lil_matrix).or_throw();
 
+    std::size_t nrows{0}, ncols{0};
+    zpp::bits::in(data)(nrows, ncols).or_throw();
+    CHECK_EQ(nrows, 4);
+    CHECK_EQ(ncols, 8);
+
     LilMatrix<double, int> other_lil_matrix;
     auto in = zpp::bits::in(data);
     in(other_lil_matrix).or_throw();
@@ -231,6 +238,23 @@ TEST_CASE("Serialization") {
     CHECK_EQ(other_lil_matrix[3, 4], -35.2);
     CHECK_EQ(other_lil_matrix[3, 1], 0.0);
     CHECK_EQ(other_lil_matrix[3, 3], 3775.0);
+}
+
+TEST_CASE("A truncated archive leaves an empty matrix") {
+    LilMatrix<double, int> lil_matrix(8, 8);
+    lil_matrix.updateRow(0, {{3, 1.5}, {1, 345.2}});
+    lil_matrix.updateRow(3, {{2, 1.57}});
+
+    auto [data, out] = zpp::bits::data_out();
+    out(lil_matrix).or_throw();
+    data.pop_back();
+
+    LilMatrix<double, int> other_lil_matrix(3, 3);
+    other_lil_matrix.updateCoeff(1, 1, 1.0);
+    CHECK(zpp::bits::failure(zpp::bits::in(data)(other_lil_matrix)));
+    CHECK_EQ(other_lil_matrix.nrows(), 0);
+    CHECK_EQ(other_lil_matrix.ncols(), 0);
+    CHECK_EQ(other_lil_matrix.nnzs(), 0);
 }
 
 } // namespace basjoo::math

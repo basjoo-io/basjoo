@@ -14,6 +14,7 @@
 
 #include <concepts>
 #include <span>
+#include <type_traits>
 #include <vector>
 
 #include "zpp_bits.h"
@@ -23,6 +24,7 @@
 
 namespace basjoo::math {
 
+// A matrix moved from can only be assigned to or destroyed.
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc>
 class CooMatrix final {
   public:
@@ -33,6 +35,8 @@ class CooMatrix final {
     using size_type = typename SparseTraits<CooMatrix>::size_type;
     using difference_type = typename SparseTraits<CooMatrix>::difference_type;
     using allocator_type = typename SparseTraits<CooMatrix>::allocator_type;
+    using extents_type = typename SparseTraits<CooMatrix>::extents_type;
+    using mapping_type = typename SparseTraits<CooMatrix>::mapping_type;
     using dictionary_type = typename SparseTraits<CooMatrix>::dictionary_type;
 
     CooMatrix() noexcept = default;
@@ -53,12 +57,12 @@ class CooMatrix final {
 
     [[using gnu: always_inline]]
     explicit CooMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {}) noexcept
-        : m_nrows{nrows}, m_ncols{ncols}, m_offsets_map(alloc), m_values(alloc),
+        : m_mapping{extents_type{nrows, ncols}}, m_offsets_map(alloc), m_values(alloc),
           m_row_indices(alloc), m_col_indices(alloc) {}
 
     [[using gnu: ]]
     CooMatrix(const DokMatrix<value_type, index_type, allocator_type>& dok_matrix)
-        : m_nrows{dok_matrix.nrows()}, m_ncols{dok_matrix.ncols()},
+        : m_mapping{extents_type{dok_matrix.nrows(), dok_matrix.ncols()}},
           m_offsets_map(dok_matrix.nnzs(), dok_matrix.get_allocator()),
           m_values(dok_matrix.get_allocator()), m_row_indices(dok_matrix.get_allocator()),
           m_col_indices(dok_matrix.get_allocator()) {
@@ -74,7 +78,7 @@ class CooMatrix final {
 
     [[using gnu: ]] operator DokMatrix<value_type, index_type, allocator_type>() const {
         DokMatrix<value_type, index_type, allocator_type> dok_matrix(
-            m_nrows, m_ncols, m_values.get_allocator()
+            nrows(), ncols(), m_values.get_allocator()
         );
         const size_type nnzs{m_values.size()};
         dok_matrix.reserve(nnzs);
@@ -86,12 +90,12 @@ class CooMatrix final {
 
     [[using gnu: pure, always_inline, leaf]]
     auto nrows() const noexcept -> size_type {
-        return m_nrows;
+        return m_mapping.extents().extent(0);
     }
 
     [[using gnu: pure, always_inline, leaf]]
     auto ncols() const noexcept -> size_type {
-        return m_ncols;
+        return m_mapping.extents().extent(1);
     }
 
     [[using gnu: pure, always_inline]]
@@ -101,7 +105,7 @@ class CooMatrix final {
 
     [[using gnu: ]]
     auto resize(size_type nrows, size_type ncols) -> void {
-        if (nrows < m_nrows || ncols < m_ncols) {
+        if (nrows < this->nrows() || ncols < this->ncols()) {
             const size_type nnzs{m_values.size()};
             size_type j{0};
             for (size_type i{0}; i < nnzs; ++i) {
@@ -123,8 +127,7 @@ class CooMatrix final {
             m_row_indices.shrink_to_fit();
             m_col_indices.shrink_to_fit();
         }
-        m_nrows = nrows;
-        m_ncols = ncols;
+        m_mapping = mapping_type{extents_type{nrows, ncols}};
         return;
     }
 
@@ -184,7 +187,7 @@ class CooMatrix final {
     ) const noexcept -> value_type {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return static_cast<value_type>(0.0);
         }
@@ -201,7 +204,7 @@ class CooMatrix final {
     ) -> void {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return;
         }
@@ -222,7 +225,7 @@ class CooMatrix final {
     ) -> void {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return;
         }
@@ -263,12 +266,34 @@ class CooMatrix final {
         return m_col_indices;
     }
 
+    // The rows and columns first, then the rest.
+    static constexpr auto serialize(auto& archive, auto& self) -> zpp::bits::errc {
+        using archive_type = std::remove_cvref_t<decltype(archive)>;
+        if constexpr (archive_type::kind() == zpp::bits::kind::out) {
+            const size_type nrows{self.nrows()}, ncols{self.ncols()};
+            return archive(
+                nrows, ncols, self.m_offsets_map, self.m_values, self.m_row_indices,
+                self.m_col_indices
+            );
+        } else {
+            size_type nrows{0}, ncols{0};
+            auto result = archive(
+                nrows, ncols, self.m_offsets_map, self.m_values, self.m_row_indices,
+                self.m_col_indices
+            );
+            if (zpp::bits::failure(result)) [[unlikely]] {
+                self = CooMatrix(self.get_allocator());
+                return result;
+            }
+            self.m_mapping = mapping_type{extents_type{nrows, ncols}};
+            return {};
+        }
+    }
+
   private:
     friend zpp::bits::access;
-    using serialize = zpp::bits::members<6>;
 
-    size_type m_nrows{0};
-    size_type m_ncols{0};
+    mapping_type m_mapping{};
     dictionary_type m_offsets_map;
     std::vector<value_type, allocator_type> m_values;
     std::vector<

@@ -12,7 +12,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <concepts>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -22,6 +24,7 @@
 
 namespace basjoo::math {
 
+// A matrix moved from can only be assigned to or destroyed.
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc>
 class DokMatrix final {
   public:
@@ -32,6 +35,8 @@ class DokMatrix final {
     using size_type = typename SparseTraits<DokMatrix>::size_type;
     using difference_type = typename SparseTraits<DokMatrix>::difference_type;
     using allocator_type = typename SparseTraits<DokMatrix>::allocator_type;
+    using extents_type = typename SparseTraits<DokMatrix>::extents_type;
+    using mapping_type = typename SparseTraits<DokMatrix>::mapping_type;
     using dictionary_type = typename SparseTraits<DokMatrix>::dictionary_type;
 
     DokMatrix() noexcept = default;
@@ -52,7 +57,7 @@ class DokMatrix final {
 
     [[using gnu: always_inline]]
     explicit DokMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {}) noexcept
-        : m_nrows{nrows}, m_ncols{ncols}, m_dictionary(alloc) {}
+        : m_mapping{extents_type{nrows, ncols}}, m_dictionary(alloc) {}
 
     [[using gnu: always_inline]]
     DokMatrix(
@@ -60,20 +65,22 @@ class DokMatrix final {
         const allocator_type& alloc = {}
     )
         : m_dictionary(std::move(initialize_list), alloc) {
+        size_type nrows{0}, ncols{0};
         for (const auto& [index_pair, coeff] : m_dictionary) {
-            m_nrows = std::max(m_nrows, static_cast<size_type>(index_pair.row + 1));
-            m_ncols = std::max(m_ncols, static_cast<size_type>(index_pair.col + 1));
+            nrows = std::max(nrows, static_cast<size_type>(index_pair.row + 1));
+            ncols = std::max(ncols, static_cast<size_type>(index_pair.col + 1));
         }
+        m_mapping = mapping_type{extents_type{nrows, ncols}};
     }
 
     [[using gnu: pure, always_inline, leaf]]
     auto nrows() const noexcept -> size_type {
-        return m_nrows;
+        return m_mapping.extents().extent(0);
     }
 
     [[using gnu: pure, always_inline, leaf]]
     auto ncols() const noexcept -> size_type {
-        return m_ncols;
+        return m_mapping.extents().extent(1);
     }
 
     [[using gnu: pure, always_inline]]
@@ -88,14 +95,13 @@ class DokMatrix final {
 #else
         using boost::unordered::erase_if;
 #endif
-        if (m_nrows > nrows || m_ncols > ncols) {
+        if (this->nrows() > nrows || this->ncols() > ncols) {
             erase_if(m_dictionary, [nrows, ncols](const auto& item) constexpr noexcept -> bool {
                 return item.first.row >= static_cast<index_type>(nrows) ||
                        item.first.col >= static_cast<index_type>(ncols);
             });
         }
-        m_nrows = nrows;
-        m_ncols = ncols;
+        m_mapping = mapping_type{extents_type{nrows, ncols}};
         return;
     }
 
@@ -130,7 +136,7 @@ class DokMatrix final {
     ) const noexcept -> value_type {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return static_cast<value_type>(0.0);
         }
@@ -147,7 +153,7 @@ class DokMatrix final {
     ) -> void {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return;
         }
@@ -161,7 +167,7 @@ class DokMatrix final {
     ) -> void {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return;
         }
@@ -183,12 +189,28 @@ class DokMatrix final {
         return m_dictionary;
     }
 
+    // The rows and columns first, then the rest.
+    static constexpr auto serialize(auto& archive, auto& self) -> zpp::bits::errc {
+        using archive_type = std::remove_cvref_t<decltype(archive)>;
+        if constexpr (archive_type::kind() == zpp::bits::kind::out) {
+            const size_type nrows{self.nrows()}, ncols{self.ncols()};
+            return archive(nrows, ncols, self.m_dictionary);
+        } else {
+            size_type nrows{0}, ncols{0};
+            auto result = archive(nrows, ncols, self.m_dictionary);
+            if (zpp::bits::failure(result)) [[unlikely]] {
+                self = DokMatrix(self.get_allocator());
+                return result;
+            }
+            self.m_mapping = mapping_type{extents_type{nrows, ncols}};
+            return {};
+        }
+    }
+
   private:
     friend zpp::bits::access;
-    using serialize = zpp::bits::members<3>;
 
-    size_type m_nrows{0};
-    size_type m_ncols{0};
+    mapping_type m_mapping{};
     dictionary_type m_dictionary;
 };
 

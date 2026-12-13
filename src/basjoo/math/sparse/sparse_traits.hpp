@@ -112,6 +112,9 @@ struct SparseTraits<DokMatrix<Scalar, Index, Alloc>> final {
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using allocator_type = Alloc;
+    // The shape; no index becomes an offset through mapping_type.
+    using extents_type = std::dextents<size_type, 2>;
+    using mapping_type = std::layout_left::mapping<extents_type>;
     using dictionary_type =
 #ifndef BASJOO_USE_BOOST_UNORDERED
         std::unordered_map<
@@ -137,6 +140,9 @@ struct SparseTraits<LilMatrix<Scalar, Index, Alloc>> final {
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using allocator_type = Alloc;
+    // The shape; no index becomes an offset through mapping_type.
+    using extents_type = std::dextents<size_type, 2>;
+    using mapping_type = std::layout_left::mapping<extents_type>;
     using dictionary_type =
 #ifndef BASJOO_USE_BOOST_UNORDERED
         std::unordered_map<
@@ -178,6 +184,9 @@ struct SparseTraits<CooMatrix<Scalar, Index, Alloc>> final {
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using allocator_type = Alloc;
+    // The shape; no index becomes an offset through mapping_type.
+    using extents_type = std::dextents<size_type, 2>;
+    using mapping_type = std::layout_left::mapping<extents_type>;
     using dictionary_type =
 #ifndef BASJOO_USE_BOOST_UNORDERED
         std::unordered_map<

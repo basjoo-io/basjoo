@@ -27,6 +27,7 @@
 
 namespace basjoo::math {
 
+// A matrix moved from can only be assigned to or destroyed.
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc>
 class CsrMatrix final {
   public:

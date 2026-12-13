@@ -12,6 +12,8 @@
 
 #include "basjoo/math/sparse/dok_matrix.hpp"
 
+#include <cstddef>
+
 #include "zpp_bits.h"
 
 #include "basjoo/math/sparse/coo_matrix.hpp"
@@ -198,6 +200,11 @@ TEST_CASE("Serialization") {
     auto [data, out] = zpp::bits::data_out();
     out(dok_matrix).or_throw();
 
+    std::size_t nrows{0}, ncols{0};
+    zpp::bits::in(data)(nrows, ncols).or_throw();
+    CHECK_EQ(nrows, 8);
+    CHECK_EQ(ncols, 8);
+
     DokMatrix<double, int> other_dok_matrix;
     auto in = zpp::bits::in(data);
     in(other_dok_matrix).or_throw();
@@ -217,6 +224,23 @@ TEST_CASE("Serialization") {
     CHECK_EQ(other_dok_matrix[0, 6], -408.876);
     CHECK_EQ(other_dok_matrix[4, 6], 0.0);
     CHECK_EQ(other_dok_matrix[8, 0], 0.0);
+}
+
+TEST_CASE("A truncated archive leaves an empty matrix") {
+    DokMatrix<double, int> dok_matrix(8, 8);
+    dok_matrix.updateCoeff(2, 5, 5.0);
+    dok_matrix.updateCoeff(7, 3, 2874.0843);
+
+    auto [data, out] = zpp::bits::data_out();
+    out(dok_matrix).or_throw();
+    data.pop_back();
+
+    DokMatrix<double, int> other_dok_matrix(3, 3);
+    other_dok_matrix.updateCoeff(1, 1, 1.0);
+    CHECK(zpp::bits::failure(zpp::bits::in(data)(other_dok_matrix)));
+    CHECK_EQ(other_dok_matrix.nrows(), 0);
+    CHECK_EQ(other_dok_matrix.ncols(), 0);
+    CHECK_EQ(other_dok_matrix.nnzs(), 0);
 }
 
 } // namespace basjoo::math

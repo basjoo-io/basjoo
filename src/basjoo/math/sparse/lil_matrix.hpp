@@ -16,6 +16,7 @@
 #include <concepts>
 #include <initializer_list>
 #include <ranges>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -25,6 +26,7 @@
 
 namespace basjoo::math {
 
+// A matrix moved from can only be assigned to or destroyed.
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc>
 class LilMatrix final {
   public:
@@ -35,6 +37,8 @@ class LilMatrix final {
     using size_type = typename SparseTraits<LilMatrix>::size_type;
     using difference_type = typename SparseTraits<LilMatrix>::difference_type;
     using allocator_type = typename SparseTraits<LilMatrix>::allocator_type;
+    using extents_type = typename SparseTraits<LilMatrix>::extents_type;
+    using mapping_type = typename SparseTraits<LilMatrix>::mapping_type;
     using dictionary_type = typename SparseTraits<LilMatrix>::dictionary_type;
 
     LilMatrix() noexcept = default;
@@ -51,16 +55,16 @@ class LilMatrix final {
 
     [[using gnu: always_inline]]
     explicit LilMatrix(const allocator_type& alloc) noexcept
-        : m_nrows{0}, m_ncols{0}, m_nnzs{0}, m_row_dictionaries(alloc) {}
+        : m_row_dictionaries(alloc) {}
 
     [[using gnu: always_inline]]
     explicit LilMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {}) noexcept
-        : m_nrows{nrows}, m_ncols{ncols}, m_nnzs{0}, m_row_dictionaries(alloc) {}
+        : m_mapping{extents_type{nrows, ncols}}, m_row_dictionaries(alloc) {}
 
     [[using gnu: always_inline]]
     LilMatrix(const DokMatrix<value_type, index_type, allocator_type>& dok_matrix)
-        : m_nrows{dok_matrix.nrows()}, m_ncols{dok_matrix.ncols()}, m_nnzs{dok_matrix.nnzs()},
-          m_row_dictionaries(dok_matrix.get_allocator()) {
+        : m_mapping{extents_type{dok_matrix.nrows(), dok_matrix.ncols()}},
+          m_nnzs{dok_matrix.nnzs()}, m_row_dictionaries(dok_matrix.get_allocator()) {
         for (const auto& [index_pair, value] : dok_matrix.dictionary()) {
             m_row_dictionaries[index_pair.row].emplace(index_pair.col, value);
         }
@@ -68,7 +72,7 @@ class LilMatrix final {
 
     [[using gnu: ]] operator DokMatrix<value_type, index_type, allocator_type>() const {
         DokMatrix<value_type, index_type, allocator_type> dok_matrix(
-            m_nrows, m_ncols, get_allocator()
+            nrows(), ncols(), get_allocator()
         );
         for (const auto& [row, row_dictionary] : m_row_dictionaries) {
             for (const auto& [col, value] : row_dictionary) {
@@ -80,12 +84,12 @@ class LilMatrix final {
 
     [[using gnu: pure, always_inline, leaf]]
     auto nrows() const noexcept -> size_type {
-        return m_nrows;
+        return m_mapping.extents().extent(0);
     }
 
     [[using gnu: pure, always_inline, leaf]]
     auto ncols() const noexcept -> size_type {
-        return m_ncols;
+        return m_mapping.extents().extent(1);
     }
 
     [[using gnu: pure, always_inline, leaf]]
@@ -100,14 +104,14 @@ class LilMatrix final {
 #else
         using boost::unordered::erase_if;
 #endif
-        if (m_nrows > nrows) {
+        if (this->nrows() > nrows) {
             erase_if(
                 m_row_dictionaries, [nrows](const auto& row_dictionary) constexpr noexcept -> bool {
                     return row_dictionary.first >= static_cast<index_type>(nrows);
                 }
             );
         }
-        if (m_ncols > ncols) {
+        if (this->ncols() > ncols) {
             for (auto& [row, row_dictionary] : m_row_dictionaries) {
                 erase_if(row_dictionary, [ncols](const auto& item) constexpr noexcept -> bool {
                     return item.first >= static_cast<index_type>(ncols);
@@ -117,14 +121,13 @@ class LilMatrix final {
                 return row_dictionary.second.empty();
             });
         }
-        if (m_nrows > nrows || m_ncols > ncols) {
+        if (this->nrows() > nrows || this->ncols() > ncols) {
             m_nnzs = 0;
             for (const auto& [row, row_dictionary] : m_row_dictionaries) {
                 m_nnzs += row_dictionary.size();
             }
         }
-        m_nrows = nrows;
-        m_ncols = ncols;
+        m_mapping = mapping_type{extents_type{nrows, ncols}};
         return;
     }
 
@@ -169,7 +172,7 @@ class LilMatrix final {
     ) const noexcept -> value_type {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return static_cast<value_type>(0.0);
         }
@@ -190,7 +193,7 @@ class LilMatrix final {
     ) -> void {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return;
         }
@@ -219,7 +222,7 @@ class LilMatrix final {
     ) -> void {
         const auto i{static_cast<index_type>(row)};
         const auto j{static_cast<index_type>(col)};
-        if (static_cast<size_type>(i) >= m_nrows || static_cast<size_type>(j) >= m_ncols)
+        if (static_cast<size_type>(i) >= nrows() || static_cast<size_type>(j) >= ncols())
             [[unlikely]] {
             return;
         }
@@ -255,7 +258,7 @@ class LilMatrix final {
 #else
         using boost::unordered::erase_if;
 #endif
-        if (row >= m_nrows) [[unlikely]] {
+        if (row >= nrows()) [[unlikely]] {
             return;
         }
         if (auto search = m_row_dictionaries.find(static_cast<index_type>(row));
@@ -275,7 +278,7 @@ class LilMatrix final {
         );
         erase_if(
             row_dictionary,
-            [ncols = static_cast<index_type>(m_ncols)](const auto& item) constexpr noexcept
+            [ncols = static_cast<index_type>(this->ncols())](const auto& item) constexpr noexcept
                 -> bool { return item.first >= ncols; }
         );
         m_nnzs += row_dictionary.size();
@@ -285,7 +288,7 @@ class LilMatrix final {
 
     [[using gnu: flatten, leaf, hot]]
     auto eraseRow(size_type row) -> void {
-        if (row >= m_nrows) [[unlikely]] {
+        if (row >= nrows()) [[unlikely]] {
             return;
         }
         if (auto search = m_row_dictionaries.find(static_cast<index_type>(row));
@@ -300,12 +303,28 @@ class LilMatrix final {
         return m_row_dictionaries;
     }
 
+    // The rows and columns first, then the rest.
+    static constexpr auto serialize(auto& archive, auto& self) -> zpp::bits::errc {
+        using archive_type = std::remove_cvref_t<decltype(archive)>;
+        if constexpr (archive_type::kind() == zpp::bits::kind::out) {
+            const size_type nrows{self.nrows()}, ncols{self.ncols()};
+            return archive(nrows, ncols, self.m_nnzs, self.m_row_dictionaries);
+        } else {
+            size_type nrows{0}, ncols{0};
+            auto result = archive(nrows, ncols, self.m_nnzs, self.m_row_dictionaries);
+            if (zpp::bits::failure(result)) [[unlikely]] {
+                self = LilMatrix(self.get_allocator());
+                return result;
+            }
+            self.m_mapping = mapping_type{extents_type{nrows, ncols}};
+            return {};
+        }
+    }
+
   private:
     friend zpp::bits::access;
-    using serialize = zpp::bits::members<4>;
 
-    size_type m_nrows{0};
-    size_type m_ncols{0};
+    mapping_type m_mapping{};
     size_type m_nnzs{0};
     dictionary_type m_row_dictionaries;
 };
