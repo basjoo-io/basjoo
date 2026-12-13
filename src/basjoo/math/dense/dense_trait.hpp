@@ -111,12 +111,11 @@ struct DenseTrait<Matrix<Scalar, Index, NRows, NCols, Layout, Alloc>> final {
     using index_type = typename extents_type::index_type;
     using rank_type = typename extents_type::rank_type;
     using mapping_type = typename Layout::template mapping<extents_type>;
-    using storage_type = ::basjoo::common::Array<
-        Scalar,
-        extents_type::rank_dynamic() == 0
-            ? extents_type::static_extent(0) * extents_type::static_extent(1)
-            : std::dynamic_extent,
-        Alloc>;
+    // The number of elements, std::dynamic_extent unless the shape is fixed.
+    static constexpr std::size_t kStaticSize{
+        extents_type::rank_dynamic() == 0 ? NRows * NCols : std::dynamic_extent
+    };
+    using storage_type = ::basjoo::common::Array<Scalar, kStaticSize, Alloc>;
 };
 
 } // namespace basjoo::math

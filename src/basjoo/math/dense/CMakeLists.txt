@@ -96,6 +96,8 @@ basjoo_cxx_library(
   HDRS
     "matrix.hpp"
   DEPS
+    common_array
+    common_macros
     zpp_bits
     blas_lapack
     math_concepts

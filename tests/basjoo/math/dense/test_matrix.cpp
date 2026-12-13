@@ -24,8 +24,10 @@
 #include <memory_resource>
 #include <span>
 #include <sstream>
+#include <system_error>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "zpp_bits.h"
 
@@ -552,18 +554,22 @@ static_assert(!ValidMatrixShape<std::dynamic_extent, 4>);
 static_assert(ValidMatrixShape<3, 4>);
 static_assert(ValidMatrixShape<std::dynamic_extent, std::dynamic_extent>);
 
-// A static shape answers its queries without an object, as Mat22 and Mat33 do.
+// A fixed shape gives its extents without an object through static_extent(), as std::mdspan does,
+// and answers the other queries in constant expressions.
 using M34L = Matrix<double, std::size_t, 3, 4, std::layout_left>;
 using M34R = Matrix<double, std::size_t, 3, 4, std::layout_right>;
-static_assert(M34L::nrows() == 3 && M34L::ncols() == 4 && M34L::size() == 12);
-static_assert(!M34L::empty() && Matrix<double, std::size_t, 0, 3>::empty());
-static_assert(M34L::extent(0) == 3 && M34L::extent(1) == 4);
-static_assert(M34L::extents() == std::extents<std::size_t, 3, 4>{});
-static_assert(M34L::mapping().required_span_size() == 12);
-static_assert(M34L::stride(0) == 1 && M34L::stride(1) == 3);
-static_assert(M34R::stride(0) == 4 && M34R::stride(1) == 1);
-static_assert(M34L::is_unique() && M34L::is_exhaustive() && M34L::is_strided());
-static_assert(std::is_same_v<decltype(M34L::get_allocator()), M34L::allocator_type>);
+constexpr M34L kM34L;
+constexpr M34R kM34R;
+static_assert(M34L::static_extent(0) == 3 && M34L::static_extent(1) == 4);
+static_assert(kM34L.nrows() == 3 && kM34L.ncols() == 4 && kM34L.size() == 12);
+static_assert(!kM34L.empty() && Matrix<double, std::size_t, 0, 3>{}.empty());
+static_assert(kM34L.extent(0) == 3 && kM34L.extent(1) == 4);
+static_assert(kM34L.extents() == std::extents<std::size_t, 3, 4>{});
+static_assert(kM34L.mapping().required_span_size() == 12);
+static_assert(kM34L.stride(0) == 1 && kM34L.stride(1) == 3);
+static_assert(kM34R.stride(0) == 4 && kM34R.stride(1) == 1);
+static_assert(kM34L.is_unique() && kM34L.is_exhaustive() && kM34L.is_strided());
+static_assert(std::is_same_v<decltype(kM34L.get_allocator()), M34L::allocator_type>);
 
 // operator[] computes the offset itself, which must be the one the mapping gives.
 // clang-format off
@@ -803,11 +809,15 @@ TEST_CASE("identicalTo is false for matrices of different shapes") {
     CHECK_FALSE(A.identicalTo(Matrix<double>(3, 2, 1.0)));
 }
 
-TEST_CASE("A static Matrix stores no mapping and does not grow beyond its data") {
+TEST_CASE("the mapping of a fixed shape takes no space") {
     static_assert(sizeof(Matrix<double, std::size_t, 4, 4>) == 16 * sizeof(double));
     static_assert(sizeof(Matrix<float, std::size_t, 4, 4>) == 16 * sizeof(float));
     static_assert(
         sizeof(Matrix<std::complex<double>, std::size_t, 2, 4>) == 8 * sizeof(std::complex<double>)
+    );
+    static_assert(
+        alignof(Matrix<double, std::size_t, 4, 4>) == kDenseAlignment<double, 16> &&
+        alignof(Matrix<float, std::size_t, 1, 2>) == kDenseAlignment<float, 2>
     );
     const Matrix<double, std::size_t, 2, 3> m(2, 3, 1.5);
     CHECK_EQ(m.mapping()(1, 2), std::size_t{5});
@@ -908,6 +918,65 @@ consteval auto constantMatrices() -> bool {
 static_assert(constantMatrices());
 
 TEST_CASE_TEMPLATE(
+    "an archive of no matrix leaves an empty one", T, Matrix<double>,
+    Matrix<double, int, std::dynamic_extent, std::dynamic_extent, std::layout_right>,
+    pmr::Matrix<double, int>
+) {
+    using index_type = typename T::index_type;
+    struct Archive final {
+        index_type nrows, ncols;
+        std::size_t size;
+    };
+    // Its square wraps around to 0.
+    constexpr auto kRoot{static_cast<index_type>(std::size_t{1} << (sizeof(index_type) * 4))};
+    for (const auto& [nrows, ncols, size] : std::array<Archive, 6>{
+             {{100, 100, 2}, {2, 3, 5}, {2, 3, 7}, {0, 3, 3}, {3, 0, 3}, {kRoot, kRoot, 0}}
+         }) {
+        CAPTURE(nrows);
+        CAPTURE(ncols);
+        auto [data, out] = zpp::bits::data_out();
+        out(nrows, ncols, std::vector<double>(size, 1.0)).or_throw();
+
+        T matrix(4, 4, 2.0);
+        CHECK(zpp::bits::in{data}(matrix) == std::errc::invalid_argument);
+        CHECK_EQ(matrix, T(0, 0));
+        // It takes a new shape like any other matrix.
+        matrix.assign(2, 3, 1.5);
+        CHECK_EQ(matrix, T(2, 3, 1.5));
+    }
+
+    auto [data, out] = zpp::bits::data_out();
+    out(T(2, 3, 1.5)).or_throw();
+    data.pop_back();
+    T matrix(4, 4, 2.0);
+    CHECK(zpp::bits::failure(zpp::bits::in{data}(matrix)));
+    CHECK_EQ(matrix, T(0, 0));
+}
+
+TEST_CASE("an archive of a negative shape leaves an empty matrix") {
+    for (const auto& [nrows, ncols, size] :
+         std::array<std::array<int, 3>, 3>{{{-2, -3, 6}, {0, -3, 0}, {-2, 0, 0}}}) {
+        auto [data, out] = zpp::bits::data_out();
+        out(nrows, ncols, std::vector<double>(static_cast<std::size_t>(size), 1.0)).or_throw();
+
+        Matrix<double, int> matrix(4, 4, 2.0);
+        CHECK(zpp::bits::in{data}(matrix) == std::errc::invalid_argument);
+        CHECK_EQ(matrix, Matrix<double, int>(0, 0));
+    }
+}
+
+TEST_CASE("a matrix without elements keeps its shape in an archive") {
+    for (const auto& matrix : {Matrix<double>(0, 3), Matrix<double>(3, 0), Matrix<double>()}) {
+        auto [data, out] = zpp::bits::data_out();
+        out(matrix).or_throw();
+        Matrix<double> other(4, 4, 2.0);
+        zpp::bits::in{data}(other).or_throw();
+        CHECK(other.extents() == matrix.extents());
+        CHECK(other.empty());
+    }
+}
+
+TEST_CASE_TEMPLATE(
     "fixed-size matrices zero every element on default construction", T,
     Matrix<double, std::size_t, 3, 4, std::layout_left>,
     Matrix<float, std::size_t, 16, 16, std::layout_right>,
@@ -915,7 +984,7 @@ TEST_CASE_TEMPLATE(
 ) {
     using V = typename T::value_type;
     constexpr T d; // a constexpr object must have every element initialized
-    CHECK_EQ(d, T(T::nrows(), T::ncols(), V(0.0)));
+    CHECK_EQ(d, T(d.nrows(), d.ncols(), V(0.0)));
 }
 
 } // namespace basjoo::math

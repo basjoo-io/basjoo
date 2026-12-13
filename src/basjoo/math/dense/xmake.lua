@@ -55,7 +55,7 @@ target("math_matrix")
     add_includedirs("../../..")
     add_headerfiles("matrix.hpp")
     add_packages("zpp_bits", {public = true})
-    add_deps("blas_lapack", "math_concepts", "math_dense_trait", "math_matrix_base", "math_mat22", "math_mat33")
+    add_deps("common_array", "common_macros", "blas_lapack", "math_concepts", "math_dense_trait", "math_matrix_base", "math_mat22", "math_mat33")
 target_end()
 
 target("math_lu_dcmp")

@@ -37,7 +37,7 @@ namespace basjoo::math {
 
 // When Blas is true, euclidean, euclideanSqr and dot call BLAS at run time for float, double and
 // their complex types; otherwise, and in constant evaluation, they run plain loops. Matrix derives
-// MatrixBase<false>: its two class heads are where BLAS is switched on.
+// MatrixBase<false>: its class head is where BLAS is switched on.
 template <bool Blas = false>
 class MatrixBase : public DenseArithmeticBase {
   public:
