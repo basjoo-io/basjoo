@@ -68,7 +68,9 @@ class CyclicBandDcmp<CyclicBandMatrix<Scalar, Index, NRows, NRows, NBands, Alloc
 
     // NOLINTBEGIN(readability-function-cognitive-complexity)
     // matrix has at least 1 row.
-    explicit CyclicBandDcmp(matrix_type matrix) noexcept(kInline && !BASJOO_CHECK_PARAMS)
+    explicit CyclicBandDcmp(matrix_type matrix) noexcept(
+        NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    )
         : m_lu(std::move(matrix)),
           m_border(
               ::basjoo::common::createArray<value_type, kNumBorderElements>(
@@ -364,9 +366,9 @@ class CyclicBandDcmp<CyclicBandMatrix<Scalar, Index, NRows, NRows, NBands, Alloc
     }
 
   private:
-    static constexpr bool kInline{NRows != std::dynamic_extent && NBands != std::dynamic_extent};
+    // CyclicBandMatrix fixes the bands whenever it fixes the rows.
     static constexpr std::size_t kNumBorderElements{
-        kInline ? (NRows - NBands / 2) * (NBands - 1) : std::dynamic_extent
+        NRows != std::dynamic_extent ? (NRows - NBands / 2) * (NBands - 1) : std::dynamic_extent
     };
 
     matrix_type m_lu;

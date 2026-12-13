@@ -48,7 +48,7 @@ constexpr std::size_t kDyn{std::dynamic_extent};
 constexpr std::size_t kVectorSize{3};
 
 // A matrix type with a number of bands to test it with.
-template <typename M, std::size_t NBands = M::extents_type::static_extent(2)>
+template <typename M, std::size_t NBands = M::band_extents_type::static_extent(0)>
 struct Case final {
     using matrix_type = M;
     static constexpr std::size_t kNBands{NBands};
@@ -199,7 +199,6 @@ TEST_CASE_TEMPLATE("BandDcmp solves like a dense LU", C,
     Case<BandMatrix<double, int, 1, 1, 3>>, Case<BandMatrix<double, int, 3, 3, 3>>,
     Case<BandMatrix<double, int, 10, 10, 3>>, Case<BandMatrix<double, int, 2, 2, 5>>,
     Case<BandMatrix<double, int, 3, 3, 5>>, Case<BandMatrix<float, int, 10, 10, 5>>,
-    Case<BandMatrix<double, int, 10, 10>, 5>,
     Case<pmr::BandMatrix<double, int, kDyn, kDyn, 3>>, Case<pmr::BandMatrix<float, int>, 5>,
     Case<BandMatrix<std::complex<double>, int, kDyn, kDyn, 3>>,
     Case<BandMatrix<std::complex<float>, int>, 5>) {

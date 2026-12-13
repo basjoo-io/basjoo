@@ -48,17 +48,18 @@ template <std::size_t NRows, std::size_t NCols, std::size_t NBands>
 concept ValidSizes = requires { typename CyclicBandMatrix<double, int, NRows, NCols, NBands>; };
 
 static_assert(ValidSizes<kDyn, kDyn, kDyn> && ValidSizes<kDyn, kDyn, 1> && ValidSizes<5, 5, 3>);
-static_assert(ValidSizes<5, 5, kDyn> && ValidSizes<4, 4, 5> && ValidSizes<2, 2, 3>);
+static_assert(ValidSizes<4, 4, 5> && ValidSizes<2, 2, 3>);
+// Fixed rows fix the number of bands.
+static_assert(!ValidSizes<5, 5, kDyn>);
 static_assert(!ValidSizes<6, 5, 3> && !ValidSizes<kDyn, 5, 3> && !ValidSizes<3, 3, 5>);
 static_assert(!ValidSizes<5, 5, 0> && !ValidSizes<5, 5, 2> && !ValidSizes<kDyn, kDyn, 4>);
 
 static_assert(SparseMatArithmetic<CyclicBandMatrix<double, int>>);
 static_assert(SparseMatArithmetic<CyclicBandMatrix<std::complex<float>, long, 4, 4, 5>>);
 
-// Only fixed rows and columns with a dynamic number of bands take memory when empty.
+// An empty matrix takes no memory.
 static_assert(std::is_nothrow_default_constructible_v<CyclicBandMatrix<double, int>>);
 static_assert(std::is_nothrow_default_constructible_v<CyclicBandMatrix<double, int, 5, 5, 3>>);
-static_assert(!std::is_nothrow_default_constructible_v<CyclicBandMatrix<double, int, 5, 5>>);
 
 // Fixed sizes take no space.
 static_assert(sizeof(CyclicBandMatrix<double, int, 5, 5, 3>) == sizeof(double) * 5 * 3);
@@ -144,7 +145,7 @@ class NoDefaultResource final {
 // clang-format off
 TEST_CASE_TEMPLATE("Basic", M,
     CyclicBandMatrix<double, int, 4, 4, 5>, CyclicBandMatrix<double, int, 7, 7, 5>,
-    CyclicBandMatrix<double, int, 7, 7>, CyclicBandMatrix<double, int, kDyn, kDyn, 5>,
+    CyclicBandMatrix<double, int, kDyn, kDyn, 5>,
     CyclicBandMatrix<double, int>, pmr::CyclicBandMatrix<double, int>,
     CyclicBandMatrix<float, int, 7, 7, 5>, CyclicBandMatrix<float, int, kDyn, kDyn, 5>,
     CyclicBandMatrix<float, int>, CyclicBandMatrix<std::complex<double>, int, 7, 7, 5>,
@@ -307,11 +308,8 @@ TEST_CASE_TEMPLATE("Resize", M,
     }
 }
 
-TEST_CASE_TEMPLATE(
-    "Resize of fixed rows and columns", M, CyclicBandMatrix<double, int, 7, 7, 5>,
-    CyclicBandMatrix<double, int, 7, 7>
-) {
-    M matrix(7, 7, 5);
+TEST_CASE("Resize of fixed rows and columns") {
+    CyclicBandMatrix<double, int, 7, 7, 5> matrix(7, 7);
     const Matrix<double> expected{fillBands(matrix)};
     CHECK_NOTHROW(matrix.resize(7, 7));
 #if BASJOO_CHECK_PARAMS == 1
@@ -342,11 +340,11 @@ TEST_SUITE("Conversion") {
 
     // clang-format off
     TEST_CASE_TEMPLATE("from a DokMatrix", M,
-        CyclicBandMatrix<double, int, 8, 8, 5>, CyclicBandMatrix<double, int, 8, 8>,
+        CyclicBandMatrix<double, int, 8, 8, 5>,
         CyclicBandMatrix<double, int, kDyn, kDyn, 5>, CyclicBandMatrix<double, int>,
         pmr::CyclicBandMatrix<double, int>) {
         // clang-format on
-        constexpr bool kDynamicBands{M::extents_type::static_extent(2) == kDyn};
+        constexpr bool kDynamicBands{M::band_extents_type::static_extent(0) == kDyn};
         DokMatrix<double, int, typename M::allocator_type> dok_matrix(8, 8);
         Matrix<double> expected(8, 8, 0.0);
         // The corners are next to the main diagonal.
@@ -394,7 +392,7 @@ TEST_SUITE("Serialization") {
     // clang-format off
     TEST_CASE_TEMPLATE("round trip", M,
         CyclicBandMatrix<double, int, 4, 4, 5>, CyclicBandMatrix<double, int, 7, 7, 5>,
-        CyclicBandMatrix<double, int, 7, 7>, CyclicBandMatrix<double, int, kDyn, kDyn, 5>,
+        CyclicBandMatrix<double, int, kDyn, kDyn, 5>,
         CyclicBandMatrix<double, int>, pmr::CyclicBandMatrix<double, int>,
         CyclicBandMatrix<float, int>, CyclicBandMatrix<std::complex<double>, int>) {
         // clang-format on
@@ -458,10 +456,6 @@ TEST_SUITE("Serialization") {
         CHECK(zpp::bits::in(data)(other_bands) == std::errc::invalid_argument);
         checkElements(other_bands, Matrix<double>(0, 0));
 
-        CyclicBandMatrix<double, int, 6, 6> other_rows(6, 6, 3);
-        CHECK(zpp::bits::in(data)(other_rows) == std::errc::invalid_argument);
-        checkElements(other_rows, Matrix<double>(6, 6, 0.0));
-
         data.resize(data.size() - 1);
         CHECK(zpp::bits::failure(zpp::bits::in(data)(matrix)));
         checkElements(matrix, Matrix<double>(0, 0));
@@ -501,7 +495,7 @@ TEST_CASE("the constructors reject other sizes") {
     CHECK_THROWS_AS((CyclicBandMatrix<double, int>(3, 3, 5)), std::invalid_argument);
     CHECK_THROWS_AS((CyclicBandMatrix<double, int, kDyn, kDyn, 3>(1, 1)), std::invalid_argument);
     CHECK_THROWS_AS((CyclicBandMatrix<double, int, kDyn, kDyn, 3>(5, 5, 5)), std::invalid_argument);
-    CHECK_THROWS_AS((CyclicBandMatrix<double, int, 5, 5>(6, 6, 3)), std::invalid_argument);
+    CHECK_THROWS_AS((CyclicBandMatrix<double, int, 5, 5, 3>(6, 6, 3)), std::invalid_argument);
     CHECK_THROWS_AS((CyclicBandMatrix<double, int, 5, 5, 3>(6, 6)), std::invalid_argument);
     CHECK_THROWS_AS((CyclicBandMatrix<double, int, 5, 5, 3>(5, 5, 1)), std::invalid_argument);
     CHECK_THROWS_AS(

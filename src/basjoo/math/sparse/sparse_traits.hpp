@@ -46,23 +46,25 @@ class CscMatrix;
 template <ScalarArithmetic Scalar, std::integral Index, Allocatory Alloc = std::allocator<Scalar>>
 class CsrMatrix;
 
-// The rows and columns are either both fixed or both dynamic. The bands are centered on the main
-// diagonal, so their number is odd; so is std::dynamic_extent.
+// The rows and columns are either both fixed or both dynamic, and fixed ones fix the number of
+// bands. The bands are centered on the main diagonal, so their number is odd; so is
+// std::dynamic_extent.
 template <
     ScalarArithmetic Scalar, std::integral Index, std::size_t NRows = std::dynamic_extent,
     std::size_t NCols = std::dynamic_extent, std::size_t NBands = std::dynamic_extent,
     Allocatory Alloc = std::allocator<Scalar>>
-    requires((NRows == std::dynamic_extent) == (NCols == std::dynamic_extent)) && (NBands % 2 == 1)
+    requires((NRows == std::dynamic_extent) == (NCols == std::dynamic_extent)) &&
+            (NCols == std::dynamic_extent || NBands != std::dynamic_extent) && (NBands % 2 == 1)
 class BandMatrix;
 
 // Square, with at least NBands - 1 rows: in exactly that many, the two outermost bands already
-// meet.
+// meet. Fixed rows fix the number of bands.
 template <
     ScalarArithmetic Scalar, std::integral Index, std::size_t NRows = std::dynamic_extent,
     std::size_t NCols = std::dynamic_extent, std::size_t NBands = std::dynamic_extent,
     Allocatory Alloc = std::allocator<Scalar>>
-    requires(NRows == NCols) && (NBands % 2 == 1) &&
-            (NBands == std::dynamic_extent || NRows >= NBands - 1)
+    requires(NRows == NCols) && (NCols == std::dynamic_extent || NBands != std::dynamic_extent) &&
+            (NBands % 2 == 1) && (NBands == std::dynamic_extent || NRows >= NBands - 1)
 class CyclicBandMatrix;
 
 namespace pmr {
@@ -223,12 +225,17 @@ struct SparseTraits<BandMatrix<Scalar, Index, NRows, NCols, NBands, Alloc>> fina
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using allocator_type = Alloc;
-    using extents_type = std::extents<size_type, NRows, NCols, NBands>;
-    using storage_type = ::basjoo::common::Array<
-        value_type,
-        NCols == std::dynamic_extent || NBands == std::dynamic_extent ? std::dynamic_extent
-                                                                      : NCols * NBands,
-        allocator_type>;
+    // The shape, as in the dense matrices; no index becomes an offset through mapping_type.
+    using extents_type = std::extents<size_type, NRows, NCols>;
+    using mapping_type = std::layout_left::mapping<extents_type>;
+    // The number of bands.
+    using band_extents_type = std::extents<size_type, NBands>;
+    using band_mapping_type = std::layout_left::mapping<band_extents_type>;
+    // The number of slots, std::dynamic_extent unless the shape is fixed.
+    static constexpr std::size_t kStaticSize{
+        extents_type::rank_dynamic() == 0 ? NCols * NBands : std::dynamic_extent
+    };
+    using storage_type = ::basjoo::common::Array<value_type, kStaticSize, allocator_type>;
 };
 
 template <
@@ -242,12 +249,17 @@ struct SparseTraits<CyclicBandMatrix<Scalar, Index, NRows, NCols, NBands, Alloc>
     using size_type = std::size_t;
     using difference_type = std::ptrdiff_t;
     using allocator_type = Alloc;
-    using extents_type = std::extents<size_type, NRows, NCols, NBands>;
-    using storage_type = ::basjoo::common::Array<
-        value_type,
-        NCols == std::dynamic_extent || NBands == std::dynamic_extent ? std::dynamic_extent
-                                                                      : NCols * NBands,
-        allocator_type>;
+    // The shape, as in the dense matrices; no index becomes an offset through mapping_type.
+    using extents_type = std::extents<size_type, NRows, NCols>;
+    using mapping_type = std::layout_left::mapping<extents_type>;
+    // The number of bands.
+    using band_extents_type = std::extents<size_type, NBands>;
+    using band_mapping_type = std::layout_left::mapping<band_extents_type>;
+    // The number of slots, std::dynamic_extent unless the shape is fixed.
+    static constexpr std::size_t kStaticSize{
+        extents_type::rank_dynamic() == 0 ? NCols * NBands : std::dynamic_extent
+    };
+    using storage_type = ::basjoo::common::Array<value_type, kStaticSize, allocator_type>;
 };
 
 } // namespace basjoo::math

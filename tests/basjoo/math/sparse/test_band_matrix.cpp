@@ -48,17 +48,18 @@ template <std::size_t NRows, std::size_t NCols, std::size_t NBands>
 concept ValidSizes = requires { typename BandMatrix<double, int, NRows, NCols, NBands>; };
 
 static_assert(ValidSizes<kDyn, kDyn, kDyn> && ValidSizes<kDyn, kDyn, 1> && ValidSizes<6, 5, 3>);
-static_assert(ValidSizes<6, 5, kDyn> && ValidSizes<2, 2, 7>);
+static_assert(ValidSizes<2, 2, 7>);
+// Fixed rows and columns fix the number of bands.
+static_assert(!ValidSizes<6, 5, kDyn>);
 static_assert(!ValidSizes<6, kDyn, 3> && !ValidSizes<kDyn, 5, 3>);
 static_assert(!ValidSizes<6, 5, 0> && !ValidSizes<6, 5, 2> && !ValidSizes<kDyn, kDyn, 4>);
 
 static_assert(SparseMatArithmetic<BandMatrix<double, int>>);
 static_assert(SparseMatArithmetic<BandMatrix<std::complex<float>, long, 6, 5, 3>>);
 
-// Only fixed rows and columns with a dynamic number of bands take memory when empty.
+// An empty matrix takes no memory.
 static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int>>);
 static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int, 6, 5, 3>>);
-static_assert(!std::is_nothrow_default_constructible_v<BandMatrix<double, int, 6, 5>>);
 
 // Fixed sizes take no space.
 static_assert(sizeof(BandMatrix<double, int, 6, 5, 3>) == sizeof(double) * 5 * 3);
@@ -140,7 +141,7 @@ class NoDefaultResource final {
 // 6 rows, 5 columns and 3 bands.
 // clang-format off
 TEST_CASE_TEMPLATE("Basic", M,
-    BandMatrix<double, int, 6, 5, 3>, BandMatrix<double, int, 6, 5>,
+    BandMatrix<double, int, 6, 5, 3>,
     BandMatrix<double, int, kDyn, kDyn, 3>, BandMatrix<double, int>, pmr::BandMatrix<double, int>,
     BandMatrix<float, int, 6, 5, 3>, BandMatrix<float, int, kDyn, kDyn, 3>, BandMatrix<float, int>,
     BandMatrix<std::complex<double>, int, 6, 5, 3>,
@@ -253,11 +254,8 @@ TEST_CASE_TEMPLATE("Resize", M,
     }
 }
 
-TEST_CASE_TEMPLATE(
-    "Resize of fixed rows and columns", M, BandMatrix<double, int, 6, 5, 3>,
-    BandMatrix<double, int, 6, 5>
-) {
-    M matrix(6, 5, 3);
+TEST_CASE("Resize of fixed rows and columns") {
+    BandMatrix<double, int, 6, 5, 3> matrix(6, 5);
     const Matrix<double> expected{fillBands(matrix)};
     CHECK_NOTHROW(matrix.resize(6, 5));
 #if BASJOO_CHECK_PARAMS == 1
@@ -287,11 +285,11 @@ TEST_SUITE("Conversion") {
 
     // clang-format off
     TEST_CASE_TEMPLATE("from a DokMatrix", M,
-        BandMatrix<double, int, 6, 5, 5>, BandMatrix<double, int, 6, 5>,
+        BandMatrix<double, int, 6, 5, 5>,
         BandMatrix<double, int, kDyn, kDyn, 5>, BandMatrix<double, int>,
         pmr::BandMatrix<double, int>) {
         // clang-format on
-        constexpr bool kDynamicBands{M::extents_type::static_extent(2) == kDyn};
+        constexpr bool kDynamicBands{M::band_extents_type::static_extent(0) == kDyn};
         DokMatrix<double, int, typename M::allocator_type> dok_matrix(6, 5);
         Matrix<double> expected(6, 5, 0.0);
         expected[2, 2] = 1.0;
@@ -333,7 +331,7 @@ TEST_SUITE("Conversion") {
 TEST_SUITE("Serialization") {
     // clang-format off
     TEST_CASE_TEMPLATE("round trip", M,
-        BandMatrix<double, int, 6, 5, 3>, BandMatrix<double, int, 6, 5>,
+        BandMatrix<double, int, 6, 5, 3>,
         BandMatrix<double, int, kDyn, kDyn, 3>, BandMatrix<double, int>,
         pmr::BandMatrix<double, int>, BandMatrix<float, int>,
         BandMatrix<std::complex<double>, int>) {
@@ -393,10 +391,6 @@ TEST_SUITE("Serialization") {
         CHECK(zpp::bits::in(data)(other_bands) == std::errc::invalid_argument);
         checkElements(other_bands, Matrix<double>(0, 0));
 
-        BandMatrix<double, int, 5, 5> other_rows(5, 5, 3);
-        CHECK(zpp::bits::in(data)(other_rows) == std::errc::invalid_argument);
-        checkElements(other_rows, Matrix<double>(5, 5, 0.0));
-
         data.resize(data.size() - 1);
         CHECK(zpp::bits::failure(zpp::bits::in(data)(matrix)));
         checkElements(matrix, Matrix<double>(0, 0));
@@ -433,7 +427,7 @@ TEST_CASE("the constructors reject other sizes") {
     CHECK_THROWS_AS((BandMatrix<double, int>(6, 5, 2)), std::invalid_argument);
     CHECK_THROWS_AS((BandMatrix<double, int>(6, 5, 0)), std::invalid_argument);
     CHECK_THROWS_AS((BandMatrix<double, int, kDyn, kDyn, 3>(6, 5, 5)), std::invalid_argument);
-    CHECK_THROWS_AS((BandMatrix<double, int, 6, 5>(5, 5, 3)), std::invalid_argument);
+    CHECK_THROWS_AS((BandMatrix<double, int, 6, 5, 3>(5, 5)), std::invalid_argument);
     CHECK_THROWS_AS((BandMatrix<double, int, 6, 5, 3>(6, 6)), std::invalid_argument);
     CHECK_THROWS_AS((BandMatrix<double, int, 6, 5, 3>(6, 5, 1)), std::invalid_argument);
     CHECK_THROWS_AS(

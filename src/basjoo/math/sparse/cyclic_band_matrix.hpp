@@ -42,8 +42,8 @@ namespace basjoo::math {
 template <
     ScalarArithmetic Scalar, std::integral Index, std::size_t NRows, std::size_t NCols,
     std::size_t NBands, Allocatory Alloc>
-    requires(NRows == NCols) && (NBands % 2 == 1) &&
-            (NBands == std::dynamic_extent || NRows >= NBands - 1)
+    requires(NRows == NCols) && (NCols == std::dynamic_extent || NBands != std::dynamic_extent) &&
+            (NBands % 2 == 1) && (NBands == std::dynamic_extent || NRows >= NBands - 1)
 class CyclicBandMatrix final {
   public:
     using value_type = typename SparseTraits<CyclicBandMatrix>::value_type;
@@ -54,10 +54,13 @@ class CyclicBandMatrix final {
     using difference_type = typename SparseTraits<CyclicBandMatrix>::difference_type;
     using allocator_type = typename SparseTraits<CyclicBandMatrix>::allocator_type;
     using extents_type = typename SparseTraits<CyclicBandMatrix>::extents_type;
+    using mapping_type = typename SparseTraits<CyclicBandMatrix>::mapping_type;
+    using band_extents_type = typename SparseTraits<CyclicBandMatrix>::band_extents_type;
+    using band_mapping_type = typename SparseTraits<CyclicBandMatrix>::band_mapping_type;
     using storage_type = typename SparseTraits<CyclicBandMatrix>::storage_type;
 
     // Every element zero; dynamic rows and columns start at 0, a dynamic number of bands at 1.
-    CyclicBandMatrix() noexcept(kNothrowEmpty) : CyclicBandMatrix(allocator_type{}) {}
+    CyclicBandMatrix() noexcept : CyclicBandMatrix(allocator_type{}) {}
     CyclicBandMatrix(const CyclicBandMatrix& other) = default;
     auto operator=(const CyclicBandMatrix& other) -> CyclicBandMatrix& = default;
     CyclicBandMatrix(CyclicBandMatrix&& other) noexcept = default;
@@ -66,17 +69,18 @@ class CyclicBandMatrix final {
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
-        if constexpr (kInline) {
+        if constexpr (extents_type::rank_dynamic() == 0) {
             return allocator_type{};
         } else {
-            return m_coeffs.get_allocator();
+            return m_values.get_allocator();
         }
     }
 
-    explicit CyclicBandMatrix(const allocator_type& alloc) noexcept(kNothrowEmpty)
-        : m_coeffs(
-              ::basjoo::common::createArray<value_type, kNumSlots>(
-                  m_extents.extent(1) * m_extents.extent(2), {}, alloc
+    explicit CyclicBandMatrix(const allocator_type& alloc) noexcept
+        : m_values(
+              ::basjoo::common::createArray<
+                  value_type, SparseTraits<CyclicBandMatrix>::kStaticSize>(
+                  ncols() * nbands(), {}, alloc
               )
           ) {}
 
@@ -90,18 +94,19 @@ class CyclicBandMatrix final {
     explicit CyclicBandMatrix(
         size_type nrows, size_type ncols, size_type nbands, const allocator_type& alloc = {}
     )
-        : m_extents{
+        : m_mapping{extents_type{
               NRows == std::dynamic_extent ? nrows : NRows,
-              NCols == std::dynamic_extent ? ncols : NCols,
-              NBands == std::dynamic_extent ? nbands : NBands
-          },
-          m_coeffs(
-              ::basjoo::common::createArray<value_type, kNumSlots>(
-                  m_extents.extent(1) * m_extents.extent(2), {}, alloc
+              NCols == std::dynamic_extent ? ncols : NCols
+          }},
+          m_band_mapping{band_extents_type{NBands == std::dynamic_extent ? nbands : NBands}},
+          m_values(
+              ::basjoo::common::createArray<
+                  value_type, SparseTraits<CyclicBandMatrix>::kStaticSize>(
+                  this->ncols() * this->nbands(), {}, alloc
               )
           ) {
 #if BASJOO_CHECK_PARAMS == 1
-        if (!matches(nrows, ncols, nbands)) [[unlikely]] {
+        if (!isValidShape(nrows, ncols, nbands)) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
                     "Invalid arguments detected! basjoo::math::CyclicBandMatrix requires an odd "
@@ -132,8 +137,8 @@ class CyclicBandMatrix final {
                     k = std::max(k, std::min(d, ncols() - d));
                 }
             }
-            m_extents = extents_type{nrows(), ncols(), 2 * k + 1};
-            m_coeffs.resize(ncols() * nbands(), static_cast<value_type>(0.0));
+            m_band_mapping = band_mapping_type{band_extents_type{2 * k + 1}};
+            m_values.resize(ncols() * nbands(), static_cast<value_type>(0.0));
         }
         for (const auto& [index_pair, value] : dok_matrix.dictionary()) {
             if (value != static_cast<value_type>(0.0)) {
@@ -164,17 +169,17 @@ class CyclicBandMatrix final {
 
     [[using gnu: pure, always_inline, leaf]]
     auto nrows() const noexcept -> size_type {
-        return m_extents.extent(0);
+        return m_mapping.extents().extent(0);
     }
 
     [[using gnu: pure, always_inline, leaf]]
     auto ncols() const noexcept -> size_type {
-        return m_extents.extent(1);
+        return m_mapping.extents().extent(1);
     }
 
     [[using gnu: pure, always_inline, leaf]]
     auto nbands() const noexcept -> size_type {
-        return m_extents.extent(2);
+        return m_band_mapping.extents().extent(0);
     }
 
     // Counts the nonzero elements, in O(ncols * nbands).
@@ -197,7 +202,7 @@ class CyclicBandMatrix final {
     // corners move with the last row and column. Fixed rows and columns keep theirs. A shape this
     // type cannot take throws when BASJOO_CHECK_PARAMS is on, and is ignored otherwise.
     auto resize(size_type nrows, size_type ncols) -> void {
-        if (!matches(nrows, ncols, nbands())) [[unlikely]] {
+        if (!isValidShape(nrows, ncols, nbands())) [[unlikely]] {
 #if BASJOO_CHECK_PARAMS == 1
             throw std::invalid_argument(
                 std::format(
@@ -234,7 +239,7 @@ class CyclicBandMatrix final {
 
     // Sets every element to zero.
     auto clear() noexcept -> void {
-        std::ranges::fill(m_coeffs, static_cast<value_type>(0.0));
+        std::ranges::fill(m_values, static_cast<value_type>(0.0));
         return;
     }
 
@@ -256,9 +261,9 @@ class CyclicBandMatrix final {
             return static_cast<value_type>(0.0);
         }
         if (ncols() + 1 == nbands() && (s == 0 || s == ncols())) [[unlikely]] {
-            return m_coeffs[j * nbands()] + m_coeffs[j * nbands() + ncols()];
+            return m_values[j * nbands()] + m_values[j * nbands() + ncols()];
         }
-        return m_coeffs[j * nbands() + s];
+        return m_values[j * nbands() + s];
     }
 
     [[using gnu: flatten, leaf, hot]]
@@ -287,9 +292,9 @@ class CyclicBandMatrix final {
 #endif
         }
         if (ncols() + 1 == nbands() && (s == 0 || s == ncols())) [[unlikely]] {
-            m_coeffs[j * nbands() + ncols() - s] = static_cast<value_type>(0.0);
+            m_values[j * nbands() + ncols() - s] = static_cast<value_type>(0.0);
         }
-        m_coeffs[j * nbands() + s] = value;
+        m_values[j * nbands() + s] = value;
         return;
     }
 
@@ -308,9 +313,9 @@ class CyclicBandMatrix final {
             return;
         }
         if (ncols() + 1 == nbands() && (s == 0 || s == ncols())) [[unlikely]] {
-            m_coeffs[j * nbands() + ncols() - s] = static_cast<value_type>(0.0);
+            m_values[j * nbands() + ncols() - s] = static_cast<value_type>(0.0);
         }
-        m_coeffs[j * nbands() + s] = static_cast<value_type>(0.0);
+        m_values[j * nbands() + s] = static_cast<value_type>(0.0);
         return;
     }
 
@@ -336,7 +341,7 @@ class CyclicBandMatrix final {
             );
         }
 #endif
-        return std::span<value_type, NBands>(m_coeffs.data() + j * nbands(), nbands());
+        return std::span<value_type, NBands>(m_values.data() + j * nbands(), nbands());
     }
 
     [[using gnu: pure, always_inline, hot]]
@@ -353,30 +358,31 @@ class CyclicBandMatrix final {
             );
         }
 #endif
-        return std::span<const value_type, NBands>(m_coeffs.data() + j * nbands(), nbands());
+        return std::span<const value_type, NBands>(m_values.data() + j * nbands(), nbands());
     }
 
     // The elements alone when every size is fixed; otherwise the rows, columns and bands first.
     static constexpr auto serialize(auto& archive, auto& self) -> zpp::bits::errc {
         using archive_type = std::remove_cvref_t<decltype(archive)>;
-        if constexpr (kInline) {
-            return archive(self.m_coeffs);
+        if constexpr (extents_type::rank_dynamic() == 0) {
+            return archive(self.m_values);
         } else if constexpr (archive_type::kind() == zpp::bits::kind::out) {
             const size_type nrows{self.nrows()}, ncols{self.ncols()}, nbands{self.nbands()};
-            return archive(nrows, ncols, nbands, self.m_coeffs);
+            return archive(nrows, ncols, nbands, self.m_values);
         } else {
             size_type nrows{0}, ncols{0}, nbands{0};
-            auto result = archive(nrows, ncols, nbands, self.m_coeffs);
+            auto result = archive(nrows, ncols, nbands, self.m_values);
             if (zpp::bits::success(result) &&
-                (!matches(nrows, ncols, nbands) || self.m_coeffs.size() % nbands != 0 ||
-                 self.m_coeffs.size() / nbands != ncols)) [[unlikely]] {
+                (!isValidShape(nrows, ncols, nbands) || self.m_values.size() % nbands != 0 ||
+                 self.m_values.size() / nbands != ncols)) [[unlikely]] {
                 result = std::errc::invalid_argument;
             }
             if (zpp::bits::failure(result)) [[unlikely]] {
                 self = CyclicBandMatrix(self.get_allocator());
                 return result;
             }
-            self.m_extents = extents_type{nrows, ncols, nbands};
+            self.m_mapping = mapping_type{extents_type{nrows, ncols}};
+            self.m_band_mapping = band_mapping_type{band_extents_type{nbands}};
             return {};
         }
     }
@@ -384,14 +390,9 @@ class CyclicBandMatrix final {
   private:
     friend zpp::bits::access;
 
-    static constexpr bool kInline{NCols != std::dynamic_extent && NBands != std::dynamic_extent};
-    // Whether a matrix with every dynamic size at its smallest needs no allocation.
-    static constexpr bool kNothrowEmpty{kInline || NCols == std::dynamic_extent};
-    static constexpr std::size_t kNumSlots{kInline ? NCols * NBands : std::dynamic_extent};
-
     // Whether this type can take the shape.
     [[using gnu: const, always_inline, leaf]]
-    static constexpr auto matches(size_type nrows, size_type ncols, size_type nbands) noexcept
+    static constexpr auto isValidShape(size_type nrows, size_type ncols, size_type nbands) noexcept
         -> bool {
         return (NCols == std::dynamic_extent || ncols == NCols) &&
                (NBands == std::dynamic_extent || nbands == NBands) && nbands % 2 == 1 &&
@@ -408,11 +409,11 @@ class CyclicBandMatrix final {
         return i < j ? s + ncols() : s - ncols();
     }
 
-    BASJOO_NO_UNIQUE_ADDRESS extents_type m_extents{
-        NRows == std::dynamic_extent ? 0 : NRows, NCols == std::dynamic_extent ? 0 : NCols,
-        NBands == std::dynamic_extent ? 1 : NBands
+    BASJOO_NO_UNIQUE_ADDRESS mapping_type m_mapping{};
+    BASJOO_NO_UNIQUE_ADDRESS band_mapping_type m_band_mapping{
+        band_extents_type{NBands == std::dynamic_extent ? 1 : NBands}
     };
-    storage_type m_coeffs;
+    storage_type m_values;
 };
 
 } // namespace basjoo::math

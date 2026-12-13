@@ -268,7 +268,7 @@ TEST_CASE_TEMPLATE("other band matrices go through the proxy, but not its archiv
     BandMatrix<double, int, std::dynamic_extent, std::dynamic_extent, 3>,
     BandMatrix<double, int, 6, 6, 3>, pmr::BandMatrix<double, int>,
     CyclicBandMatrix<double, int, std::dynamic_extent, std::dynamic_extent, 3>,
-    CyclicBandMatrix<double, int, 6, 6>, pmr::CyclicBandMatrix<double, int>) {
+    CyclicBandMatrix<double, int, 6, 6, 3>, pmr::CyclicBandMatrix<double, int>) {
     // clang-format on
     T matrix(6, 6, 3);
     matrix.updateCoeff(0, 1, 1.5);
