@@ -104,11 +104,18 @@ auto gaussLegendreIntegral(const F& func, double lo, double up) noexcept -> doub
 constexpr std::array kIntervals{std::pair{0.31, 0.93}, std::pair{0.93, 0.31}, std::pair{1.2, 3.1},
                                 std::pair{-0.7, 0.5},  std::pair{3.4, 4.6},   std::pair{-0.7, 4.6}};
 
+// The number of knots F fixes, or std::dynamic_extent.
+template <typename F>
+constexpr std::size_t kExtentOf{decltype(std::declval<const F&>().ts())::extent};
+
 } // namespace
 
 namespace basjoo::math {
 
-TEST_CASE("QuinticPolynomial") {
+TEST_CASE_TEMPLATE(
+    "QuinticPolynomial", Function, PiecewiseQuinticFunction<double>,
+    PiecewiseQuinticFunction<double, 41>
+) {
     constexpr auto exact_func = [](double t) noexcept -> double {
         return 0.45 + 5.3 * t - 1.3 * t * t + 0.65 * t * t * t + 0.075 * t * t * t * t -
                0.0014 * t * t * t * t * t;
@@ -137,6 +144,7 @@ TEST_CASE("QuinticPolynomial") {
     constexpr double kStart{-2.0};
     constexpr double kEnd{2.0};
     constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
 
     const std::vector<double> ts = ::basjoo::math::linspace(kStart, kEnd, kSize);
     std::vector<double> ys(kSize);
@@ -205,7 +213,7 @@ TEST_CASE("QuinticPolynomial") {
         bf2.derivative = exact_d4func(ts.back());
     }
 
-    const PiecewiseQuinticFunction<double> func{ts, ys, {b01, b02}, {bf1, bf2}};
+    const Function func{ts, ys, {b01, b02}, {bf1, bf2}};
 
     CHECK_EQ(func.minT(), doctest::Approx(kStart).epsilon(kEpsilon));
     CHECK_EQ(func.maxT(), doctest::Approx(kEnd).epsilon(kEpsilon));
@@ -238,7 +246,7 @@ TEST_CASE("QuinticPolynomial") {
         func.integral(0.153, 1.97), doctest::Approx(exact_integral(0.153, 1.97)).epsilon(kEpsilon)
     );
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Function> == std::dynamic_extent) {
         using namespace matplot;
 
         const std::vector<double> plot_ts = ::basjoo::math::linspace(-4.0, 4.0, 801);
@@ -268,7 +276,9 @@ TEST_CASE("QuinticPolynomial") {
     }
 }
 
-TEST_CASE("SineTest") {
+TEST_CASE_TEMPLATE(
+    "SineTest", Function, PiecewiseQuinticFunction<double>, PiecewiseQuinticFunction<double, 41>
+) {
     const auto exact_func = [](double t) noexcept -> double {
         return 16.43 * std::sin(5.7 * t) - 3.2;
     };
@@ -294,12 +304,13 @@ TEST_CASE("SineTest") {
     constexpr double kStart{-0.12};
     constexpr double kEnd{M_PI * 2.0 / 5.7 - 0.12};
     constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
 
     const std::vector<double> ts = linspace(kStart, kEnd, kSize);
     std::vector<double> ys(kSize);
     std::ranges::transform(ts, ys.begin(), exact_func);
 
-    const PiecewiseQuinticFunction<double> func{periodic_tag{}, ts, ys};
+    const Function func{periodic_tag{}, ts, ys};
 
     CHECK_EQ(func.minT(), doctest::Approx(kStart).epsilon(kEpsilon));
     CHECK_EQ(func.maxT(), doctest::Approx(kEnd).epsilon(kEpsilon));
@@ -350,7 +361,7 @@ TEST_CASE("SineTest") {
         func.integral(-0.11, 0.9), doctest::Approx(exact_integral(-0.11, 0.9)).epsilon(kEpsilon)
     );
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Function> == std::dynamic_extent) {
         using namespace matplot;
 
         const std::vector<double> plot_ts = ::basjoo::math::linspace(kStart - 0.1, kEnd + 0.1, 801);
@@ -380,7 +391,10 @@ TEST_CASE("SineTest") {
     }
 }
 
-TEST_CASE("PeriodicWraparoundTest") {
+TEST_CASE_TEMPLATE(
+    "PeriodicWraparoundTest", Function, PiecewiseQuinticFunction<double>,
+    PiecewiseQuinticFunction<double, 41>
+) {
     const auto exact_func = [](double t) noexcept -> double {
         return 16.43 * std::sin(5.7 * t) - 3.2;
     };
@@ -392,14 +406,15 @@ TEST_CASE("PeriodicWraparoundTest") {
     constexpr double kPeriod{M_PI * 2.0 / 5.7};
     constexpr double kEnd{kStart + kPeriod};
     constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
 
     const std::vector<double> ts = linspace(kStart, kEnd, kSize);
     std::vector<double> ys(kSize);
     std::ranges::transform(ts, ys.begin(), exact_func);
     ys.back() = ys.front();
 
-    const PiecewiseQuinticFunction<double> func{periodic_tag{}, ts, ys};
-    const PiecewiseQuinticFunction<double> nonperiodic_func{
+    const Function func{periodic_tag{}, ts, ys};
+    const Function nonperiodic_func{
         ts, ys,
         std::array<BoundaryMode<double>, 2>{
             BoundaryMode<double>{2, 0.0}, BoundaryMode<double>{4, 0.0}
@@ -434,7 +449,10 @@ TEST_CASE("PeriodicWraparoundTest") {
     );
 }
 
-TEST_CASE("PeriodicSeamExtremumTest") {
+TEST_CASE_TEMPLATE(
+    "PeriodicSeamExtremumTest", Function, PiecewiseQuinticFunction<double>,
+    PiecewiseQuinticFunction<double, 21>
+) {
     constexpr double kAmplitude{4.0};
     constexpr double kOmega{2.0};
     constexpr double kOffset{1.5};
@@ -443,6 +461,7 @@ TEST_CASE("PeriodicSeamExtremumTest") {
     };
     constexpr double kPeriod{M_PI};
     constexpr std::size_t kSize{21};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
     constexpr double kStep{kPeriod / (kSize - 1)};
 
     // Scenario A: the minimum sits just before kStart, in the wrapped previous segment; this
@@ -458,7 +477,7 @@ TEST_CASE("PeriodicSeamExtremumTest") {
         std::ranges::transform(ts, ys.begin(), func_of);
         ys.back() = ys.front();
 
-        const PiecewiseQuinticFunction<double> func{periodic_tag{}, ts, ys};
+        const Function func{periodic_tag{}, ts, ys};
 
         CHECK_LT(func.minY(), func.ys().front());
         CHECK_EQ(func.minY(), doctest::Approx(-kAmplitude + kOffset).epsilon(5E-3));
@@ -481,7 +500,7 @@ TEST_CASE("PeriodicSeamExtremumTest") {
         std::ranges::transform(ts, ys.begin(), func_of);
         ys.back() = ys.front() + 1E-9;
 
-        const PiecewiseQuinticFunction<double> func{periodic_tag{}, ts, ys};
+        const Function func{periodic_tag{}, ts, ys};
 
         CHECK_GT(func.maxY(), func.ys().back());
         CHECK_EQ(func.maxY(), doctest::Approx(kAmplitude + kOffset).epsilon(5E-3));
@@ -639,7 +658,12 @@ TEST_CASE("BoundaryModesTest") {
     }
 }
 
-TEST_CASE("IntegralTest") {
+TEST_CASE_TEMPLATE(
+    "IntegralTest", Function, PiecewiseQuinticFunction<double>, PiecewiseQuinticFunction<double, 5>
+) {
+    constexpr std::size_t kSize{5};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
+
     // Uneven steps, and boundary modes that leave y'' and y'''' nonzero at either end when
     // clamped.
     const std::vector<double> ts{0.0, 1.2, 2.0, 3.1, 4.0};
@@ -655,7 +679,7 @@ TEST_CASE("IntegralTest") {
         bf = {BoundaryMode<double>{1, -1.5}, BoundaryMode<double>{2, 0.5}};
     }
 
-    const PiecewiseQuinticFunction<double> func{ts, ys, b0, bf};
+    const Function func{ts, ys, b0, bf};
 
     for (const auto& [lo, up] : kIntervals) {
         CAPTURE(lo);
@@ -680,27 +704,48 @@ TEST_CASE("PeriodicInvalidArguments") {
             periodic_tag{}, std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 0.5}
         )
     );
+    // A fixed N takes exactly N knots.
+    CHECK_THROWS_AS(
+        (PiecewiseQuinticFunction<double, 4>(
+            periodic_tag{}, std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 0.5}
+        )),
+        std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        (PiecewiseQuinticFunction<double, 4>(
+            std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 1.0}
+        )),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW((PiecewiseQuinticFunction<double, 3>(
+        periodic_tag{}, std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 0.5}
+    )));
 }
 #endif
 
-TEST_CASE("Serialization") {
+TEST_CASE_TEMPLATE(
+    "Serialization", Function, PiecewiseQuinticFunction<double>,
+    PiecewiseQuinticFunction<double, 41>
+) {
     constexpr auto exact_func = [](double t) noexcept -> double {
         return 0.45 + 5.3 * t - 1.3 * t * t + 0.65 * t * t * t + 0.075 * t * t * t * t -
                0.0014 * t * t * t * t * t;
     };
 
-    const std::vector<double> ts = linspace(-2.0, 2.0, 41);
+    constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
+    const std::vector<double> ts = linspace(-2.0, 2.0, kSize);
     std::vector<double> ys;
     for (double t : ts) {
         ys.emplace_back(exact_func(t));
     }
 
-    const PiecewiseQuinticFunction<double> func{ts, ys};
+    const Function func{ts, ys};
 
     auto [data, out] = zpp::bits::data_out();
     out(func).or_throw();
 
-    PiecewiseQuinticFunction<double> other_func;
+    Function other_func;
 
     auto in = zpp::bits::in(data);
     in(other_func).or_throw();

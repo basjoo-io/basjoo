@@ -21,10 +21,10 @@
 #include <ranges>
 #include <span>
 #include <utility>
-#include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/dense_formatter.hpp"
 #include "basjoo/math/dense/detail/dense_degenerate_trait.hpp"
@@ -35,7 +35,11 @@
 
 namespace basjoo::math {
 
-template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
+// The knots live inline when N is fixed, and in buffers on Alloc otherwise. A function moved from
+// can only be assigned to or destroyed, unless N is fixed.
+template <
+    GeneralArithmetic T, std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<T>>
+    requires(N == std::dynamic_extent || N >= 2)
 class PiecewiseLinearFunction final {
   public:
     using value_type = T;
@@ -54,11 +58,16 @@ class PiecewiseLinearFunction final {
 
     [[using gnu: always_inline]]
     explicit PiecewiseLinearFunction(const allocator_type& alloc) noexcept
-        : m_ts(alloc), m_ys(alloc) {}
+        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(0, {}, alloc)),
+          m_ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
-        return m_ys.get_allocator();
+        if constexpr (N != std::dynamic_extent) {
+            return allocator_type{};
+        } else {
+            return m_ys.get_allocator();
+        }
     }
 
     [[using gnu: pure, always_inline]]
@@ -73,8 +82,24 @@ class PiecewiseLinearFunction final {
                      std::same_as<std::ranges::range_value_t<R1>, value_type>
     [[using gnu: ]]
     explicit PiecewiseLinearFunction(R0&& ts, R1&& ys, const allocator_type& alloc = {})
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc) {
+        : m_ts(
+              ::basjoo::common::createArray<param_type, N, param_allocator_type>(
+                  std::from_range, ts, alloc
+              )
+          ),
+          m_ys(::basjoo::common::createArray<value_type, N>(std::from_range, ys, alloc)) {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(ts) != N || std::ranges::size(ys) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! sizes of ts, ys must equal N = {0:d}: "
+                        "ts.size() = {1:d} while ys.size() = {2:d}",
+                        N, std::ranges::size(ts), std::ranges::size(ys)
+                    )
+                );
+            }
+        }
         if (m_ts.size() < 2 || m_ys.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -218,12 +243,12 @@ class PiecewiseLinearFunction final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto ts() const noexcept -> std::span<const param_type> {
+    auto ts() const noexcept -> std::span<const param_type, N> {
         return m_ts;
     }
 
     [[using gnu: pure, always_inline]]
-    auto ys() const noexcept -> std::span<const value_type> {
+    auto ys() const noexcept -> std::span<const value_type, N> {
         return m_ys;
     }
 
@@ -266,28 +291,28 @@ class PiecewiseLinearFunction final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<3>;
 
-    std::vector<param_type, param_allocator_type> m_ts;
-    std::vector<value_type, allocator_type> m_ys;
+    ::basjoo::common::Array<param_type, N, param_allocator_type> m_ts{};
+    ::basjoo::common::Array<value_type, N, allocator_type> m_ys{};
     bool m_periodic{false};
 };
 
-template <Allocatory Alloc = std::allocator<float>>
-using PiecewiseLinearFunction1s = PiecewiseLinearFunction<float, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<float>>
+using PiecewiseLinearFunction1s = PiecewiseLinearFunction<float, N, Alloc>;
 
-template <Allocatory Alloc = std::allocator<double>>
-using PiecewiseLinearFunction1d = PiecewiseLinearFunction<double, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<double>>
+using PiecewiseLinearFunction1d = PiecewiseLinearFunction<double, N, Alloc>;
 
 namespace pmr {
 
 template <GeneralArithmetic T>
-using PiecewiseLinearFunction =
-    ::basjoo::math::PiecewiseLinearFunction<T, std::pmr::polymorphic_allocator<T>>;
+using PiecewiseLinearFunction = ::basjoo::math::PiecewiseLinearFunction<
+    T, std::dynamic_extent, std::pmr::polymorphic_allocator<T>>;
 
-using PiecewiseLinearFunction1s =
-    ::basjoo::math::PiecewiseLinearFunction<float, std::pmr::polymorphic_allocator<float>>;
+using PiecewiseLinearFunction1s = ::basjoo::math::PiecewiseLinearFunction<
+    float, std::dynamic_extent, std::pmr::polymorphic_allocator<float>>;
 
-using PiecewiseLinearFunction1d =
-    ::basjoo::math::PiecewiseLinearFunction<double, std::pmr::polymorphic_allocator<double>>;
+using PiecewiseLinearFunction1d = ::basjoo::math::PiecewiseLinearFunction<
+    double, std::dynamic_extent, std::pmr::polymorphic_allocator<double>>;
 
 } // namespace pmr
 

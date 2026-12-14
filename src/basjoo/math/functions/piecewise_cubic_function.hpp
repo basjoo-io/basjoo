@@ -23,10 +23,10 @@
 #include <ranges>
 #include <span>
 #include <utility>
-#include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/cubic_interpolation.hpp"
 #include "basjoo/math/dense/dense_formatter.hpp"
@@ -43,7 +43,12 @@
 
 namespace basjoo::math {
 
-template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
+// The knots live inline when N is fixed, and in buffers on Alloc otherwise. A function moved from
+// can only be assigned to or destroyed, unless N is fixed. With a fixed N, the constructors also
+// build the band matrix and its decomposition on the stack, about 6 N param_type values.
+template <
+    GeneralArithmetic T, std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<T>>
+    requires(N == std::dynamic_extent || N >= 2)
 class PiecewiseCubicFunction final {
   public:
     using value_type = T;
@@ -62,11 +67,17 @@ class PiecewiseCubicFunction final {
 
     [[using gnu: always_inline]]
     explicit PiecewiseCubicFunction(const allocator_type& alloc) noexcept
-        : m_ts(alloc), m_ys(alloc), m_ddys(alloc) {}
+        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(0, {}, alloc)),
+          m_ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
-        return m_ys.get_allocator();
+        if constexpr (N != std::dynamic_extent) {
+            return allocator_type{};
+        } else {
+            return m_ys.get_allocator();
+        }
     }
 
     [[using gnu: pure, always_inline]]
@@ -96,9 +107,25 @@ class PiecewiseCubicFunction final {
         R0&& ts, R1&& ys, BoundaryMode<value_type> b0, BoundaryMode<value_type> bf,
         const allocator_type& alloc = {}
     )
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc),
-          m_ddys(ts.size(), alloc) {
+        : m_ts(
+              ::basjoo::common::createArray<param_type, N, param_allocator_type>(
+                  std::from_range, ts, alloc
+              )
+          ),
+          m_ys(::basjoo::common::createArray<value_type, N>(std::from_range, ys, alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(std::ranges::size(ts), {}, alloc)) {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(ts) != N || std::ranges::size(ys) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! sizes of ts, ys must equal N = {0:d}: "
+                        "ts.size() = {1:d} while ys.size() = {2:d}",
+                        N, std::ranges::size(ts), std::ranges::size(ys)
+                    )
+                );
+            }
+        }
         if (m_ts.size() < 2 || m_ys.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -147,12 +174,14 @@ class PiecewiseCubicFunction final {
             );
         }
 #endif
-        using matrix_type = BandMatrix<
-            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 3,
-            param_allocator_type>;
+        using matrix_type = BandMatrix<param_type, size_type, N, N, 3, param_allocator_type>;
         const size_type size{m_ts.size()};
-        std::vector<param_type, param_allocator_type> hs(size - 1, get_allocator());
-        std::vector<value_type, allocator_type> ds(size - 1, get_allocator());
+        auto hs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
+            size - 1, {}, get_allocator()
+        )};
+        auto ds{
+            ::basjoo::common::createArray<value_type, kNumSegments>(size - 1, {}, get_allocator())
+        };
         matrix_type A(size, size, get_allocator());
 
         // The right-hand side is assembled in m_ddys, where it is solved for. Row i of A is
@@ -196,13 +225,31 @@ class PiecewiseCubicFunction final {
         std::ranges::input_range R0 = std::initializer_list<param_type>,
         std::ranges::input_range R1 = std::initializer_list<value_type>>
         requires std::same_as<std::ranges::range_value_t<R0>, param_type> &&
-                     std::same_as<std::ranges::range_value_t<R1>, value_type>
+                     std::same_as<std::ranges::range_value_t<R1>, value_type> &&
+                     (N == std::dynamic_extent || N >= 3)
     [[using gnu: ]] explicit PiecewiseCubicFunction(
         [[maybe_unused]] periodic_tag tag, R0&& ts, R1&& ys, const allocator_type& alloc = {}
     )
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc),
-          m_ddys(ts.size(), alloc), m_periodic{true} {
+        : m_ts(
+              ::basjoo::common::createArray<param_type, N, param_allocator_type>(
+                  std::from_range, ts, alloc
+              )
+          ),
+          m_ys(::basjoo::common::createArray<value_type, N>(std::from_range, ys, alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(std::ranges::size(ts), {}, alloc)),
+          m_periodic{true} {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(ts) != N || std::ranges::size(ys) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! sizes of ts, ys must equal N = {0:d}: "
+                        "ts.size() = {1:d} while ys.size() = {2:d}",
+                        N, std::ranges::size(ts), std::ranges::size(ys)
+                    )
+                );
+            }
+        }
         if (m_ts.size() < 3 || m_ys.size() < 3) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -243,11 +290,12 @@ class PiecewiseCubicFunction final {
         }
 #endif
         using matrix_type = CyclicBandMatrix<
-            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 3,
-            param_allocator_type>;
+            param_type, size_type, kNumSegments, kNumSegments, 3, param_allocator_type>;
         const std::size_t size{m_ts.size() - 1};
-        std::vector<param_type, param_allocator_type> hs(size, get_allocator());
-        std::vector<value_type, allocator_type> ds(size, get_allocator());
+        auto hs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
+            size, {}, get_allocator()
+        )};
+        auto ds{::basjoo::common::createArray<value_type, kNumSegments>(size, {}, get_allocator())};
         matrix_type A(size, size, get_allocator());
 
         // The right-hand side is assembled in the first size elements of m_ddys and solved for
@@ -266,9 +314,18 @@ class PiecewiseCubicFunction final {
             m_ddys[i] = (ds[i] - ds[im]) * 6.0;
         }
 
-        m_ddys.pop_back();
-        m_ddys = CyclicBandDcmp<matrix_type>(std::move(A)).solve(std::move(m_ddys));
-        m_ddys.push_back(m_ddys[0]);
+        if constexpr (N == std::dynamic_extent) {
+            m_ddys.pop_back();
+            m_ddys = CyclicBandDcmp<matrix_type>(std::move(A)).solve(std::move(m_ddys));
+            m_ddys.push_back(m_ddys[0]);
+        } else {
+            // An array keeps its last element: the system is solved in a copy of the others.
+            std::array<value_type, kNumSegments> b{};
+            std::ranges::copy_n(m_ddys.cbegin(), kNumSegments, b.begin());
+            b = CyclicBandDcmp<matrix_type>(std::move(A)).solve(std::move(b));
+            std::ranges::copy(b, m_ddys.begin());
+            m_ddys[kNumSegments] = m_ddys[0];
+        }
     }
 
     [[using gnu: pure, flatten, leaf, hot]]
@@ -464,23 +521,28 @@ class PiecewiseCubicFunction final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto ts() const noexcept -> std::span<const param_type> {
+    auto ts() const noexcept -> std::span<const param_type, N> {
         return m_ts;
     }
 
     [[using gnu: pure, always_inline]]
-    auto ys() const noexcept -> std::span<const value_type> {
+    auto ys() const noexcept -> std::span<const value_type, N> {
         return m_ys;
     }
 
     [[using gnu: pure, always_inline]]
-    auto ddys() const noexcept -> std::span<const value_type> {
+    auto ddys() const noexcept -> std::span<const value_type, N> {
         return m_ddys;
     }
 
   private:
     using param_allocator_type =
         typename std::allocator_traits<allocator_type>::template rebind_alloc<param_type>;
+
+    // The segments between the knots, also the unknowns of the periodic system.
+    static constexpr std::size_t kNumSegments{
+        N == std::dynamic_extent ? std::dynamic_extent : N - 1
+    };
 
     [[using gnu: pure, flatten, leaf, hot]]
     auto derivative2(param_type t) const noexcept -> value_type {
@@ -558,29 +620,29 @@ class PiecewiseCubicFunction final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<4>;
 
-    std::vector<param_type, param_allocator_type> m_ts;
-    std::vector<value_type, allocator_type> m_ys;
-    std::vector<value_type, allocator_type> m_ddys;
+    ::basjoo::common::Array<param_type, N, param_allocator_type> m_ts{};
+    ::basjoo::common::Array<value_type, N, allocator_type> m_ys{};
+    ::basjoo::common::Array<value_type, N, allocator_type> m_ddys{};
     bool m_periodic{false};
 };
 
-template <Allocatory Alloc = std::allocator<float>>
-using PiecewiseCubicFunction1s = PiecewiseCubicFunction<float, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<float>>
+using PiecewiseCubicFunction1s = PiecewiseCubicFunction<float, N, Alloc>;
 
-template <Allocatory Alloc = std::allocator<double>>
-using PiecewiseCubicFunction1d = PiecewiseCubicFunction<double, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<double>>
+using PiecewiseCubicFunction1d = PiecewiseCubicFunction<double, N, Alloc>;
 
 namespace pmr {
 
 template <GeneralArithmetic T>
-using PiecewiseCubicFunction =
-    ::basjoo::math::PiecewiseCubicFunction<T, std::pmr::polymorphic_allocator<T>>;
+using PiecewiseCubicFunction = ::basjoo::math::PiecewiseCubicFunction<
+    T, std::dynamic_extent, std::pmr::polymorphic_allocator<T>>;
 
-using PiecewiseCubicFunction1s =
-    ::basjoo::math::PiecewiseCubicFunction<float, std::pmr::polymorphic_allocator<float>>;
+using PiecewiseCubicFunction1s = ::basjoo::math::PiecewiseCubicFunction<
+    float, std::dynamic_extent, std::pmr::polymorphic_allocator<float>>;
 
-using PiecewiseCubicFunction1d =
-    ::basjoo::math::PiecewiseCubicFunction<double, std::pmr::polymorphic_allocator<double>>;
+using PiecewiseCubicFunction1d = ::basjoo::math::PiecewiseCubicFunction<
+    double, std::dynamic_extent, std::pmr::polymorphic_allocator<double>>;
 
 } // namespace pmr
 

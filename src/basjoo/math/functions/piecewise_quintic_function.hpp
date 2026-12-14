@@ -21,10 +21,10 @@
 #include <ranges>
 #include <span>
 #include <utility>
-#include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/dense_formatter.hpp"
 #include "basjoo/math/dense/detail/dense_degenerate_trait.hpp"
@@ -41,7 +41,12 @@
 
 namespace basjoo::math {
 
-template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
+// The knots live inline when N is fixed, and in buffers on Alloc otherwise. A function moved from
+// can only be assigned to or destroyed, unless N is fixed. With a fixed N, the constructors also
+// build the band matrix and its decomposition on the stack, about 20 N param_type values.
+template <
+    GeneralArithmetic T, std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<T>>
+    requires(N == std::dynamic_extent || N >= 2)
 class PiecewiseQuinticFunction final {
   public:
     using value_type = T;
@@ -61,11 +66,18 @@ class PiecewiseQuinticFunction final {
 
     [[using gnu: always_inline]]
     explicit PiecewiseQuinticFunction(const allocator_type& alloc) noexcept
-        : m_ts(alloc), m_ys(alloc), m_ddys(alloc), m_d4ys(alloc) {}
+        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(0, {}, alloc)),
+          m_ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)),
+          m_d4ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
-        return m_ys.get_allocator();
+        if constexpr (N != std::dynamic_extent) {
+            return allocator_type{};
+        } else {
+            return m_ys.get_allocator();
+        }
     }
 
     [[using gnu: pure, always_inline]]
@@ -103,9 +115,26 @@ class PiecewiseQuinticFunction final {
         R0&& ts, R1&& ys, std::array<BoundaryMode<value_type>, 2> b0,
         std::array<BoundaryMode<value_type>, 2> bf, const allocator_type& alloc = {}
     )
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc),
-          m_ddys(ts.size(), alloc), m_d4ys(ts.size(), alloc) {
+        : m_ts(
+              ::basjoo::common::createArray<param_type, N, param_allocator_type>(
+                  std::from_range, ts, alloc
+              )
+          ),
+          m_ys(::basjoo::common::createArray<value_type, N>(std::from_range, ys, alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(std::ranges::size(ts), {}, alloc)),
+          m_d4ys(::basjoo::common::createArray<value_type, N>(std::ranges::size(ts), {}, alloc)) {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(ts) != N || std::ranges::size(ys) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! sizes of ts, ys must equal N = {0:d}: "
+                        "ts.size() = {1:d} while ys.size() = {2:d}",
+                        N, std::ranges::size(ts), std::ranges::size(ys)
+                    )
+                );
+            }
+        }
         if (m_ts.size() < 2 || m_ys.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -215,16 +244,23 @@ class PiecewiseQuinticFunction final {
         // 7 h_0^2 / 60 when y' is prescribed at the start, so that no leading pivot vanishes (a
         // (1, 4) start would with h_0^2 / 6, a (3, 4) one with 7 h_0^2 / 60). Rows 0, 1 and
         // 2 size - 2, 2 size - 1 are the boundary conditions.
-        using matrix_type = BandMatrix<
-            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 5,
-            param_allocator_type>;
+        using matrix_type =
+            BandMatrix<param_type, size_type, kNumUnknowns, kNumUnknowns, 5, param_allocator_type>;
         const size_type size{m_ts.size()};
         const size_type dim{size * 2};
-        std::vector<param_type, param_allocator_type> hs(size - 1, get_allocator());
-        std::vector<value_type, allocator_type> ds(size - 1, get_allocator());
-        std::vector<param_type, param_allocator_type> cs(size, param_type{0.0}, get_allocator());
+        auto hs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
+            size - 1, {}, get_allocator()
+        )};
+        auto ds{
+            ::basjoo::common::createArray<value_type, kNumSegments>(size - 1, {}, get_allocator())
+        };
+        auto cs{::basjoo::common::createArray<param_type, N, param_allocator_type>(
+            size, param_type{0.0}, get_allocator()
+        )};
         matrix_type A(dim, dim, get_allocator());
-        std::vector<value_type, allocator_type> b(dim, value_type{0.0}, get_allocator());
+        auto b{::basjoo::common::createArray<value_type, kNumUnknowns>(
+            dim, value_type{0.0}, get_allocator()
+        )};
 
         for (size_type i{0}; i < size - 1; ++i) {
             hs[i] = m_ts[i + 1] - m_ts[i];
@@ -378,13 +414,32 @@ class PiecewiseQuinticFunction final {
         std::ranges::input_range R0 = std::initializer_list<param_type>,
         std::ranges::input_range R1 = std::initializer_list<value_type>>
         requires std::same_as<std::ranges::range_value_t<R0>, param_type> &&
-                     std::same_as<std::ranges::range_value_t<R1>, value_type>
+                     std::same_as<std::ranges::range_value_t<R1>, value_type> &&
+                     (N == std::dynamic_extent || N >= 3)
     explicit PiecewiseQuinticFunction(
         [[maybe_unused]] periodic_tag tag, R0&& ts, R1&& ys, const allocator_type& alloc = {}
     )
-        : m_ts(ts.cbegin(), ts.cend(), alloc), m_ys(ys.cbegin(), ys.cend(), alloc),
-          m_ddys(ts.size(), alloc), m_d4ys(ts.size(), alloc), m_periodic{true} {
+        : m_ts(
+              ::basjoo::common::createArray<param_type, N, param_allocator_type>(
+                  std::from_range, ts, alloc
+              )
+          ),
+          m_ys(::basjoo::common::createArray<value_type, N>(std::from_range, ys, alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(std::ranges::size(ts), {}, alloc)),
+          m_d4ys(::basjoo::common::createArray<value_type, N>(std::ranges::size(ts), {}, alloc)),
+          m_periodic{true} {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(ts) != N || std::ranges::size(ys) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! sizes of ts, ys must equal N = {0:d}: "
+                        "ts.size() = {1:d} while ys.size() = {2:d}",
+                        N, std::ranges::size(ts), std::ranges::size(ys)
+                    )
+                );
+            }
+        }
         if (m_ts.size() < 3 || m_ys.size() < 3) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -429,15 +484,21 @@ class PiecewiseQuinticFunction final {
         // by columns: those of knot j hold the rows 2 j - 2 to 2 j + 2 and 2 j - 1 to 2 j + 3, on
         // either side of the knot and at its neighbors.
         using matrix_type = CyclicBandMatrix<
-            param_type, size_type, std::dynamic_extent, std::dynamic_extent, 5,
+            param_type, size_type, kNumPeriodicUnknowns, kNumPeriodicUnknowns, 5,
             param_allocator_type>;
         const size_type size{m_ts.size() - 1};
         const size_type dim{size * 2};
-        std::vector<param_type, param_allocator_type> hs(size, get_allocator());
-        std::vector<value_type, allocator_type> ds(size, get_allocator());
-        std::vector<param_type, param_allocator_type> cs(size, get_allocator());
+        auto hs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
+            size, {}, get_allocator()
+        )};
+        auto ds{::basjoo::common::createArray<value_type, kNumSegments>(size, {}, get_allocator())};
+        auto cs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
+            size, {}, get_allocator()
+        )};
         matrix_type A(dim, dim, get_allocator());
-        std::vector<value_type, allocator_type> b(dim, value_type{0.0}, get_allocator());
+        auto b{::basjoo::common::createArray<value_type, kNumPeriodicUnknowns>(
+            dim, value_type{0.0}, get_allocator()
+        )};
 
         for (size_type i{0}; i < size; ++i) {
             hs[i] = m_ts[i + 1] - m_ts[i];
@@ -717,28 +778,40 @@ class PiecewiseQuinticFunction final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto ts() const noexcept -> std::span<const param_type> {
+    auto ts() const noexcept -> std::span<const param_type, N> {
         return m_ts;
     }
 
     [[using gnu: pure, always_inline]]
-    auto ys() const noexcept -> std::span<const value_type> {
+    auto ys() const noexcept -> std::span<const value_type, N> {
         return m_ys;
     }
 
     [[using gnu: pure, always_inline]]
-    auto ddys() const noexcept -> std::span<const value_type> {
+    auto ddys() const noexcept -> std::span<const value_type, N> {
         return m_ddys;
     }
 
     [[using gnu: pure, always_inline]]
-    auto d4ys() const noexcept -> std::span<const value_type> {
+    auto d4ys() const noexcept -> std::span<const value_type, N> {
         return m_d4ys;
     }
 
   private:
     using param_allocator_type =
         typename std::allocator_traits<allocator_type>::template rebind_alloc<param_type>;
+
+    // The segments between the knots.
+    static constexpr std::size_t kNumSegments{
+        N == std::dynamic_extent ? std::dynamic_extent : N - 1
+    };
+    // Two unknowns per knot; the periodic system leaves out the last knot, which repeats the first.
+    static constexpr std::size_t kNumUnknowns{
+        N == std::dynamic_extent ? std::dynamic_extent : N * 2
+    };
+    static constexpr std::size_t kNumPeriodicUnknowns{
+        N == std::dynamic_extent ? std::dynamic_extent : (N - 1) * 2
+    };
 
     [[using gnu: pure, flatten, leaf, hot]]
     auto derivative2(param_type t) const noexcept -> value_type {
@@ -856,30 +929,30 @@ class PiecewiseQuinticFunction final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<5>;
 
-    std::vector<param_type, param_allocator_type> m_ts;
-    std::vector<value_type, allocator_type> m_ys;
-    std::vector<value_type, allocator_type> m_ddys;
-    std::vector<value_type, allocator_type> m_d4ys;
+    ::basjoo::common::Array<param_type, N, param_allocator_type> m_ts{};
+    ::basjoo::common::Array<value_type, N, allocator_type> m_ys{};
+    ::basjoo::common::Array<value_type, N, allocator_type> m_ddys{};
+    ::basjoo::common::Array<value_type, N, allocator_type> m_d4ys{};
     bool m_periodic{false};
 };
 
-template <Allocatory Alloc = std::allocator<float>>
-using PiecewiseQuinticFunction1s = PiecewiseQuinticFunction<float, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<float>>
+using PiecewiseQuinticFunction1s = PiecewiseQuinticFunction<float, N, Alloc>;
 
-template <Allocatory Alloc = std::allocator<double>>
-using PiecewiseQuinticFunction1d = PiecewiseQuinticFunction<double, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<double>>
+using PiecewiseQuinticFunction1d = PiecewiseQuinticFunction<double, N, Alloc>;
 
 namespace pmr {
 
 template <GeneralArithmetic T>
-using PiecewiseQuinticFunction =
-    ::basjoo::math::PiecewiseQuinticFunction<T, std::pmr::polymorphic_allocator<T>>;
+using PiecewiseQuinticFunction = ::basjoo::math::PiecewiseQuinticFunction<
+    T, std::dynamic_extent, std::pmr::polymorphic_allocator<T>>;
 
-using PiecewiseQuinticFunction1s =
-    ::basjoo::math::PiecewiseQuinticFunction<float, std::pmr::polymorphic_allocator<float>>;
+using PiecewiseQuinticFunction1s = ::basjoo::math::PiecewiseQuinticFunction<
+    float, std::dynamic_extent, std::pmr::polymorphic_allocator<float>>;
 
-using PiecewiseQuinticFunction1d =
-    ::basjoo::math::PiecewiseQuinticFunction<double, std::pmr::polymorphic_allocator<double>>;
+using PiecewiseQuinticFunction1d = ::basjoo::math::PiecewiseQuinticFunction<
+    double, std::dynamic_extent, std::pmr::polymorphic_allocator<double>>;
 
 } // namespace pmr
 

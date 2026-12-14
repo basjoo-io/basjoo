@@ -63,3 +63,14 @@ basjoo_cxx_test(
   DEPS
     math_piecewise_quintic_curve
 )
+
+basjoo_cxx_test(
+  NAME
+    test_math_piecewise_zero_allocation
+  SRCS
+    "test_piecewise_zero_allocation.cpp"
+  DEPS
+    math_piecewise_linear_curve
+    math_piecewise_cubic_curve
+    math_piecewise_quintic_curve
+)

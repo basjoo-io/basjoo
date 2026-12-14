@@ -203,7 +203,8 @@ class Motion final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<1>;
 
-    ::basjoo::math::PiecewiseQuinticFunction<value_type, allocator_type> m_y_of_t;
+    ::basjoo::math::PiecewiseQuinticFunction<value_type, std::dynamic_extent, allocator_type>
+        m_y_of_t;
 };
 
 using Motion1s = Motion<float>;

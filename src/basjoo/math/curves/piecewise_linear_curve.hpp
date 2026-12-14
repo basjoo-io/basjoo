@@ -23,10 +23,10 @@
 #include <stdexcept>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/dense/vec3.hpp"
@@ -35,8 +35,11 @@
 
 namespace basjoo::math {
 
-template <VecArithmetic T, Allocatory Alloc = std::allocator<T>>
-    requires std::floating_point<typename T::value_type>
+// The anchor points live inline when N is fixed, and in buffers on Alloc otherwise. A curve moved
+// from can only be assigned to or destroyed, unless N is fixed.
+template <
+    VecArithmetic T, std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<T>>
+    requires std::floating_point<typename T::value_type> && (N == std::dynamic_extent || N >= 2)
 class PiecewiseLinearCurve final {
   public:
     using value_type = T;
@@ -71,6 +74,17 @@ class PiecewiseLinearCurve final {
     )
         : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(anchor_points) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! size of anchor_points must equal N = {0:d}: "
+                        "anchor_points.size() = {1:d}",
+                        N, std::ranges::size(anchor_points)
+                    )
+                );
+            }
+        }
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -81,15 +95,18 @@ class PiecewiseLinearCurve final {
             );
         }
 #endif
-        const size_type size{anchor_points.size()};
-        std::vector<param_type, param_allocator_type> arc_lengths(size, alloc);
+        const size_type size{N == std::dynamic_extent ? anchor_points.size() : N};
+        auto arc_lengths{
+            ::basjoo::common::createArray<param_type, N, param_allocator_type>(size, {}, alloc)
+        };
         arc_lengths[0] = s0;
         for (size_type i{1}; i < size; ++i) {
             arc_lengths[i] =
                 arc_lengths[i - 1] + anchor_points[i].euclideanTo(anchor_points[i - 1]);
         }
-        m_vec_of_s =
-            PiecewiseLinearFunction<value_type, allocator_type>(arc_lengths, anchor_points, alloc);
+        m_vec_of_s = PiecewiseLinearFunction<value_type, N, allocator_type>(
+            arc_lengths, anchor_points, alloc
+        );
     }
 
     template <std::ranges::input_range R = std::initializer_list<value_type>>
@@ -100,6 +117,17 @@ class PiecewiseLinearCurve final {
     )
         : m_vec_of_s(alloc) {
 #if BASJOO_CHECK_PARAMS == 1
+        if constexpr (N != std::dynamic_extent) {
+            if (std::ranges::size(anchor_points) != N) [[unlikely]] {
+                throw std::invalid_argument(
+                    std::format(
+                        "Invalid arguments detected! size of anchor_points must equal N = {0:d}: "
+                        "anchor_points.size() = {1:d}",
+                        N, std::ranges::size(anchor_points)
+                    )
+                );
+            }
+        }
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
@@ -110,14 +138,16 @@ class PiecewiseLinearCurve final {
             );
         }
 #endif
-        const size_type size{anchor_points.size()};
-        std::vector<param_type, param_allocator_type> arc_lengths(size, alloc);
+        const size_type size{N == std::dynamic_extent ? anchor_points.size() : N};
+        auto arc_lengths{
+            ::basjoo::common::createArray<param_type, N, param_allocator_type>(size, {}, alloc)
+        };
         arc_lengths[0] = s0;
         for (size_type i{1}; i < size; ++i) {
             arc_lengths[i] =
                 arc_lengths[i - 1] + anchor_points[i].euclideanTo(anchor_points[i - 1]);
         }
-        m_vec_of_s = PiecewiseLinearFunction<value_type, allocator_type>(
+        m_vec_of_s = PiecewiseLinearFunction<value_type, N, allocator_type>(
             tag, arc_lengths, anchor_points, alloc
         );
     }
@@ -768,12 +798,12 @@ class PiecewiseLinearCurve final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto arcLengths() const noexcept -> std::span<const param_type> {
+    auto arcLengths() const noexcept -> std::span<const param_type, N> {
         return m_vec_of_s.ts();
     }
 
     [[using gnu: pure, always_inline]]
-    auto anchorPoints() const noexcept -> std::span<const value_type> {
+    auto anchorPoints() const noexcept -> std::span<const value_type, N> {
         return m_vec_of_s.ys();
     }
 
@@ -784,38 +814,38 @@ class PiecewiseLinearCurve final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<1>;
 
-    PiecewiseLinearFunction<value_type, allocator_type> m_vec_of_s;
+    PiecewiseLinearFunction<value_type, N, allocator_type> m_vec_of_s;
 };
 
-template <Allocatory Alloc = std::allocator<Vec2s>>
-using PiecewiseLinearCurve2s = PiecewiseLinearCurve<Vec2s, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<Vec2s>>
+using PiecewiseLinearCurve2s = PiecewiseLinearCurve<Vec2s, N, Alloc>;
 
-template <Allocatory Alloc = std::allocator<Vec2d>>
-using PiecewiseLinearCurve2d = PiecewiseLinearCurve<Vec2d, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<Vec2d>>
+using PiecewiseLinearCurve2d = PiecewiseLinearCurve<Vec2d, N, Alloc>;
 
-template <Allocatory Alloc = std::allocator<Vec3s>>
-using PiecewiseLinearCurve3s = PiecewiseLinearCurve<Vec3s, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<Vec3s>>
+using PiecewiseLinearCurve3s = PiecewiseLinearCurve<Vec3s, N, Alloc>;
 
-template <Allocatory Alloc = std::allocator<Vec3d>>
-using PiecewiseLinearCurve3d = PiecewiseLinearCurve<Vec3d, Alloc>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<Vec3d>>
+using PiecewiseLinearCurve3d = PiecewiseLinearCurve<Vec3d, N, Alloc>;
 
 namespace pmr {
 
 template <VecArithmetic T>
 using PiecewiseLinearCurve =
-    basjoo::math::PiecewiseLinearCurve<T, std::pmr::polymorphic_allocator<T>>;
+    basjoo::math::PiecewiseLinearCurve<T, std::dynamic_extent, std::pmr::polymorphic_allocator<T>>;
 
-using PiecewiseLinearCurve2s =
-    ::basjoo::math::PiecewiseLinearCurve<Vec2s, std::pmr::polymorphic_allocator<Vec2s>>;
+using PiecewiseLinearCurve2s = ::basjoo::math::PiecewiseLinearCurve<
+    Vec2s, std::dynamic_extent, std::pmr::polymorphic_allocator<Vec2s>>;
 
-using PiecewiseLinearCurve2d =
-    ::basjoo::math::PiecewiseLinearCurve<Vec2d, std::pmr::polymorphic_allocator<Vec2d>>;
+using PiecewiseLinearCurve2d = ::basjoo::math::PiecewiseLinearCurve<
+    Vec2d, std::dynamic_extent, std::pmr::polymorphic_allocator<Vec2d>>;
 
-using PiecewiseLinearCurve3s =
-    ::basjoo::math::PiecewiseLinearCurve<Vec3s, std::pmr::polymorphic_allocator<Vec3s>>;
+using PiecewiseLinearCurve3s = ::basjoo::math::PiecewiseLinearCurve<
+    Vec3s, std::dynamic_extent, std::pmr::polymorphic_allocator<Vec3s>>;
 
-using PiecewiseLinearCurve3d =
-    ::basjoo::math::PiecewiseLinearCurve<Vec3d, std::pmr::polymorphic_allocator<Vec3d>>;
+using PiecewiseLinearCurve3d = ::basjoo::math::PiecewiseLinearCurve<
+    Vec3d, std::dynamic_extent, std::pmr::polymorphic_allocator<Vec3d>>;
 
 } // namespace pmr
 

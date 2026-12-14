@@ -13,9 +13,12 @@
 #include "basjoo/math/curves/piecewise_quintic_curve.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <memory_resource>
+#include <span>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "cxxopts.hpp"
@@ -55,16 +58,23 @@ class DefaultResourceGuard final {
     std::pmr::memory_resource* m_previous;
 };
 
+// The number of anchor points C fixes, or std::dynamic_extent.
+template <typename C>
+constexpr std::size_t kExtentOf{decltype(std::declval<const C&>().arcLengths())::extent};
+
 } // namespace
 
 namespace basjoo::math {
 
-TEST_CASE("LeftSemiCircleTest") {
+TEST_CASE_TEMPLATE(
+    "LeftSemiCircleTest", Curve, PiecewiseQuinticCurve<Vec2d>, PiecewiseQuinticCurve<Vec2d, 21>
+) {
     const auto exact_semi_circle = [](double theta) noexcept -> Vec2d {
         return Vec2d{2.0 * std::cos(theta), 2.0 * std::sin(theta)};
     };
 
     constexpr std::size_t kNumAnchors{21};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{M_PI};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -99,7 +109,7 @@ TEST_CASE("LeftSemiCircleTest") {
         };
     }
 
-    const PiecewiseQuinticCurve<Vec2d> semi_circle{anchor_points, b0, bf};
+    const Curve semi_circle{anchor_points, b0, bf};
 
     CHECK_EQ(semi_circle.minS(), 0.0);
     CHECK_EQ(semi_circle.maxS(), doctest::Approx(2.0 * M_PI).epsilon(1E-7));
@@ -132,7 +142,7 @@ TEST_CASE("LeftSemiCircleTest") {
     CHECK_EQ(l, doctest::Approx(-1.0).epsilon(1E-7));
     CHECK(semi_circle(s, l).identicalTo(milestone_points[1], 1E-4));
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys;
@@ -201,12 +211,15 @@ TEST_CASE("LeftSemiCircleTest") {
     }
 }
 
-TEST_CASE("RightSemiCircleTest") {
+TEST_CASE_TEMPLATE(
+    "RightSemiCircleTest", Curve, PiecewiseQuinticCurve<Vec2d>, PiecewiseQuinticCurve<Vec2d, 21>
+) {
     const auto exact_semi_circle = [](double theta) noexcept -> Vec2d {
         return Vec2d{2.0 * std::cos(theta), 2.0 * std::sin(theta)};
     };
 
     constexpr std::size_t kNumAnchors{21};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{M_PI};
     constexpr double kEnd{0.0};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -241,7 +254,7 @@ TEST_CASE("RightSemiCircleTest") {
         };
     }
 
-    const PiecewiseQuinticCurve<Vec2d> semi_circle{anchor_points, b0, bf};
+    const Curve semi_circle{anchor_points, b0, bf};
 
     CHECK_EQ(semi_circle.minS(), 0.0);
     CHECK_EQ(semi_circle.maxS(), doctest::Approx(2.0 * M_PI).epsilon(1E-7));
@@ -274,7 +287,7 @@ TEST_CASE("RightSemiCircleTest") {
     CHECK_EQ(l, doctest::Approx(-1.0).epsilon(1E-7));
     CHECK(semi_circle(s, l).identicalTo(milestone_points[1], 1E-4));
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys;
@@ -343,7 +356,9 @@ TEST_CASE("RightSemiCircleTest") {
     }
 }
 
-TEST_CASE("LogarithmicSpiralTest") {
+TEST_CASE_TEMPLATE(
+    "LogarithmicSpiralTest", Curve, PiecewiseQuinticCurve<Vec2d>, PiecewiseQuinticCurve<Vec2d, 101>
+) {
     const auto exact_log_spiral = [](double theta) noexcept -> Vec2d {
         return Vec2d{
             0.5 * std::exp(0.2 * theta) * std::cos(theta),
@@ -352,6 +367,7 @@ TEST_CASE("LogarithmicSpiralTest") {
     };
 
     constexpr std::size_t kNumAnchors{101};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{8.0 * M_PI};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -366,7 +382,7 @@ TEST_CASE("LogarithmicSpiralTest") {
         }
     );
 
-    const PiecewiseQuinticCurve<Vec2d> log_spiral{anchor_points};
+    const Curve log_spiral{anchor_points};
 
     for (std::size_t i{10}; i < kNumAnchors - 9; ++i) {
         const Vec2d point = exact_log_spiral(kStart + (i - 0.5) * kStep);
@@ -374,7 +390,7 @@ TEST_CASE("LogarithmicSpiralTest") {
         CHECK_EQ(l, doctest::Approx(0.0).epsilon(2E-5));
     }
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys;
@@ -443,12 +459,15 @@ TEST_CASE("LogarithmicSpiralTest") {
     }
 }
 
-TEST_CASE("LissajousCurveTest") {
+TEST_CASE_TEMPLATE(
+    "LissajousCurveTest", Curve, PiecewiseQuinticCurve<Vec2d>, PiecewiseQuinticCurve<Vec2d, 101>
+) {
     const auto exact_lissajous_curve = [](double theta) noexcept -> Vec2d {
         return Vec2d{2.0 * std::sin(2.0 * theta), 2.0 * std::sin(3.0 * theta)};
     };
 
     constexpr std::size_t kNumAnchors{101};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{2.0 * M_PI};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -461,7 +480,7 @@ TEST_CASE("LissajousCurveTest") {
         }
     );
 
-    const PiecewiseQuinticCurve<Vec2d> lissajous_curve{periodic_tag{}, anchor_points};
+    const Curve lissajous_curve{periodic_tag{}, anchor_points};
 
     CHECK(lissajous_curve.periodic());
 
@@ -486,7 +505,7 @@ TEST_CASE("LissajousCurveTest") {
         CHECK_EQ(l, doctest::Approx(0.0).epsilon(6E-4));
     }
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys;
@@ -555,12 +574,15 @@ TEST_CASE("LissajousCurveTest") {
     }
 }
 
-TEST_CASE("Serialization") {
+TEST_CASE_TEMPLATE(
+    "Serialization", Curve, PiecewiseQuinticCurve<Vec2d>, PiecewiseQuinticCurve<Vec2d, 101>
+) {
     [[maybe_unused]] const auto exact_lissajous_curve = [](double theta) noexcept -> Vec2d {
         return Vec2d{2.0 * std::sin(2.0 * theta), 2.0 * std::sin(3.0 * theta)};
     };
 
     constexpr std::size_t kNumAnchors{101};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{2.0 * M_PI};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -573,12 +595,12 @@ TEST_CASE("Serialization") {
         }
     );
 
-    const PiecewiseQuinticCurve<Vec2d> lissajous_curve{periodic_tag{}, anchor_points};
+    const Curve lissajous_curve{periodic_tag{}, anchor_points};
 
     auto [data, out] = zpp::bits::data_out();
     out(lissajous_curve).or_throw();
 
-    PiecewiseQuinticCurve<Vec2d> other_lissajous_curve;
+    Curve other_lissajous_curve;
 
     auto in = zpp::bits::in(data);
     in(other_lissajous_curve).or_throw();
@@ -609,6 +631,22 @@ TEST_CASE("PeriodicInvalidArguments") {
             periodic_tag{}, std::vector{Vec2d{1.0, 0.0}, Vec2d{-1.0, 0.5}, Vec2d{1.0, 0.0}}
         )
     );
+    // A fixed N takes exactly N anchor points.
+    CHECK_THROWS_AS(
+        (PiecewiseQuinticCurve<Vec2d, 4>(
+            periodic_tag{}, std::vector{Vec2d{1.0, 0.0}, Vec2d{-1.0, 0.5}, Vec2d{1.0, 0.0}}
+        )),
+        std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        (PiecewiseQuinticCurve<Vec2d, 4>(
+            std::vector{Vec2d{1.0, 0.0}, Vec2d{-1.0, 0.5}, Vec2d{1.0, 0.0}}
+        )),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW((PiecewiseQuinticCurve<Vec2d, 3>(
+        periodic_tag{}, std::vector{Vec2d{1.0, 0.0}, Vec2d{-1.0, 0.5}, Vec2d{1.0, 0.0}}
+    )));
 }
 #endif
 

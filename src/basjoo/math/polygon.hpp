@@ -41,7 +41,7 @@ class Polygon final {
   public:
     using value_type = T;
     using param_type = typename value_type::value_type;
-    using curve_type = ::basjoo::math::PiecewiseLinearCurve<value_type, Alloc>;
+    using curve_type = ::basjoo::math::PiecewiseLinearCurve<value_type, std::dynamic_extent, Alloc>;
     using size_type = std::size_t;
     using allocator_type = Alloc;
 

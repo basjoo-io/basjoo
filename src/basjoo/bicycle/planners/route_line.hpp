@@ -131,7 +131,7 @@ class RouteLine final {
     friend zpp::bits::access;
     using serialize = zpp::bits::members<1>;
 
-    ::basjoo::math::PiecewiseQuinticCurve<value_type, allocator_type> m_curve;
+    ::basjoo::math::PiecewiseQuinticCurve<value_type, std::dynamic_extent, allocator_type> m_curve;
 };
 
 using RouteLine2s = RouteLine<::basjoo::math::Vec2s>;

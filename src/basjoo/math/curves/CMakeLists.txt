@@ -20,6 +20,7 @@ basjoo_cxx_library(
   HDRS
     "piecewise_linear_curve.hpp"
   DEPS
+    common_array
     zpp_bits
     math_piecewise_linear_function
     math_utils
@@ -33,6 +34,7 @@ basjoo_cxx_library(
   HDRS
     "piecewise_cubic_curve.hpp"
   DEPS
+    common_array
     zpp_bits
     math_cubic_interpolation
     math_piecewise_cubic_function
@@ -47,6 +49,7 @@ basjoo_cxx_library(
   HDRS
     "piecewise_quintic_curve.hpp"
   DEPS
+    common_array
     zpp_bits
     math_piecewise_quintic_function
     math_quintic_interpolation

@@ -13,7 +13,10 @@
 #include "basjoo/math/curves/piecewise_linear_curve.hpp"
 
 #include <cmath>
+#include <cstddef>
+#include <span>
 #include <tuple>
+#include <utility>
 
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
@@ -36,16 +39,23 @@ auto createFigureHandle() noexcept -> matplot::figure_handle {
     return fig;
 }
 
+// The number of anchor points C fixes, or std::dynamic_extent.
+template <typename C>
+constexpr std::size_t kExtentOf{decltype(std::declval<const C&>().arcLengths())::extent};
+
 } // namespace
 
 namespace basjoo::math {
 
-TEST_CASE("LeftHelixTest") {
+TEST_CASE_TEMPLATE(
+    "LeftHelixTest", Curve, PiecewiseLinearCurve<Vec3d>, PiecewiseLinearCurve<Vec3d, 81>
+) {
     const auto exact_helix = [](double theta) noexcept -> Vec3d {
         return Vec3d{2.0 * std::cos(theta), 2.0 * std::sin(theta), theta};
     };
 
     constexpr std::size_t kNumAnchors{81};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{M_PI * 4.0};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -58,7 +68,7 @@ TEST_CASE("LeftHelixTest") {
         }
     );
 
-    const PiecewiseLinearCurve<Vec3d> helix{anchor_points};
+    const Curve helix{anchor_points};
     CHECK_EQ(helix.minS(), 0.0);
     CHECK_EQ(helix.maxS(), doctest::Approx(4.0 * M_PI * std::sqrt(5.0)).epsilon(1E-3));
 
@@ -103,7 +113,7 @@ TEST_CASE("LeftHelixTest") {
     CHECK_EQ(v, doctest::Approx(0.0).epsilon(3E-2));
     CHECK(helix(s, l, v).identicalTo(milestone_points[1], 1E-4));
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys, anchor_zs;
@@ -186,12 +196,15 @@ TEST_CASE("LeftHelixTest") {
     }
 }
 
-TEST_CASE("RightHelixTest") {
+TEST_CASE_TEMPLATE(
+    "RightHelixTest", Curve, PiecewiseLinearCurve<Vec3d>, PiecewiseLinearCurve<Vec3d, 81>
+) {
     const auto exact_helix = [](double theta) noexcept -> Vec3d {
         return Vec3d{2.0 * std::cos(-theta), 2.0 * std::sin(-theta), theta};
     };
 
     constexpr std::size_t kNumAnchors{81};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{M_PI * 4.0};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -204,7 +217,7 @@ TEST_CASE("RightHelixTest") {
         }
     );
 
-    const PiecewiseLinearCurve<Vec3d> helix{anchor_points};
+    const Curve helix{anchor_points};
     CHECK_EQ(helix.minS(), 0.0);
     CHECK_EQ(helix.maxS(), doctest::Approx(4.0 * M_PI * std::sqrt(5.0)).epsilon(1E-2));
 
@@ -250,7 +263,7 @@ TEST_CASE("RightHelixTest") {
     CHECK_EQ(v, doctest::Approx(0.0).epsilon(5E-2));
     CHECK(helix(s, l, v).identicalTo(milestone_points[1], 1E-4));
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys, anchor_zs;
@@ -333,7 +346,9 @@ TEST_CASE("RightHelixTest") {
     }
 }
 
-TEST_CASE("LissajousCurveTest") {
+TEST_CASE_TEMPLATE(
+    "LissajousCurveTest", Curve, PiecewiseLinearCurve<Vec3d>, PiecewiseLinearCurve<Vec3d, 101>
+) {
     const auto exact_lissajous_curve = [](double theta) noexcept -> Vec3d {
         return Vec3d{
             2.0 * std::sin(theta), 2.0 * std::sin(3.0 * theta + M_PI_4),
@@ -342,6 +357,7 @@ TEST_CASE("LissajousCurveTest") {
     };
 
     constexpr std::size_t kNumAnchors{101};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{2.0 * M_PI};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -357,7 +373,7 @@ TEST_CASE("LissajousCurveTest") {
         }
     );
 
-    const PiecewiseLinearCurve<Vec3d> lissajous_curve{anchor_points};
+    const Curve lissajous_curve{anchor_points};
 
     const auto& arc_lengths{lissajous_curve.arcLengths()};
 
@@ -368,7 +384,7 @@ TEST_CASE("LissajousCurveTest") {
         CHECK_EQ(v, doctest::Approx(0.0).epsilon(1E-2));
     }
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Curve> == std::dynamic_extent) {
         using namespace matplot;
 
         std::array<double, kNumAnchors> anchor_xs, anchor_ys, anchor_zs;
@@ -472,10 +488,13 @@ TEST_CASE("PeriodicSeamNormalTest") {
     CHECK(curve.binormal(curve.minS()).identicalTo(expected_binormal, 1E-6));
 }
 
-TEST_CASE("PeriodicWraparoundTest") {
+TEST_CASE_TEMPLATE(
+    "PeriodicWraparoundTest", Curve, PiecewiseLinearCurve<Vec3d>, PiecewiseLinearCurve<Vec3d, 41>
+) {
     constexpr double kRadius{3.0};
     constexpr double kPitch{0.5};
     constexpr std::size_t kNumAnchors{41};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStep{2.0 * M_PI / (kNumAnchors - 1)};
 
     std::vector<Vec3d> anchor_points(kNumAnchors);
@@ -485,7 +504,7 @@ TEST_CASE("PeriodicWraparoundTest") {
     });
     anchor_points.back() = anchor_points.front();
 
-    const PiecewiseLinearCurve<Vec3d> curve{periodic_tag{}, anchor_points};
+    const Curve curve{periodic_tag{}, anchor_points};
 
     CHECK(curve.periodic());
 
@@ -500,7 +519,9 @@ TEST_CASE("PeriodicWraparoundTest") {
     }
 }
 
-TEST_CASE("Serialization") {
+TEST_CASE_TEMPLATE(
+    "Serialization", Curve, PiecewiseLinearCurve<Vec3d>, PiecewiseLinearCurve<Vec3d, 101>
+) {
     [[maybe_unused]] const auto exact_lissajous_curve = [](double theta) noexcept -> Vec3d {
         return Vec3d{
             2.0 * std::sin(theta), 2.0 * std::sin(3.0 * theta + M_PI_4),
@@ -509,6 +530,7 @@ TEST_CASE("Serialization") {
     };
 
     constexpr std::size_t kNumAnchors{101};
+    static_assert(kExtentOf<Curve> == std::dynamic_extent || kExtentOf<Curve> == kNumAnchors);
     constexpr double kStart{0.0};
     constexpr double kEnd{2.0 * M_PI};
     constexpr double kStep{(kEnd - kStart) / (kNumAnchors - 1)};
@@ -524,12 +546,12 @@ TEST_CASE("Serialization") {
         }
     );
 
-    const PiecewiseLinearCurve<Vec3d> lissajous_curve{anchor_points};
+    const Curve lissajous_curve{anchor_points};
 
     auto [data, out] = zpp::bits::data_out();
     out(lissajous_curve).or_throw();
 
-    PiecewiseLinearCurve<Vec3d> other_lissajous_curve;
+    Curve other_lissajous_curve;
 
     auto in = zpp::bits::in(data);
     in(other_lissajous_curve).or_throw();

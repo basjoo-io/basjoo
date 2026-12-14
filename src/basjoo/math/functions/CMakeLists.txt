@@ -18,6 +18,7 @@ basjoo_cxx_library(
   HDRS
     "piecewise_linear_function.hpp"
   DEPS
+    common_array
     zpp_bits
     math_concepts
     math_dense_formatter
@@ -35,6 +36,7 @@ basjoo_cxx_library(
     "piecewise_cubic_function.hpp"
     "boundary_mode.hpp"
   DEPS
+    common_array
     zpp_bits
     math_concepts
     math_dense_formatter
@@ -57,6 +59,7 @@ basjoo_cxx_library(
     "piecewise_quintic_function.hpp"
     "boundary_mode.hpp"
   DEPS
+    common_array
     zpp_bits
     math_concepts
     math_dense_formatter

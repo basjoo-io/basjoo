@@ -12,7 +12,11 @@
 
 #include "basjoo/math/functions/piecewise_linear_function.hpp"
 
+#include <cstddef>
 #include <memory_resource>
+#include <span>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "cxxopts.hpp"
@@ -67,11 +71,18 @@ class DefaultResourceGuard final {
     std::pmr::memory_resource* m_previous;
 };
 
+// The number of knots F fixes, or std::dynamic_extent.
+template <typename F>
+constexpr std::size_t kExtentOf{decltype(std::declval<const F&>().ts())::extent};
+
 } // namespace
 
 namespace basjoo::math {
 
-TEST_CASE("QuinticPolynomial") {
+TEST_CASE_TEMPLATE(
+    "QuinticPolynomial", Function, PiecewiseLinearFunction<double>,
+    PiecewiseLinearFunction<double, 41>
+) {
     constexpr auto exact_func = [](double t) noexcept -> double {
         return 0.45 + 5.3 * t - 1.3 * t * t + 0.65 * t * t * t + 0.075 * t * t * t * t -
                0.0014 * t * t * t * t * t;
@@ -90,6 +101,7 @@ TEST_CASE("QuinticPolynomial") {
     constexpr double kStart{-2.0};
     constexpr double kEnd{2.0};
     constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
 
     const std::vector<double> ts = linspace(kStart, kEnd, kSize);
     std::vector<double> ys;
@@ -98,7 +110,7 @@ TEST_CASE("QuinticPolynomial") {
         ys.emplace_back(exact_func(t));
     }
 
-    const PiecewiseLinearFunction<double> func{ts, ys};
+    const Function func{ts, ys};
 
     CHECK_EQ(func.minT(), doctest::Approx(kStart).epsilon(kEpsilon));
     CHECK_EQ(func.maxT(), doctest::Approx(kEnd).epsilon(kEpsilon));
@@ -122,7 +134,7 @@ TEST_CASE("QuinticPolynomial") {
         func.integral(0.153, 1.97), doctest::Approx(exact_integral(0.153, 1.97)).epsilon(1E-3)
     );
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Function> == std::dynamic_extent) {
         using namespace matplot;
 
         const std::vector<double> plot_ts = ::basjoo::math::linspace(-4.0, 4.0, 801);
@@ -140,7 +152,9 @@ TEST_CASE("QuinticPolynomial") {
     }
 }
 
-TEST_CASE("SineTest") {
+TEST_CASE_TEMPLATE(
+    "SineTest", Function, PiecewiseLinearFunction<double>, PiecewiseLinearFunction<double, 41>
+) {
     const auto exact_func = [](double t) noexcept -> double {
         return 16.43 * std::sin(5.7 * t) - 3.2;
     };
@@ -154,6 +168,7 @@ TEST_CASE("SineTest") {
     constexpr double kStart{-0.12};
     constexpr double kEnd{M_PI * 2.0 / 5.7 - 0.12};
     constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
 
     const std::vector<double> ts = linspace(kStart, kEnd, kSize);
     std::vector<double> ys;
@@ -162,7 +177,7 @@ TEST_CASE("SineTest") {
         ys.emplace_back(exact_func(t));
     }
 
-    const PiecewiseLinearFunction<double> func{ts, ys};
+    const Function func{ts, ys};
 
     CHECK_EQ(func.minT(), doctest::Approx(kStart).epsilon(kEpsilon));
     CHECK_EQ(func.maxT(), doctest::Approx(kEnd).epsilon(kEpsilon));
@@ -191,7 +206,7 @@ TEST_CASE("SineTest") {
     CHECK_EQ(func.integral(0.18, 0.45), doctest::Approx(exact_integral(0.18, 0.45)).epsilon(1E-2));
     CHECK_EQ(func.integral(-0.11, 0.9), doctest::Approx(exact_integral(-0.11, 0.9)).epsilon(1E-2));
 
-    if (plot_graph) {
+    if (plot_graph && kExtentOf<Function> == std::dynamic_extent) {
         using namespace matplot;
 
         const std::vector<double> plot_ts = ::basjoo::math::linspace(kStart - 0.1, kEnd + 0.1, 801);
@@ -209,7 +224,10 @@ TEST_CASE("SineTest") {
     }
 }
 
-TEST_CASE("PeriodicSineTest") {
+TEST_CASE_TEMPLATE(
+    "PeriodicSineTest", Function, PiecewiseLinearFunction<double>,
+    PiecewiseLinearFunction<double, 41>
+) {
     const auto exact_func = [](double t) noexcept -> double {
         return 16.43 * std::sin(5.7 * t) - 3.2;
     };
@@ -221,6 +239,7 @@ TEST_CASE("PeriodicSineTest") {
     constexpr double kPeriod{M_PI * 2.0 / 5.7};
     constexpr double kEnd{kStart + kPeriod};
     constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
 
     const std::vector<double> ts = linspace(kStart, kEnd, kSize);
     std::vector<double> ys;
@@ -230,8 +249,8 @@ TEST_CASE("PeriodicSineTest") {
     }
     ys.back() = ys.front();
 
-    const PiecewiseLinearFunction<double> func{periodic_tag{}, ts, ys};
-    const PiecewiseLinearFunction<double> nonperiodic_func{ts, ys};
+    const Function func{periodic_tag{}, ts, ys};
+    const Function nonperiodic_func{ts, ys};
 
     CHECK(func.periodic());
     CHECK_FALSE(nonperiodic_func.periodic());
@@ -259,23 +278,27 @@ TEST_CASE("PeriodicSineTest") {
     );
 }
 
-TEST_CASE("Serialization") {
+TEST_CASE_TEMPLATE(
+    "Serialization", Function, PiecewiseLinearFunction<double>, PiecewiseLinearFunction<double, 41>
+) {
     constexpr auto exact_func = [](double t) noexcept -> double {
         return 0.45 + 5.3 * t - 1.3 * t * t + 0.65 * t * t * t;
     };
 
-    const std::vector<double> ts = linspace(-2.0, 2.0, 41);
+    constexpr std::size_t kSize{41};
+    static_assert(kExtentOf<Function> == std::dynamic_extent || kExtentOf<Function> == kSize);
+    const std::vector<double> ts = linspace(-2.0, 2.0, kSize);
     std::vector<double> ys;
     for (double t : ts) {
         ys.emplace_back(exact_func(t));
     }
 
-    const PiecewiseLinearFunction<double> func{ts, ys};
+    const Function func{ts, ys};
 
     auto [data, out] = zpp::bits::data_out();
     out(func).or_throw();
 
-    PiecewiseLinearFunction<double> other_func;
+    Function other_func;
 
     auto in = zpp::bits::in(data);
     in(other_func).or_throw();
@@ -284,6 +307,27 @@ TEST_CASE("Serialization") {
         CHECK_EQ(other_func(t), exact_func(t));
     }
 }
+
+#if BASJOO_CHECK_PARAMS == 1
+TEST_CASE("FixedSizeInvalidArguments") {
+    // A fixed N takes exactly N knots, periodic or not.
+    CHECK_THROWS_AS(
+        (PiecewiseLinearFunction<double, 4>(
+            std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 1.0}
+        )),
+        std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        (PiecewiseLinearFunction<double, 4>(
+            periodic_tag{}, std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 0.5}
+        )),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW((
+        PiecewiseLinearFunction<double, 3>(std::vector{0.0, 1.0, 2.5}, std::vector{0.5, -0.4, 1.0})
+    ));
+}
+#endif
 
 TEST_CASE("MemoryResource") {
     const std::vector<double> ts{0.0, 1.0, 2.5, 3.0};
