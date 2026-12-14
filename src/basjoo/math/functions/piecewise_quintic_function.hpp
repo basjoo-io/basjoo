@@ -812,17 +812,31 @@ class PiecewiseQuinticFunction final {
         const size_type size{m_ts.size()};
         const size_type istart = std::ranges::lower_bound(m_ts, lower_bound) - m_ts.cbegin();
         const size_type iend = std::ranges::lower_bound(m_ts, upper_bound) - m_ts.cbegin();
-        param_type h, h3;
-        if (istart == size || iend == 0 || istart == iend) {
-            h = upper_bound - lower_bound;
+        // Each piece lies in one segment, where the corrected trapezoid is exact, or on a ray past
+        // either end, where the function is linear and y'' and y'''' are 0.
+        param_type h{upper_bound - lower_bound};
+        param_type h3{h * h * h};
+        if (istart == size || iend == 0) {
             return (eval(lower_bound) + eval(upper_bound)) * h * 0.5 * sign;
         }
+        if (istart == iend) {
+            return ((eval(lower_bound) + eval(upper_bound)) * h * 0.5 +
+                    (derivative2(lower_bound) + derivative2(upper_bound)) * h3 * kFactors[0] +
+                    (derivative4(lower_bound) + derivative4(upper_bound)) * h3 * h * h *
+                        kFactors[1]) *
+                   sign;
+        }
+        const value_type zero{static_cast<value_type>(0.0)};
+        const value_type ddy_first{istart == 0 ? zero : m_ddys[istart]};
+        const value_type d4y_first{istart == 0 ? zero : m_d4ys[istart]};
+        const value_type ddy_last{iend == size ? zero : m_ddys[iend - 1]};
+        const value_type d4y_last{iend == size ? zero : m_d4ys[iend - 1]};
         value_type result{0.0};
         h = m_ts[istart] - lower_bound;
         h3 = h * h * h;
         result += (eval(lower_bound) + m_ys[istart]) * h * 0.5 +
-                  (derivative2(lower_bound) + m_ddys[istart]) * h3 * kFactors[0] +
-                  (derivative4(lower_bound) + m_d4ys[istart]) * h3 * h * h * kFactors[1];
+                  (derivative2(lower_bound) + ddy_first) * h3 * kFactors[0] +
+                  (derivative4(lower_bound) + d4y_first) * h3 * h * h * kFactors[1];
         for (size_type i{istart}; i < iend - 1; ++i) {
             h = m_ts[i + 1] - m_ts[i];
             h3 = h * h * h;
@@ -833,8 +847,8 @@ class PiecewiseQuinticFunction final {
         h = upper_bound - m_ts[iend - 1];
         h3 = h * h * h;
         result += (m_ys[iend - 1] + eval(upper_bound)) * h * 0.5 +
-                  (m_ddys[iend - 1] + derivative2(upper_bound)) * h3 * kFactors[0] +
-                  (m_d4ys[iend - 1] + derivative4(upper_bound)) * h3 * h * h * kFactors[1];
+                  (ddy_last + derivative2(upper_bound)) * h3 * kFactors[0] +
+                  (d4y_last + derivative4(upper_bound)) * h3 * h * h * kFactors[1];
         result *= sign;
         return result;
     }

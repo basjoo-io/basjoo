@@ -17,6 +17,7 @@
 #include <memory_resource>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "cxxopts.hpp"
@@ -72,6 +73,34 @@ class DefaultResourceGuard final {
   private:
     std::pmr::memory_resource* m_previous;
 };
+
+// The integral of func from lo to up, by the 5-point Gauss-Legendre rule on 2000 equal
+// subintervals.
+template <typename F>
+auto gaussLegendreIntegral(const F& func, double lo, double up) noexcept -> double {
+    constexpr std::array<double, 5> kNodes{
+        0.0, 0.5384693101056831, -0.5384693101056831, 0.9061798459386640, -0.9061798459386640
+    };
+    constexpr std::array<double, 5> kWeights{
+        0.5688888888888889, 0.4786286704993665, 0.4786286704993665, 0.2369268850561891,
+        0.2369268850561891
+    };
+    constexpr std::size_t kNumIntervals{2000};
+    const double h{(up - lo) / static_cast<double>(kNumIntervals)};
+    double sum{0.0};
+    for (std::size_t k{0}; k < kNumIntervals; ++k) {
+        const double mid{lo + (static_cast<double>(k) + 0.5) * h};
+        for (std::size_t j{0}; j < kNodes.size(); ++j) {
+            sum += kWeights[j] * func.eval(mid + 0.5 * h * kNodes[j]);
+        }
+    }
+    return sum * 0.5 * h;
+}
+
+// Within one segment, the same reversed, from knot to knot, from the left ray into the knots,
+// from the knots into the right ray, and over all knots from ray to ray.
+constexpr std::array kIntervals{std::pair{0.31, 0.93}, std::pair{0.93, 0.31}, std::pair{1.2, 3.1},
+                                std::pair{-0.7, 0.5},  std::pair{3.4, 4.6},   std::pair{-0.7, 4.6}};
 
 } // namespace
 
@@ -412,6 +441,33 @@ TEST_CASE("PeriodicContinuityTest") {
                 derivative_at_end(i), doctest::Approx(derivative_at_start(next)).epsilon(1E-12)
             );
         }
+    }
+}
+
+TEST_CASE("IntegralTest") {
+    // Uneven steps, and boundary modes that leave y'' nonzero at either end when clamped.
+    const std::vector<double> ts{0.0, 1.2, 2.0, 3.1, 4.0};
+    const std::vector<double> ys{0.3, 1.7, -0.4, 0.9, 2.2};
+
+    BoundaryMode<double> b0, bf;
+    SUBCASE("Natural") {
+        b0 = {2, 0.0};
+        bf = {2, 0.0};
+    }
+    SUBCASE("Clamped") {
+        b0 = {1, 2.0};
+        bf = {1, -1.5};
+    }
+
+    const PiecewiseCubicFunction<double> func{ts, ys, b0, bf};
+
+    for (const auto& [lo, up] : kIntervals) {
+        CAPTURE(lo);
+        CAPTURE(up);
+        CHECK_EQ(
+            func.integral(lo, up),
+            doctest::Approx(gaussLegendreIntegral(func, lo, up)).epsilon(1E-10)
+        );
     }
 }
 

@@ -526,15 +526,23 @@ class PiecewiseCubicFunction final {
         const size_type size{m_ts.size()};
         const size_type istart = std::ranges::lower_bound(m_ts, lower_bound) - m_ts.cbegin();
         const size_type iend = std::ranges::lower_bound(m_ts, upper_bound) - m_ts.cbegin();
-        param_type h;
-        if (istart == size || iend == 0 || istart == iend) {
-            h = upper_bound - lower_bound;
+        // Each piece lies in one segment, where the corrected trapezoid is exact, or on a ray past
+        // either end, where the function is linear and y'' is 0.
+        param_type h{upper_bound - lower_bound};
+        if (istart == size || iend == 0) {
             return (eval(lower_bound) + eval(upper_bound)) * h * 0.5 * sign;
         }
+        if (istart == iend) {
+            return ((eval(lower_bound) + eval(upper_bound)) * h * 0.5 +
+                    (derivative2(lower_bound) + derivative2(upper_bound)) * h * h * h * kFactor) *
+                   sign;
+        }
+        const value_type ddy_first{istart == 0 ? static_cast<value_type>(0.0) : m_ddys[istart]};
+        const value_type ddy_last{iend == size ? static_cast<value_type>(0.0) : m_ddys[iend - 1]};
         value_type result{0.0};
         h = m_ts[istart] - lower_bound;
         result += (eval(lower_bound) + m_ys[istart]) * h * 0.5 +
-                  (derivative2(lower_bound) + m_ddys[istart]) * h * h * h * kFactor;
+                  (derivative2(lower_bound) + ddy_first) * h * h * h * kFactor;
         for (size_type i{istart}; i < iend - 1; ++i) {
             h = m_ts[i + 1] - m_ts[i];
             result += (m_ys[i] + m_ys[i + 1]) * h * 0.5 +
@@ -542,7 +550,7 @@ class PiecewiseCubicFunction final {
         }
         h = upper_bound - m_ts[iend - 1];
         result += (m_ys[iend - 1] + eval(upper_bound)) * h * 0.5 +
-                  (m_ddys[iend - 1] + derivative2(upper_bound)) * h * h * h * kFactor;
+                  (ddy_last + derivative2(upper_bound)) * h * h * h * kFactor;
         result *= sign;
         return result;
     }
