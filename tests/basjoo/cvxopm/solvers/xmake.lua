@@ -33,6 +33,13 @@ target("test_cvxopm_amoeba_solver")
     add_deps("math_vector", "math_matrix", "math_quadratic_mdfunction", "math_rosenbrock_function", "cvxopm_dense_problem", "cvxopm_amoeba_solver")
 target_end()
 
+target("test_cvxopm_solver_zero_allocation")
+    add_rules("basjoo.cxx.test")
+    add_includedirs("../../../../src")
+    add_files("test_solver_zero_allocation.cpp")
+    add_deps("math_vector", "math_matrix", "math_quadratic_mdfunction", "math_rosenbrock_function", "cvxopm_dense_problem", "cvxopm_lnsrch_solver", "cvxopm_bfgs_solver", "cvxopm_lbfgs_solver", "cvxopm_amoeba_solver")
+target_end()
+
 target("test_cvxopm_boxqp_solver")
     add_rules("basjoo.cxx.test")
     add_includedirs("../../../../src")

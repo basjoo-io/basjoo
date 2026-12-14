@@ -69,6 +69,23 @@ basjoo_cxx_test(
 
 basjoo_cxx_test(
   NAME
+    test_cvxopm_solver_zero_allocation
+  SRCS
+    "test_solver_zero_allocation.cpp"
+  DEPS
+    math_vector
+    math_matrix
+    math_quadratic_mdfunction
+    math_rosenbrock_function
+    cvxopm_dense_problem
+    cvxopm_lnsrch_solver
+    cvxopm_bfgs_solver
+    cvxopm_lbfgs_solver
+    cvxopm_amoeba_solver
+)
+
+basjoo_cxx_test(
+  NAME
     test_cvxopm_boxqp_solver
   SRCS
     "test_boxqp_solver.cpp"
