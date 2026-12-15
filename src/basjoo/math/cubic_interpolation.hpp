@@ -14,6 +14,7 @@
 
 #include <array>
 #include <concepts>
+#include <type_traits>
 
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/utils.hpp"
@@ -21,6 +22,7 @@
 namespace basjoo::math {
 
 template <GeneralArithmetic T, std::floating_point U = double>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, always_inline, hot]]
 inline constexpr auto cuberp(T start, T end, T ddstart, T ddend, U ratio, U scale = 1.0) noexcept
     -> T {
@@ -35,6 +37,7 @@ inline constexpr auto cuberp(T start, T end, T ddstart, T ddend, U ratio, U scal
 }
 
 template <GeneralArithmetic T, std::floating_point U = double>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, always_inline, hot]]
 inline constexpr auto cuberpd(T start, T end, T ddstart, T ddend, U ratio, U scale = 1.0) noexcept
     -> T {
@@ -76,6 +79,7 @@ inline constexpr auto cuberpdCoeffs(T ratio, T scale = 1.0) noexcept -> std::arr
 }
 
 template <VecArithmetic T>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, flatten, leaf, hot]]
 inline constexpr auto calcArcLength(
     T start, T end, T ddstart, T ddend, typename T::value_type scale

@@ -23,6 +23,8 @@
 #include "matplot/matplot.h"
 #include "zpp_bits.h"
 
+#include "basjoo/math/dense/vec2.hpp"
+#include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/utils.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -349,6 +351,16 @@ TEST_CASE("MemoryResource") {
     CHECK_EQ(other_func.get_allocator().resource(), &resource);
     CHECK_EQ(other_func(1.7), func(1.7));
 }
+
+namespace {
+
+// Arithmetic on a dynamic vector allocates: the values have a fixed size.
+template <typename T>
+concept ValidValue = requires { typename PiecewiseLinearFunction<T>; };
+
+static_assert(ValidValue<double> && ValidValue<Vec2d> && !ValidValue<Vector<double>>);
+
+} // namespace
 
 } // namespace basjoo::math
 

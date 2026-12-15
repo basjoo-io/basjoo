@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "basjoo/math/dense/vec2.hpp"
+#include "basjoo/math/dense/vector.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
@@ -35,6 +36,22 @@ static_assert(
     !noexcept(linspace(0.0, 1.0, 5, std::declval<std::back_insert_iterator<std::vector<double>>>()))
 );
 static_assert(!noexcept(linspace(0.0, 1.0, 5)));
+
+// Arithmetic on a dynamic vector allocates: the helpers take values of a fixed size only.
+template <typename T>
+concept Lerpable = requires(const T& value) { lerp(value, value, 0.5); };
+template <typename T>
+concept Linspaceable = requires(const T& value) { linspace(value, value, 2); };
+template <typename T>
+concept DuplicateCheckable = requires(const std::vector<T>& values) { hasDuplicates(values); };
+template <typename T>
+concept NearestSearchable =
+    requires(const std::vector<T>& values, const T& value) { nearestUpperElement(values, value); };
+
+static_assert(Lerpable<double> && Lerpable<Vec2d> && !Lerpable<Vector<double>>);
+static_assert(Linspaceable<double> && Linspaceable<Vec2d> && !Linspaceable<Vector<double>>);
+static_assert(DuplicateCheckable<double> && !DuplicateCheckable<Vector<double>>);
+static_assert(NearestSearchable<Vec2d> && !NearestSearchable<Vector<double>>);
 
 } // namespace
 

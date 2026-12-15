@@ -17,6 +17,7 @@ basjoo_cxx_test(
     "test_piecewise_linear_curve2.cpp"
   DEPS
     math_piecewise_linear_curve
+    math_vector
 )
 
 basjoo_cxx_test(
@@ -26,6 +27,7 @@ basjoo_cxx_test(
     "test_piecewise_cubic_curve2.cpp"
   DEPS
     math_piecewise_cubic_curve
+    math_vector
 )
 
 basjoo_cxx_test(
@@ -35,6 +37,7 @@ basjoo_cxx_test(
     "test_piecewise_quintic_curve2.cpp"
   DEPS
     math_piecewise_quintic_curve
+    math_vector
 )
 
 basjoo_cxx_test(

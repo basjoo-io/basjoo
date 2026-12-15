@@ -18,6 +18,8 @@ basjoo_cxx_test(
   DEPS
     math_piecewise_linear_function
     math_utils
+    math_vec2
+    math_vector
 )
 
 basjoo_cxx_test(
@@ -27,6 +29,8 @@ basjoo_cxx_test(
     "test_piecewise_cubic_function1.cpp"
   DEPS
     math_piecewise_cubic_function
+    math_vec2
+    math_vector
 )
 
 basjoo_cxx_test(
@@ -36,4 +40,6 @@ basjoo_cxx_test(
     "test_piecewise_quintic_function1.cpp"
   DEPS
     math_piecewise_quintic_function
+    math_vec2
+    math_vector
 )

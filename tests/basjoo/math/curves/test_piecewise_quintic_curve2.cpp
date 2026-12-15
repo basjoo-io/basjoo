@@ -26,6 +26,7 @@
 #include "zpp_bits.h"
 
 #include "basjoo/math/dense/vec2.hpp"
+#include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/functions/boundary_mode.hpp"
 #include "basjoo/math/utils.hpp"
 
@@ -665,6 +666,16 @@ TEST_CASE("MemoryResource") {
     CHECK_EQ(curve.get_allocator().resource(), &resource);
     CHECK_EQ(periodic_curve.get_allocator().resource(), &resource);
 }
+
+namespace {
+
+// Arithmetic on a dynamic vector allocates: the anchor points have a fixed size.
+template <typename T>
+concept ValidPoint = requires { typename PiecewiseQuinticCurve<T>; };
+
+static_assert(ValidPoint<Vec2d> && !ValidPoint<Vector<double>>);
+
+} // namespace
 
 } // namespace basjoo::math
 

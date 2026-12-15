@@ -30,6 +30,8 @@ basjoo_cxx_test(
     "test_cubic_interpolation.cpp"
   DEPS
     math_cubic_interpolation
+    math_vec2
+    math_vector
 )
 
 basjoo_cxx_test(
@@ -39,6 +41,8 @@ basjoo_cxx_test(
     "test_quintic_interpolation.cpp"
   DEPS
     math_quintic_interpolation
+    math_vec2
+    math_vector
 )
 
 basjoo_cxx_test(
@@ -103,4 +107,5 @@ basjoo_cxx_test(
   DEPS
     math_utils
     math_vec2
+    math_vector
 )

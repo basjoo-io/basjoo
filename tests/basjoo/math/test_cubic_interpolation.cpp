@@ -15,12 +15,32 @@
 #include <array>
 #include <ranges>
 
+#include "basjoo/math/dense/vec2.hpp"
+#include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/utils.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 
 namespace basjoo::math {
+
+namespace {
+
+// Arithmetic on a dynamic vector allocates: the interpolation takes values of a fixed size only.
+template <typename T>
+concept CubicInterpolable = requires(const T& value) {
+    cuberp(value, value, value, value, 0.5);
+    cuberpd(value, value, value, value, 0.5);
+};
+template <typename T>
+concept ArcMeasurable =
+    requires(const T& value) { calcArcLength(value, value, value, value, 1.0); };
+
+static_assert(CubicInterpolable<double> && CubicInterpolable<Vec2d>);
+static_assert(!CubicInterpolable<Vector<double>>);
+static_assert(ArcMeasurable<Vec2d> && !ArcMeasurable<Vector<double>>);
+
+} // namespace
 
 TEST_CASE("CubicPolynomial") {
     constexpr auto func = [](double t) noexcept -> double {

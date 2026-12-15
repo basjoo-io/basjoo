@@ -20,6 +20,7 @@
 #include <memory_resource>
 #include <ranges>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -37,9 +38,10 @@ namespace basjoo::math {
 
 // The knots live inline when N is fixed, and in buffers on Alloc otherwise. A function moved from
 // can only be assigned to or destroyed, unless N is fixed.
+// T has a fixed size, so that arithmetic on it allocates nothing.
 template <
     GeneralArithmetic T, std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<T>>
-    requires(N == std::dynamic_extent || N >= 2)
+    requires std::is_nothrow_copy_constructible_v<T> && (N == std::dynamic_extent || N >= 2)
 class PiecewiseLinearFunction final {
   public:
     using value_type = T;

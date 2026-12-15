@@ -19,6 +19,7 @@
 #include <memory>
 #include <memory_resource>
 #include <ranges>
+#include <type_traits>
 #include <vector>
 
 #include "basjoo/math/concepts.hpp"
@@ -46,6 +47,7 @@ inline constexpr auto inRange(
 }
 
 template <GeneralArithmetic T, std::floating_point U = double>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, always_inline, leaf, hot]]
 inline constexpr auto lerp(T start, T end, U ratio) noexcept -> T {
     return (1 - ratio) * start + ratio * end;
@@ -63,6 +65,7 @@ inline auto wrapPeriodic(T t, T min_t, T max_t) noexcept -> T {
 }
 
 template <GeneralArithmetic T, std::weakly_incrementable OutputIt>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: always_inline, hot]]
 inline auto linspace(
     T start, T end, std::size_t num, OutputIt result, bool endpoint = true
@@ -83,6 +86,7 @@ inline auto linspace(
 }
 
 template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: pure, always_inline]]
 inline auto linspace(T start, T end, std::size_t num, bool endpoint = true, const Alloc& alloc = {})
     -> std::vector<T, Alloc> {
@@ -92,7 +96,9 @@ inline auto linspace(T start, T end, std::size_t num, bool endpoint = true, cons
 }
 
 template <std::input_iterator InputIt>
-    requires GeneralArithmetic<typename std::iterator_traits<InputIt>::value_type>
+    requires GeneralArithmetic<typename std::iterator_traits<InputIt>::value_type> &&
+             std::is_nothrow_copy_constructible_v<
+                 typename std::iterator_traits<InputIt>::value_type>
 [[using gnu: pure, always_inline]]
 inline auto hasDuplicates(
     InputIt first, std::sentinel_for<InputIt> auto last, double tol = 1E-8
@@ -107,7 +113,8 @@ inline auto hasDuplicates(
 }
 
 template <std::ranges::input_range InputRange>
-    requires GeneralArithmetic<std::ranges::range_value_t<InputRange>>
+    requires GeneralArithmetic<std::ranges::range_value_t<InputRange>> &&
+             std::is_nothrow_copy_constructible_v<std::ranges::range_value_t<InputRange>>
 [[using gnu: pure, always_inline]]
 inline auto hasDuplicates(InputRange&& range, double tol = 1E-8) noexcept -> bool {
     return hasDuplicates(std::ranges::begin(range), std::ranges::end(range), tol);
@@ -148,7 +155,9 @@ inline auto nearestUpperElement(
 }
 
 template <std::input_iterator InputIt>
-    requires VecArithmetic<typename std::iterator_traits<InputIt>::value_type>
+    requires VecArithmetic<typename std::iterator_traits<InputIt>::value_type> &&
+             std::is_nothrow_copy_constructible_v<
+                 typename std::iterator_traits<InputIt>::value_type>
 [[using gnu: pure, flatten, leaf, hot]]
 inline auto nearestUpperElement(
     InputIt first, std::sentinel_for<InputIt> auto last,
@@ -182,7 +191,8 @@ inline auto nearestUpperElement(
 }
 
 template <std::ranges::input_range InputRange>
-    requires VecArithmetic<std::ranges::range_value_t<InputRange>>
+    requires VecArithmetic<std::ranges::range_value_t<InputRange>> &&
+             std::is_nothrow_copy_constructible_v<std::ranges::range_value_t<InputRange>>
 [[using gnu: pure, always_inline, hot]]
 inline auto nearestUpperElement(
     InputRange&& range, std::ranges::range_value_t<InputRange> element, double tol = 1E-8

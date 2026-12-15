@@ -14,6 +14,7 @@
 
 #include <array>
 #include <concepts>
+#include <type_traits>
 
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/cubic_interpolation.hpp"
@@ -21,6 +22,7 @@
 namespace basjoo::math {
 
 template <GeneralArithmetic T, std::floating_point U = double>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, always_inline, hot]]
 inline constexpr auto quinerp(
     T start, T end, T ddstart, T ddend, T d4start, T d4end, U ratio, U scale = 1.0
@@ -39,6 +41,7 @@ inline constexpr auto quinerp(
 }
 
 template <GeneralArithmetic T, std::floating_point U = double>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, always_inline, hot]]
 inline constexpr auto quinerpd(
     T start, T end, T ddstart, T ddend, T d4start, T d4end, U ratio, U scale = 1.0
@@ -100,6 +103,7 @@ inline constexpr auto quinerpdCoeffs(T ratio, T scale = 1.0) noexcept -> std::ar
 }
 
 template <VecArithmetic T>
+    requires std::is_nothrow_copy_constructible_v<T>
 [[using gnu: const, flatten, leaf, hot]]
 inline constexpr auto calcArcLength(
     T start, T end, T ddstart, T ddend, T d4start, T d4end, typename T::value_type scale

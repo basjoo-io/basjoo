@@ -22,6 +22,7 @@
 #include <span>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -37,9 +38,11 @@ namespace basjoo::math {
 
 // The anchor points live inline when N is fixed, and in buffers on Alloc otherwise. A curve moved
 // from can only be assigned to or destroyed, unless N is fixed.
+// T has a fixed size, so that arithmetic on it allocates nothing.
 template <
     VecArithmetic T, std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<T>>
-    requires std::floating_point<typename T::value_type> && (N == std::dynamic_extent || N >= 2)
+    requires std::floating_point<typename T::value_type> &&
+             std::is_nothrow_copy_constructible_v<T> && (N == std::dynamic_extent || N >= 2)
 class PiecewiseLinearCurve final {
   public:
     using value_type = T;
