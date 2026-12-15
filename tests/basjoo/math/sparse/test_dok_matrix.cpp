@@ -13,6 +13,7 @@
 #include "basjoo/math/sparse/dok_matrix.hpp"
 
 #include <cstddef>
+#include <type_traits>
 
 #include "zpp_bits.h"
 
@@ -242,5 +243,13 @@ TEST_CASE("A truncated archive leaves an empty matrix") {
     CHECK_EQ(other_dok_matrix.ncols(), 0);
     CHECK_EQ(other_dok_matrix.nnzs(), 0);
 }
+
+// An empty dictionary allocates nothing, yet neither the standard nor the Boost maps promise not to
+// throw when built from an allocator: the constructors follow the dictionary.
+static_assert(
+    std::is_nothrow_constructible_v<DokMatrix<double, int>, const std::allocator<double>&> ==
+    std::is_nothrow_constructible_v<
+        typename DokMatrix<double, int>::dictionary_type, const std::allocator<double>&>
+);
 
 } // namespace basjoo::math

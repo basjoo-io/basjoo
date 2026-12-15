@@ -41,12 +41,12 @@ class LilMatrix final {
     using mapping_type = typename SparseTraits<LilMatrix>::mapping_type;
     using dictionary_type = typename SparseTraits<LilMatrix>::dictionary_type;
 
-    LilMatrix() noexcept = default;
+    LilMatrix() = default;
     LilMatrix(const LilMatrix& other) = default;
     auto operator=(const LilMatrix& other) -> LilMatrix& = default;
-    LilMatrix(LilMatrix&& other) noexcept = default;
-    auto operator=(LilMatrix&& other) noexcept -> LilMatrix& = default;
-    ~LilMatrix() noexcept = default;
+    LilMatrix(LilMatrix&& other) = default;
+    auto operator=(LilMatrix&& other) -> LilMatrix& = default;
+    ~LilMatrix() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -54,11 +54,15 @@ class LilMatrix final {
     }
 
     [[using gnu: always_inline]]
-    explicit LilMatrix(const allocator_type& alloc) noexcept
+    explicit LilMatrix(
+        const allocator_type& alloc
+    ) noexcept(std::is_nothrow_constructible_v<dictionary_type, const allocator_type&>)
         : m_row_dictionaries(alloc) {}
 
     [[using gnu: always_inline]]
-    explicit LilMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {}) noexcept
+    explicit LilMatrix(
+        size_type nrows, size_type ncols, const allocator_type& alloc = {}
+    ) noexcept(std::is_nothrow_constructible_v<dictionary_type, const allocator_type&>)
         : m_mapping{extents_type{nrows, ncols}}, m_row_dictionaries(alloc) {}
 
     [[using gnu: always_inline]]

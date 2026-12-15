@@ -42,9 +42,9 @@ class CscMatrix final {
     CscMatrix() : CscMatrix(allocator_type{}) {}
     CscMatrix(const CscMatrix& other) = default;
     auto operator=(const CscMatrix& other) -> CscMatrix& = default;
-    CscMatrix(CscMatrix&& other) noexcept = default;
-    auto operator=(CscMatrix&& other) noexcept -> CscMatrix& = default;
-    ~CscMatrix() noexcept = default;
+    CscMatrix(CscMatrix&& other) = default;
+    auto operator=(CscMatrix&& other) -> CscMatrix& = default;
+    ~CscMatrix() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

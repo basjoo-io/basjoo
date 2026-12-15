@@ -39,12 +39,12 @@ class DokMatrix final {
     using mapping_type = typename SparseTraits<DokMatrix>::mapping_type;
     using dictionary_type = typename SparseTraits<DokMatrix>::dictionary_type;
 
-    DokMatrix() noexcept = default;
+    DokMatrix() = default;
     DokMatrix(const DokMatrix& other) = default;
     auto operator=(const DokMatrix& other) -> DokMatrix& = default;
-    DokMatrix(DokMatrix&& other) noexcept = default;
-    auto operator=(DokMatrix&& other) noexcept -> DokMatrix& = default;
-    ~DokMatrix() noexcept = default;
+    DokMatrix(DokMatrix&& other) = default;
+    auto operator=(DokMatrix&& other) -> DokMatrix& = default;
+    ~DokMatrix() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -52,11 +52,15 @@ class DokMatrix final {
     }
 
     [[using gnu: always_inline]]
-    explicit DokMatrix(const allocator_type& alloc) noexcept
+    explicit DokMatrix(
+        const allocator_type& alloc
+    ) noexcept(std::is_nothrow_constructible_v<dictionary_type, const allocator_type&>)
         : m_dictionary(alloc) {}
 
     [[using gnu: always_inline]]
-    explicit DokMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {}) noexcept
+    explicit DokMatrix(
+        size_type nrows, size_type ncols, const allocator_type& alloc = {}
+    ) noexcept(std::is_nothrow_constructible_v<dictionary_type, const allocator_type&>)
         : m_mapping{extents_type{nrows, ncols}}, m_dictionary(alloc) {}
 
     [[using gnu: always_inline]]

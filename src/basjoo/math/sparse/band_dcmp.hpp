@@ -128,12 +128,12 @@ class BandDcmp<BandMatrix<Scalar, Index, NRows, NRows, NBands, Alloc>> final {
     using size_type = typename matrix_type::size_type;
     using allocator_type = typename matrix_type::allocator_type;
 
-    BandDcmp() noexcept = delete;
-    BandDcmp(const BandDcmp& other) noexcept = delete;
-    auto operator=(const BandDcmp& other) noexcept -> BandDcmp& = delete;
-    BandDcmp(BandDcmp&& other) noexcept = delete;
-    auto operator=(BandDcmp&& other) noexcept -> BandDcmp& = delete;
-    ~BandDcmp() noexcept = default;
+    BandDcmp() = delete;
+    BandDcmp(const BandDcmp& other) = delete;
+    auto operator=(const BandDcmp& other) -> BandDcmp& = delete;
+    BandDcmp(BandDcmp&& other) = delete;
+    auto operator=(BandDcmp&& other) -> BandDcmp& = delete;
+    ~BandDcmp() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

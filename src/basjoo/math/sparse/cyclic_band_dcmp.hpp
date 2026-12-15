@@ -54,12 +54,12 @@ class CyclicBandDcmp<CyclicBandMatrix<Scalar, Index, NRows, NRows, NBands, Alloc
     using size_type = typename matrix_type::size_type;
     using allocator_type = typename matrix_type::allocator_type;
 
-    CyclicBandDcmp() noexcept = delete;
-    CyclicBandDcmp(const CyclicBandDcmp& other) noexcept = delete;
-    auto operator=(const CyclicBandDcmp& other) noexcept -> CyclicBandDcmp& = delete;
-    CyclicBandDcmp(CyclicBandDcmp&& other) noexcept = delete;
-    auto operator=(CyclicBandDcmp&& other) noexcept -> CyclicBandDcmp& = delete;
-    ~CyclicBandDcmp() noexcept = default;
+    CyclicBandDcmp() = delete;
+    CyclicBandDcmp(const CyclicBandDcmp& other) = delete;
+    auto operator=(const CyclicBandDcmp& other) -> CyclicBandDcmp& = delete;
+    CyclicBandDcmp(CyclicBandDcmp&& other) = delete;
+    auto operator=(CyclicBandDcmp&& other) -> CyclicBandDcmp& = delete;
+    ~CyclicBandDcmp() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

@@ -36,12 +36,12 @@ class QdldlDcmp final {
     using size_type = typename matrix_type::size_type;
     using allocator_type = typename matrix_type::allocator_type;
 
-    QdldlDcmp() noexcept = delete;
-    QdldlDcmp(const QdldlDcmp& other) noexcept = delete;
-    auto operator=(const QdldlDcmp& other) noexcept -> QdldlDcmp& = delete;
-    QdldlDcmp(QdldlDcmp&& other) noexcept = delete;
-    auto operator=(QdldlDcmp&& other) noexcept -> QdldlDcmp& = delete;
-    ~QdldlDcmp() noexcept = default;
+    QdldlDcmp() = delete;
+    QdldlDcmp(const QdldlDcmp& other) = delete;
+    auto operator=(const QdldlDcmp& other) -> QdldlDcmp& = delete;
+    QdldlDcmp(QdldlDcmp&& other) = delete;
+    auto operator=(QdldlDcmp&& other) -> QdldlDcmp& = delete;
+    ~QdldlDcmp() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

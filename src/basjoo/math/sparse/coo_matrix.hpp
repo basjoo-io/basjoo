@@ -39,12 +39,12 @@ class CooMatrix final {
     using mapping_type = typename SparseTraits<CooMatrix>::mapping_type;
     using dictionary_type = typename SparseTraits<CooMatrix>::dictionary_type;
 
-    CooMatrix() noexcept = default;
+    CooMatrix() = default;
     CooMatrix(const CooMatrix& other) = default;
     auto operator=(const CooMatrix& other) -> CooMatrix& = default;
-    CooMatrix(CooMatrix&& other) noexcept = default;
-    auto operator=(CooMatrix&& other) noexcept -> CooMatrix& = default;
-    ~CooMatrix() noexcept = default;
+    CooMatrix(CooMatrix&& other) = default;
+    auto operator=(CooMatrix&& other) -> CooMatrix& = default;
+    ~CooMatrix() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -52,11 +52,15 @@ class CooMatrix final {
     }
 
     [[using gnu: always_inline]]
-    explicit CooMatrix(const allocator_type& alloc) noexcept
+    explicit CooMatrix(
+        const allocator_type& alloc
+    ) noexcept(std::is_nothrow_constructible_v<dictionary_type, const allocator_type&>)
         : m_offsets_map(alloc), m_values(alloc), m_row_indices(alloc), m_col_indices(alloc) {}
 
     [[using gnu: always_inline]]
-    explicit CooMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {}) noexcept
+    explicit CooMatrix(
+        size_type nrows, size_type ncols, const allocator_type& alloc = {}
+    ) noexcept(std::is_nothrow_constructible_v<dictionary_type, const allocator_type&>)
         : m_mapping{extents_type{nrows, ncols}}, m_offsets_map(alloc), m_values(alloc),
           m_row_indices(alloc), m_col_indices(alloc) {}
 

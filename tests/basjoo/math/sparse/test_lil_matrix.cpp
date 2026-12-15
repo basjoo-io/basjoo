@@ -13,6 +13,7 @@
 #include "basjoo/math/sparse/lil_matrix.hpp"
 
 #include <cstddef>
+#include <type_traits>
 
 #include "zpp_bits.h"
 
@@ -256,5 +257,13 @@ TEST_CASE("A truncated archive leaves an empty matrix") {
     CHECK_EQ(other_lil_matrix.ncols(), 0);
     CHECK_EQ(other_lil_matrix.nnzs(), 0);
 }
+
+// An empty dictionary allocates nothing, yet neither the standard nor the Boost maps promise not to
+// throw when built from an allocator: the constructors follow the dictionary.
+static_assert(
+    std::is_nothrow_constructible_v<LilMatrix<double, int>, const std::allocator<double>&> ==
+    std::is_nothrow_constructible_v<
+        typename LilMatrix<double, int>::dictionary_type, const std::allocator<double>&>
+);
 
 } // namespace basjoo::math
