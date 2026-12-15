@@ -711,4 +711,28 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d, T(d.size(), V(0.0)));
 }
 
+// The allocator constructor allocates nothing. On a fixed size, resize and assign throw only
+// through the check; on a dynamic one they reallocate. Copying a dynamic vector allocates, moving
+// it does not, and a polymorphic allocator does not follow a move assignment, which may then copy.
+static_assert(
+    std::is_nothrow_constructible_v<Vector<double>, const Vector<double>::allocator_type&>
+);
+static_assert(
+    std::is_nothrow_constructible_v<pmr::Vector<double>, const pmr::Vector<double>::allocator_type&>
+);
+static_assert(
+    noexcept(std::declval<Vector<double, std::size_t, 4>&>().resize(4)) == !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    noexcept(std::declval<Vector<double, std::size_t, 4>&>().assign(4, 1.0)) == !BASJOO_CHECK_PARAMS
+);
+static_assert(!noexcept(std::declval<Vector<double>&>().resize(4)));
+static_assert(!noexcept(std::declval<Vector<double>&>().assign(4, 1.0)));
+static_assert(std::is_nothrow_copy_constructible_v<Vector<double, std::size_t, 4>>);
+static_assert(!std::is_nothrow_copy_constructible_v<Vector<double>>);
+static_assert(std::is_nothrow_move_constructible_v<Vector<double>>);
+static_assert(std::is_nothrow_move_assignable_v<Vector<double>>);
+static_assert(std::is_nothrow_move_constructible_v<pmr::Vector<double>>);
+static_assert(!std::is_nothrow_move_assignable_v<pmr::Vector<double>>);
+
 } // namespace basjoo::math

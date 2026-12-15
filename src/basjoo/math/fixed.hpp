@@ -165,7 +165,7 @@ class Fixed final {
     static constexpr unsigned int kFractionBits{FractionBits};
     static constexpr bool kEnableRounding{EnableRounding};
 
-    constexpr Fixed() noexcept = default;
+    constexpr Fixed() = default;
 
     // Converts an integral number. Like static_cast, truncates bits that don't fit.
     constexpr explicit Fixed(std::integral auto val) noexcept

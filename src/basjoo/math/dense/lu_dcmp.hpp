@@ -39,12 +39,12 @@ class LuDcmp final {
     using size_type = typename matrix_type::size_type;
     using allocator_type = typename matrix_type::allocator_type;
 
-    LuDcmp() noexcept = delete;
-    LuDcmp(const LuDcmp& other) noexcept = delete;
-    auto operator=(const LuDcmp& other) noexcept -> LuDcmp& = delete;
-    LuDcmp(LuDcmp&& other) noexcept = delete;
-    auto operator=(LuDcmp&& other) noexcept -> LuDcmp& = delete;
-    ~LuDcmp() noexcept = default;
+    LuDcmp() = delete;
+    LuDcmp(const LuDcmp& other) = delete;
+    auto operator=(const LuDcmp& other) -> LuDcmp& = delete;
+    LuDcmp(LuDcmp&& other) = delete;
+    auto operator=(LuDcmp&& other) -> LuDcmp& = delete;
+    ~LuDcmp() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

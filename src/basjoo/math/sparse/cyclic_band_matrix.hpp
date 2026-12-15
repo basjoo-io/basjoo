@@ -63,9 +63,9 @@ class CyclicBandMatrix final {
     CyclicBandMatrix() noexcept : CyclicBandMatrix(allocator_type{}) {}
     CyclicBandMatrix(const CyclicBandMatrix& other) = default;
     auto operator=(const CyclicBandMatrix& other) -> CyclicBandMatrix& = default;
-    CyclicBandMatrix(CyclicBandMatrix&& other) noexcept = default;
-    auto operator=(CyclicBandMatrix&& other) noexcept -> CyclicBandMatrix& = default;
-    ~CyclicBandMatrix() noexcept = default;
+    CyclicBandMatrix(CyclicBandMatrix&& other) = default;
+    auto operator=(CyclicBandMatrix&& other) -> CyclicBandMatrix& = default;
+    ~CyclicBandMatrix() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -79,9 +79,7 @@ class CyclicBandMatrix final {
     explicit CyclicBandMatrix(const allocator_type& alloc) noexcept
         : m_values(
               ::basjoo::common::createArray<
-                  value_type, SparseTraits<CyclicBandMatrix>::kStaticSize>(
-                  ncols() * nbands(), {}, alloc
-              )
+                  value_type, SparseTraits<CyclicBandMatrix>::kStaticSize>(alloc)
           ) {}
 
     // Every element zero.
@@ -201,7 +199,9 @@ class CyclicBandMatrix final {
     // Keeps the bands and the elements inside both shapes that are on the bands of both: the
     // corners move with the last row and column. Fixed rows and columns keep theirs. A shape this
     // type cannot take throws when BASJOO_CHECK_PARAMS is on, and is ignored otherwise.
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto resize(size_type nrows, size_type ncols) noexcept(
+        NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    ) -> void {
         if (!isValidShape(nrows, ncols, nbands())) [[unlikely]] {
 #if BASJOO_CHECK_PARAMS == 1
             throw std::invalid_argument(
@@ -270,7 +270,7 @@ class CyclicBandMatrix final {
     auto updateCoeff(
         std::convertible_to<index_type> auto row, std::convertible_to<index_type> auto col,
         const_reference value
-    ) -> void {
+    ) noexcept(!BASJOO_CHECK_PARAMS) -> void {
         const auto i{static_cast<size_type>(static_cast<index_type>(row))};
         const auto j{static_cast<size_type>(static_cast<index_type>(col))};
         if (i >= nrows() || j >= ncols()) [[unlikely]] {

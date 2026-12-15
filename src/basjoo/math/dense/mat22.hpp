@@ -65,16 +65,16 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
     using storage_type = typename DenseTrait<Matrix>::storage_type;
 
     [[using gnu: always_inline]]
-    constexpr Matrix() noexcept = default;
+    constexpr Matrix() = default;
     [[using gnu: always_inline]]
-    constexpr Matrix(const Matrix& other) noexcept = default;
+    constexpr Matrix(const Matrix& other) = default;
     [[using gnu: always_inline]]
-    constexpr auto operator=(const Matrix& other) noexcept -> Matrix& = default;
+    constexpr auto operator=(const Matrix& other) -> Matrix& = default;
     [[using gnu: always_inline]]
-    constexpr Matrix(Matrix&& other) noexcept = default;
+    constexpr Matrix(Matrix&& other) = default;
     [[using gnu: always_inline]]
-    constexpr auto operator=(Matrix&& other) noexcept -> Matrix& = default;
-    constexpr ~Matrix() noexcept = default;
+    constexpr auto operator=(Matrix&& other) -> Matrix& = default;
+    constexpr ~Matrix() = default;
 
     // The elements in row-major reading order, whatever the storage layout.
     // On GCC the object is assembled in registers and stored at once, through a vector type of the
@@ -320,8 +320,9 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
     }
 
     [[using gnu: always_inline]]
-    constexpr auto resize([[maybe_unused]] index_type rows, [[maybe_unused]] index_type cols)
-        -> void {
+    constexpr auto resize(
+        [[maybe_unused]] index_type rows, [[maybe_unused]] index_type cols
+    ) noexcept(!BASJOO_CHECK_PARAMS) -> void {
 #if BASJOO_CHECK_PARAMS == 1
         if (rows != nrows() || cols != ncols()) [[unlikely]] {
             throw std::invalid_argument("Matrix reshape: mismatch matrix sizes detected.");
@@ -333,7 +334,7 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
     [[using gnu: always_inline]]
     constexpr auto assign(
         [[maybe_unused]] index_type rows, [[maybe_unused]] index_type cols, const_reference value
-    ) -> void {
+    ) noexcept(!BASJOO_CHECK_PARAMS) -> void {
 #if BASJOO_CHECK_PARAMS == 1
         if (rows != nrows() || cols != ncols()) [[unlikely]] {
             throw std::invalid_argument("Matrix assign: mismatch matrix sizes detected.");

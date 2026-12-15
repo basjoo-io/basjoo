@@ -57,7 +57,7 @@ class alignas(4 * sizeof(Scalar)) Quaternion final : public DenseArithmeticBase 
     using extents_type = std::extents<size_type, 4>;
 
     [[using gnu: always_inline]]
-    constexpr Quaternion() noexcept = default;
+    constexpr Quaternion() = default;
     // On GCC the object is assembled in registers and stored at once, through a vector type of the
     // scalar: stored element by element, a following load of the whole object (a copy, a SIMD
     // kernel) could not be forwarded from the narrow stores still in flight and would wait for them
@@ -77,14 +77,14 @@ class alignas(4 * sizeof(Scalar)) Quaternion final : public DenseArithmeticBase 
 #endif
     }
     [[using gnu: always_inline]]
-    constexpr Quaternion(const Quaternion& other) noexcept = default;
+    constexpr Quaternion(const Quaternion& other) = default;
     [[using gnu: always_inline]]
-    constexpr auto operator=(const Quaternion& other) noexcept -> Quaternion& = default;
+    constexpr auto operator=(const Quaternion& other) -> Quaternion& = default;
     [[using gnu: always_inline]]
-    constexpr Quaternion(Quaternion&& other) noexcept = default;
+    constexpr Quaternion(Quaternion&& other) = default;
     [[using gnu: always_inline]]
-    constexpr auto operator=(Quaternion&& other) noexcept -> Quaternion& = default;
-    ~Quaternion() noexcept = default;
+    constexpr auto operator=(Quaternion&& other) -> Quaternion& = default;
+    ~Quaternion() = default;
 
     template <std::floating_point U>
     [[using gnu: always_inline]]

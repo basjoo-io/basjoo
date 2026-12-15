@@ -589,4 +589,7 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d, T(V(0.0), V(0.0), V(0.0), V(0.0)));
 }
 
+static_assert(noexcept(std::declval<Mat22d&>().resize(2, 2)) == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<Mat22d&>().assign(2, 2, 1.0)) == !BASJOO_CHECK_PARAMS);
+
 } // namespace basjoo::math

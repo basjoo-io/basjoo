@@ -44,12 +44,12 @@ class Polygon final {
     using size_type = std::size_t;
     using allocator_type = Alloc;
 
-    Polygon() noexcept = default;
+    Polygon() = default;
     Polygon(const Polygon& other) = default;
     auto operator=(const Polygon& other) -> Polygon& = default;
-    Polygon(Polygon&& other) noexcept = default;
-    auto operator=(Polygon&& other) noexcept -> Polygon& = default;
-    ~Polygon() noexcept = default;
+    Polygon(Polygon&& other) = default;
+    auto operator=(Polygon&& other) -> Polygon& = default;
+    ~Polygon() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

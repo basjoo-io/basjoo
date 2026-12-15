@@ -49,17 +49,17 @@ class PiecewiseLinearFunction final {
 
     static constexpr param_type kDuplicateCriterion{1E-8};
 
-    PiecewiseLinearFunction() noexcept = default;
+    PiecewiseLinearFunction() = default;
     PiecewiseLinearFunction(const PiecewiseLinearFunction& other) = default;
     auto operator=(const PiecewiseLinearFunction& other) -> PiecewiseLinearFunction& = default;
-    PiecewiseLinearFunction(PiecewiseLinearFunction&& other) noexcept = default;
-    auto operator=(PiecewiseLinearFunction&& other) noexcept -> PiecewiseLinearFunction& = default;
-    ~PiecewiseLinearFunction() noexcept = default;
+    PiecewiseLinearFunction(PiecewiseLinearFunction&& other) = default;
+    auto operator=(PiecewiseLinearFunction&& other) -> PiecewiseLinearFunction& = default;
+    ~PiecewiseLinearFunction() = default;
 
     [[using gnu: always_inline]]
     explicit PiecewiseLinearFunction(const allocator_type& alloc) noexcept
-        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(0, {}, alloc)),
-          m_ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
+        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(alloc)),
+          m_ys(::basjoo::common::createArray<value_type, N>(alloc)) {}
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

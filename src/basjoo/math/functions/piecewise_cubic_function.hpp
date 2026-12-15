@@ -58,18 +58,18 @@ class PiecewiseCubicFunction final {
 
     static constexpr param_type kDuplicateCriterion{1E-8};
 
-    PiecewiseCubicFunction() noexcept = default;
+    PiecewiseCubicFunction() = default;
     PiecewiseCubicFunction(const PiecewiseCubicFunction& other) = default;
     auto operator=(const PiecewiseCubicFunction& other) -> PiecewiseCubicFunction& = default;
-    PiecewiseCubicFunction(PiecewiseCubicFunction&& other) noexcept = default;
-    auto operator=(PiecewiseCubicFunction&& other) noexcept -> PiecewiseCubicFunction& = default;
-    ~PiecewiseCubicFunction() noexcept = default;
+    PiecewiseCubicFunction(PiecewiseCubicFunction&& other) = default;
+    auto operator=(PiecewiseCubicFunction&& other) -> PiecewiseCubicFunction& = default;
+    ~PiecewiseCubicFunction() = default;
 
     [[using gnu: always_inline]]
     explicit PiecewiseCubicFunction(const allocator_type& alloc) noexcept
-        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(0, {}, alloc)),
-          m_ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)),
-          m_ddys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
+        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(alloc)),
+          m_ys(::basjoo::common::createArray<value_type, N>(alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(alloc)) {}
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -382,7 +382,7 @@ class PiecewiseCubicFunction final {
         if (order < 1 || order > 3) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
-                    "Invalid argument error! The PiecewiseLinearFunction only has 1, 2, 3 order "
+                    "Invalid argument error! The PiecewiseCubicFunction only has 1, 2, 3 order "
                     "derivatives: order = {0:d}.",
                     order
                 )

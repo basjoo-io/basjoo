@@ -19,6 +19,7 @@
 #include <numbers>
 #include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -362,6 +363,23 @@ TEST_CASE_TEMPLATE(
     CHECK_THROWS_AS(empty_chebyshev.integral(), std::invalid_argument);
 }
 #endif
+
+// A fixed number of coefficients allocates nothing: the constructors throw only through the size
+// check, or through the function they sample.
+static_assert(std::is_nothrow_constructible_v<
+              Chebyshev<double, 8>, decltype([](double x) noexcept { return x; }), double, double>);
+static_assert(!std::is_nothrow_constructible_v<
+              Chebyshev<double, 8>, decltype([](double x) { return x; }), double, double>);
+static_assert(
+    std::is_nothrow_constructible_v<
+        Chebyshev<double, 8>, std::size_t, decltype([](double x) noexcept { return x; }), double,
+        double> == !BASJOO_CHECK_PARAMS
+);
+static_assert(!std::is_nothrow_constructible_v<
+              Chebyshev<double>, std::size_t, decltype([](double x) noexcept { return x; }), double,
+              double>);
+static_assert(std::is_nothrow_copy_constructible_v<Chebyshev<double, 8>>);
+static_assert(!std::is_nothrow_copy_constructible_v<Chebyshev<double>>);
 
 } // namespace basjoo::math
 

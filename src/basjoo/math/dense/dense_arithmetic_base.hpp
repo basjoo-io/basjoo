@@ -241,12 +241,12 @@ class DenseArithmeticBase {
     }
 
   protected:
-    constexpr DenseArithmeticBase() noexcept = default;
-    constexpr DenseArithmeticBase(const DenseArithmeticBase&) noexcept = default;
-    constexpr DenseArithmeticBase(DenseArithmeticBase&&) noexcept = default;
-    constexpr auto operator=(const DenseArithmeticBase&) noexcept -> DenseArithmeticBase& = default;
-    constexpr auto operator=(DenseArithmeticBase&&) noexcept -> DenseArithmeticBase& = default;
-    constexpr ~DenseArithmeticBase() noexcept = default;
+    constexpr DenseArithmeticBase() = default;
+    constexpr DenseArithmeticBase(const DenseArithmeticBase&) = default;
+    constexpr DenseArithmeticBase(DenseArithmeticBase&&) = default;
+    constexpr auto operator=(const DenseArithmeticBase&) -> DenseArithmeticBase& = default;
+    constexpr auto operator=(DenseArithmeticBase&&) -> DenseArithmeticBase& = default;
+    constexpr ~DenseArithmeticBase() = default;
 
     // In-place negation behind operator-, protected so that derived types reuse it.
     template <typename Self>

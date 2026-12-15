@@ -21,6 +21,7 @@
 #include <format>
 #include <mdspan>
 #include <numbers>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -418,6 +419,22 @@ TEST_CASE_TEMPLATE(
 ) {
     constexpr T d; // a constexpr object must have every element initialized
     CHECK_EQ(d, T(0.0, 0.0));
+}
+
+TEST_CASE("Vec2 resizes and assigns only to its own size, as a static Vector does") {
+    using V = Vec2d;
+    static_assert(noexcept(std::declval<V&>().resize(2)) == !BASJOO_CHECK_PARAMS);
+    static_assert(noexcept(std::declval<V&>().assign(2, 1.0)) == !BASJOO_CHECK_PARAMS);
+
+    V a(1.5, -2.0);
+    a.resize(2);
+    CHECK_EQ(a, V(1.5, -2.0));
+    a.assign(2, 7.5);
+    CHECK_EQ(a, V(7.5, 7.5));
+#if BASJOO_CHECK_PARAMS == 1
+    CHECK_THROWS_AS(a.resize(3), std::invalid_argument);
+    CHECK_THROWS_AS(a.assign(1, 0.0), std::invalid_argument);
+#endif
 }
 
 } // namespace basjoo::math

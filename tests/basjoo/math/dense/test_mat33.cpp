@@ -745,4 +745,7 @@ TEST_CASE_TEMPLATE(
     }
 }
 
+static_assert(noexcept(std::declval<Mat33d&>().resize(3, 3)) == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<Mat33d&>().assign(3, 3, 1.0)) == !BASJOO_CHECK_PARAMS);
+
 } // namespace basjoo::math

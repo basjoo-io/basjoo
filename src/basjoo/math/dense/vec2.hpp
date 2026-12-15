@@ -83,14 +83,14 @@ class alignas(2 * sizeof(Scalar)) Vector<Scalar, Index, 2, Alloc> final : public
 #endif
     }
     [[using gnu: always_inline]]
-    constexpr Vector(const Vector& other) noexcept = default;
+    constexpr Vector(const Vector& other) = default;
     [[using gnu: always_inline]]
-    constexpr auto operator=(const Vector& other) noexcept -> Vector& = default;
+    constexpr auto operator=(const Vector& other) -> Vector& = default;
     [[using gnu: always_inline]]
-    constexpr Vector(Vector&& other) noexcept = default;
+    constexpr Vector(Vector&& other) = default;
     [[using gnu: always_inline]]
-    constexpr auto operator=(Vector&& other) noexcept -> Vector& = default;
-    ~Vector() noexcept = default;
+    constexpr auto operator=(Vector&& other) -> Vector& = default;
+    ~Vector() = default;
 
     [[using gnu: const, always_inline, leaf]]
     static constexpr auto get_allocator() noexcept -> allocator_type {
@@ -98,7 +98,7 @@ class alignas(2 * sizeof(Scalar)) Vector<Scalar, Index, 2, Alloc> final : public
     }
 
     [[using gnu: always_inline]]
-    constexpr Vector() noexcept = default;
+    constexpr Vector() = default;
 
     [[using gnu: always_inline]]
     constexpr explicit Vector([[maybe_unused]] const allocator_type& alloc) noexcept {}
@@ -200,6 +200,29 @@ class alignas(2 * sizeof(Scalar)) Vector<Scalar, Index, 2, Alloc> final : public
     [[using gnu: pure, always_inline]]
     constexpr auto data_handle(this Self&& self) noexcept {
         return self.data();
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto resize([[maybe_unused]] size_type count) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+#if BASJOO_CHECK_PARAMS == 1
+        if (count != size()) [[unlikely]] {
+            throw std::invalid_argument("Vector::resize: size mismatches");
+        }
+#endif
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto assign([[maybe_unused]] size_type count, const_reference value) noexcept(
+        !BASJOO_CHECK_PARAMS
+    ) -> void {
+#if BASJOO_CHECK_PARAMS == 1
+        if (count != size()) [[unlikely]] {
+            throw std::invalid_argument("Vector::assign: size mismatch");
+        }
+#endif
+        fill(value);
+        return;
     }
 
     template <typename Self>

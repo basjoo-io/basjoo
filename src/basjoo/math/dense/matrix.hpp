@@ -58,12 +58,12 @@ class Matrix final : public MatrixBase<false> {
     using storage_type = typename DenseTrait<Matrix>::storage_type;
 
     [[using gnu: always_inline]]
-    constexpr Matrix() noexcept = default;
+    constexpr Matrix() = default;
     constexpr Matrix(const Matrix& other) = default;
     constexpr auto operator=(const Matrix& other) -> Matrix& = default;
-    constexpr Matrix(Matrix&& other) noexcept = default;
-    constexpr auto operator=(Matrix&& other) noexcept -> Matrix& = default;
-    constexpr ~Matrix() noexcept = default;
+    constexpr Matrix(Matrix&& other) = default;
+    constexpr auto operator=(Matrix&& other) -> Matrix& = default;
+    constexpr ~Matrix() = default;
 
     [[using gnu: pure, always_inline]]
     constexpr auto get_allocator() const noexcept -> allocator_type {
@@ -77,9 +77,7 @@ class Matrix final : public MatrixBase<false> {
     [[using gnu: always_inline]]
     constexpr explicit Matrix(const allocator_type& alloc) noexcept
         : m_data(
-              ::basjoo::common::createArray<value_type, DenseTrait<Matrix>::kStaticSize>(
-                  0, {}, alloc
-              )
+              ::basjoo::common::createArray<value_type, DenseTrait<Matrix>::kStaticSize>(alloc)
           ) {}
 
     [[using gnu: always_inline]]
@@ -258,7 +256,9 @@ class Matrix final : public MatrixBase<false> {
     }
 
     [[using gnu: always_inline]]
-    constexpr auto resize(index_type rows, index_type cols) -> void {
+    constexpr auto resize(index_type rows, index_type cols) noexcept(
+        rank_dynamic() == 0 && !BASJOO_CHECK_PARAMS
+    ) -> void {
         if constexpr (rank_dynamic() == 0) {
 #if BASJOO_CHECK_PARAMS == 1
             if (rows != nrows() || cols != ncols()) [[unlikely]] {
@@ -274,7 +274,9 @@ class Matrix final : public MatrixBase<false> {
     }
 
     [[using gnu: always_inline]]
-    constexpr auto assign(index_type rows, index_type cols, const_reference value) -> void {
+    constexpr auto assign(index_type rows, index_type cols, const_reference value) noexcept(
+        rank_dynamic() == 0 && !BASJOO_CHECK_PARAMS
+    ) -> void {
         if constexpr (rank_dynamic() == 0) {
 #if BASJOO_CHECK_PARAMS == 1
             if (rows != nrows() || cols != ncols()) [[unlikely]] {

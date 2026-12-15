@@ -40,12 +40,12 @@ class QrDcmp final {
     using size_type = typename matrix_type::size_type;
     using allocator_type = typename matrix_type::allocator_type;
 
-    QrDcmp() noexcept = delete;
-    QrDcmp(const QrDcmp& other) noexcept = delete;
-    auto operator=(const QrDcmp& other) noexcept -> QrDcmp& = delete;
-    QrDcmp(QrDcmp&& other) noexcept = delete;
-    auto operator=(QrDcmp&& other) noexcept -> QrDcmp& = delete;
-    ~QrDcmp() noexcept = default;
+    QrDcmp() = delete;
+    QrDcmp(const QrDcmp& other) = delete;
+    auto operator=(const QrDcmp& other) -> QrDcmp& = delete;
+    QrDcmp(QrDcmp&& other) = delete;
+    auto operator=(QrDcmp&& other) -> QrDcmp& = delete;
+    ~QrDcmp() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

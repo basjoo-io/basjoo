@@ -987,4 +987,22 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d, T(d.nrows(), d.ncols(), V(0.0)));
 }
 
+// As for Vector: the allocator constructor allocates nothing, and only a dynamic shape reallocates.
+static_assert(
+    std::is_nothrow_constructible_v<Matrix<double>, const Matrix<double>::allocator_type&>
+);
+static_assert(
+    noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().resize(4, 4)) ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().assign(4, 4, 1.0)) ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(!noexcept(std::declval<Matrix<double>&>().resize(4, 4)));
+static_assert(!noexcept(std::declval<Matrix<double>&>().assign(4, 4, 1.0)));
+static_assert(std::is_nothrow_copy_constructible_v<Matrix<double, std::size_t, 4, 4>>);
+static_assert(!std::is_nothrow_copy_constructible_v<Matrix<double>>);
+static_assert(!std::is_nothrow_move_assignable_v<pmr::Matrix<double>>);
+
 } // namespace basjoo::math

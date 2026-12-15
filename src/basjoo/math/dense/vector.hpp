@@ -54,12 +54,12 @@ class Vector final : public VectorBase<false> {
     using storage_type = typename DenseTrait<Vector>::storage_type;
 
     [[using gnu: always_inline]]
-    constexpr Vector() noexcept = default;
+    constexpr Vector() = default;
     constexpr Vector(const Vector& other) = default;
     constexpr auto operator=(const Vector& other) -> Vector& = default;
-    constexpr Vector(Vector&& other) noexcept = default;
-    constexpr auto operator=(Vector&& other) noexcept -> Vector& = default;
-    constexpr ~Vector() noexcept = default;
+    constexpr Vector(Vector&& other) = default;
+    constexpr auto operator=(Vector&& other) -> Vector& = default;
+    constexpr ~Vector() = default;
 
     [[using gnu: pure, always_inline]]
     constexpr auto get_allocator() const noexcept -> allocator_type {
@@ -72,7 +72,7 @@ class Vector final : public VectorBase<false> {
 
     [[using gnu: always_inline]]
     constexpr explicit Vector(const allocator_type& alloc) noexcept
-        : m_data(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
+        : m_data(::basjoo::common::createArray<value_type, N>(alloc)) {}
 
     [[using gnu: always_inline]]
     constexpr explicit Vector(size_type count, const allocator_type& alloc = {}) noexcept(
@@ -300,7 +300,9 @@ class Vector final : public VectorBase<false> {
     }
 
     [[using gnu: always_inline]]
-    constexpr auto resize(size_type count) -> void {
+    constexpr auto resize(size_type count) noexcept(
+        N != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    ) -> void {
         if constexpr (N != std::dynamic_extent) {
 #if BASJOO_CHECK_PARAMS == 1
             if (count != size()) [[unlikely]] {
@@ -315,7 +317,9 @@ class Vector final : public VectorBase<false> {
     }
 
     [[using gnu: always_inline]]
-    constexpr auto assign(size_type count, const_reference value) -> void {
+    constexpr auto assign(size_type count, const_reference value) noexcept(
+        N != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    ) -> void {
         if constexpr (N != std::dynamic_extent) {
 #if BASJOO_CHECK_PARAMS == 1
             if (count != size()) [[unlikely]] {

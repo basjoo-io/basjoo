@@ -571,12 +571,12 @@ class VectorBase : public DenseArithmeticBase {
     }
 
   protected:
-    constexpr VectorBase() noexcept = default;
-    constexpr VectorBase(const VectorBase&) noexcept = default;
-    constexpr VectorBase(VectorBase&&) noexcept = default;
-    constexpr auto operator=(const VectorBase&) noexcept -> VectorBase& = default;
-    constexpr auto operator=(VectorBase&&) noexcept -> VectorBase& = default;
-    constexpr ~VectorBase() noexcept = default;
+    constexpr VectorBase() = default;
+    constexpr VectorBase(const VectorBase&) = default;
+    constexpr VectorBase(VectorBase&&) = default;
+    constexpr auto operator=(const VectorBase&) -> VectorBase& = default;
+    constexpr auto operator=(VectorBase&&) -> VectorBase& = default;
+    constexpr ~VectorBase() = default;
 };
 
 // Like std::abs on std::complex (and Vec2/Vec3), the magnitude: the Euclidean norm.

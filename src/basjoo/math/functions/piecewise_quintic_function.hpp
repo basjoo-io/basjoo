@@ -56,20 +56,19 @@ class PiecewiseQuinticFunction final {
 
     static constexpr param_type kDuplicateCriterion{1E-8};
 
-    PiecewiseQuinticFunction() noexcept = default;
+    PiecewiseQuinticFunction() = default;
     PiecewiseQuinticFunction(const PiecewiseQuinticFunction& other) = default;
     auto operator=(const PiecewiseQuinticFunction& other) -> PiecewiseQuinticFunction& = default;
-    PiecewiseQuinticFunction(PiecewiseQuinticFunction&& other) noexcept = default;
-    auto operator=(PiecewiseQuinticFunction&& other) noexcept
-        -> PiecewiseQuinticFunction& = default;
-    ~PiecewiseQuinticFunction() noexcept = default;
+    PiecewiseQuinticFunction(PiecewiseQuinticFunction&& other) = default;
+    auto operator=(PiecewiseQuinticFunction&& other) -> PiecewiseQuinticFunction& = default;
+    ~PiecewiseQuinticFunction() = default;
 
     [[using gnu: always_inline]]
     explicit PiecewiseQuinticFunction(const allocator_type& alloc) noexcept
-        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(0, {}, alloc)),
-          m_ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)),
-          m_ddys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)),
-          m_d4ys(::basjoo::common::createArray<value_type, N>(0, {}, alloc)) {}
+        : m_ts(::basjoo::common::createArray<param_type, N, param_allocator_type>(alloc)),
+          m_ys(::basjoo::common::createArray<value_type, N>(alloc)),
+          m_ddys(::basjoo::common::createArray<value_type, N>(alloc)),
+          m_d4ys(::basjoo::common::createArray<value_type, N>(alloc)) {}
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -609,9 +608,8 @@ class PiecewiseQuinticFunction final {
         if (order < 1 || order > 5) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
-                    "Invalid argument error! The PiecewiseLinearFunction only has 1st, 2nd, 3rd, "
-                    "4th "
-                    "order derivatives: order = {0:d}.",
+                    "Invalid argument error! The PiecewiseQuinticFunction only has 1st, 2nd, 3rd, "
+                    "4th, 5th order derivatives: order = {0:d}.",
                     order
                 )
             );

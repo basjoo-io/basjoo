@@ -70,9 +70,9 @@ class BandMatrix final {
     BandMatrix() noexcept : BandMatrix(allocator_type{}) {}
     BandMatrix(const BandMatrix& other) = default;
     auto operator=(const BandMatrix& other) -> BandMatrix& = default;
-    BandMatrix(BandMatrix&& other) noexcept = default;
-    auto operator=(BandMatrix&& other) noexcept -> BandMatrix& = default;
-    ~BandMatrix() noexcept = default;
+    BandMatrix(BandMatrix&& other) = default;
+    auto operator=(BandMatrix&& other) -> BandMatrix& = default;
+    ~BandMatrix() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -86,7 +86,7 @@ class BandMatrix final {
     explicit BandMatrix(const allocator_type& alloc) noexcept
         : m_values(
               ::basjoo::common::createArray<value_type, SparseTraits<BandMatrix>::kStaticSize>(
-                  ncols() * nbands(), {}, alloc
+                  alloc
               )
           ) {}
 
@@ -199,7 +199,9 @@ class BandMatrix final {
     // Keeps the bands and the elements inside both the old and the new shape. Fixed rows and
     // columns keep theirs: another shape throws when BASJOO_CHECK_PARAMS is on, and is ignored
     // otherwise.
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto resize(size_type nrows, size_type ncols) noexcept(
+        NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    ) -> void {
         if (!isValidShape(nrows, ncols, nbands())) [[unlikely]] {
 #if BASJOO_CHECK_PARAMS == 1
             throw std::invalid_argument(
@@ -264,7 +266,7 @@ class BandMatrix final {
     auto updateCoeff(
         std::convertible_to<index_type> auto row, std::convertible_to<index_type> auto col,
         const_reference value
-    ) -> void {
+    ) noexcept(!BASJOO_CHECK_PARAMS) -> void {
         const auto i{static_cast<size_type>(static_cast<index_type>(row))};
         const auto j{static_cast<size_type>(static_cast<index_type>(col))};
         if (i >= nrows() || j >= ncols()) [[unlikely]] {

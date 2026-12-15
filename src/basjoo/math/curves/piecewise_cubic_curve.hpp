@@ -51,12 +51,12 @@ class PiecewiseCubicCurve final {
 
     static constexpr param_type kDuplicateCriterion{1E-8};
 
-    PiecewiseCubicCurve() noexcept = default;
+    PiecewiseCubicCurve() = default;
     PiecewiseCubicCurve(const PiecewiseCubicCurve& other) = default;
     auto operator=(const PiecewiseCubicCurve& other) -> PiecewiseCubicCurve& = default;
-    PiecewiseCubicCurve(PiecewiseCubicCurve&& other) noexcept = default;
-    auto operator=(PiecewiseCubicCurve&& other) noexcept -> PiecewiseCubicCurve& = default;
-    ~PiecewiseCubicCurve() noexcept = default;
+    PiecewiseCubicCurve(PiecewiseCubicCurve&& other) = default;
+    auto operator=(PiecewiseCubicCurve&& other) -> PiecewiseCubicCurve& = default;
+    ~PiecewiseCubicCurve() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

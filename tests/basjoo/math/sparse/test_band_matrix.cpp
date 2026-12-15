@@ -60,6 +60,17 @@ static_assert(SparseMatArithmetic<BandMatrix<std::complex<float>, long, 6, 5, 3>
 // An empty matrix takes no memory.
 static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int>>);
 static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int, 6, 5, 3>>);
+static_assert(std::is_nothrow_constructible_v<
+              BandMatrix<double, int>, const BandMatrix<double, int>::allocator_type&>);
+// A fixed shape stays put, so resize throws only through the check; a dynamic one reallocates.
+static_assert(
+    noexcept(std::declval<BandMatrix<double, int, 6, 5, 3>&>().resize(6, 5)) == !BASJOO_CHECK_PARAMS
+);
+static_assert(!noexcept(std::declval<BandMatrix<double, int>&>().resize(6, 5)));
+static_assert(
+    noexcept(std::declval<BandMatrix<double, int>&>().updateCoeff(0, 0, 1.0)) ==
+    !BASJOO_CHECK_PARAMS
+);
 
 // Fixed sizes take no space.
 static_assert(sizeof(BandMatrix<double, int, 6, 5, 3>) == sizeof(double) * 5 * 3);

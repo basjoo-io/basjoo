@@ -45,12 +45,12 @@ class Chebyshev final {
     using size_type = std::size_t;
     using allocator_type = Alloc;
 
-    Chebyshev() noexcept = default;
-    Chebyshev(const Chebyshev&) noexcept = default;
-    auto operator=(const Chebyshev&) noexcept -> Chebyshev& = default;
-    Chebyshev(Chebyshev&&) noexcept = default;
-    auto operator=(Chebyshev&&) noexcept -> Chebyshev& = default;
-    ~Chebyshev() noexcept = default;
+    Chebyshev() = default;
+    Chebyshev(const Chebyshev&) = default;
+    auto operator=(const Chebyshev&) -> Chebyshev& = default;
+    Chebyshev(Chebyshev&&) = default;
+    auto operator=(Chebyshev&&) -> Chebyshev& = default;
+    ~Chebyshev() = default;
 
     [[using gnu: always_inline]]
     explicit Chebyshev([[maybe_unused]] const allocator_type& alloc) noexcept
@@ -66,7 +66,7 @@ class Chebyshev final {
     explicit Chebyshev(
         size_type n, std::regular_invocable<value_type> auto&& func, value_type lower_bound,
         value_type upper_bound, value_type abs_tol = 1E-8, const allocator_type& alloc = {}
-    ) noexcept(N != std::dynamic_extent && !BASJOO_CHECK_PARAMS)
+    ) noexcept(N != std::dynamic_extent && !BASJOO_CHECK_PARAMS && kNothrowFunc<decltype(func)>)
         requires std::convertible_to<std::invoke_result_t<decltype(func), value_type>, value_type>
         : m_coeffs(::basjoo::common::createArray<value_type, N>(n, {}, alloc)),
           m_lower_bound{lower_bound}, m_upper_bound{upper_bound} {
@@ -124,10 +124,11 @@ class Chebyshev final {
         truncate(abs_tol);
     }
 
+    // NOLINTNEXTLINE(bugprone-exception-escape): N coefficients pass the size check
     explicit Chebyshev(
         std::regular_invocable<value_type> auto&& func, value_type lower_bound,
         value_type upper_bound, value_type abs_tol = 1E-8
-    ) noexcept
+    ) noexcept(kNothrowFunc<decltype(func)>)
         requires(N != std::dynamic_extent) &&
                 std::convertible_to<std::invoke_result_t<decltype(func), value_type>, value_type>
         : Chebyshev(N, std::forward<decltype(func)>(func), lower_bound, upper_bound, abs_tol) {}
@@ -340,6 +341,10 @@ class Chebyshev final {
   private:
     friend zpp::bits::access;
     using serialize = zpp::bits::members<4>;
+
+    // Calling an F on a value_type, and converting the result to value_type, do not throw.
+    template <typename F>
+    static constexpr bool kNothrowFunc{std::is_nothrow_invocable_r_v<value_type, F&, value_type>};
 
     // Built in the member initializer list rather than assigned: a polymorphic_allocator does not
     // propagate on move assignment, so an assigned vector would keep the default resource.

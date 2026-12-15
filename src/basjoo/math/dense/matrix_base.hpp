@@ -654,12 +654,12 @@ class MatrixBase : public DenseArithmeticBase {
     // NOLINTEND(readability-function-cognitive-complexity)
 
   protected:
-    constexpr MatrixBase() noexcept = default;
-    constexpr MatrixBase(const MatrixBase&) noexcept = default;
-    constexpr MatrixBase(MatrixBase&&) noexcept = default;
-    constexpr auto operator=(const MatrixBase&) noexcept -> MatrixBase& = default;
-    constexpr auto operator=(MatrixBase&&) noexcept -> MatrixBase& = default;
-    constexpr ~MatrixBase() noexcept = default;
+    constexpr MatrixBase() = default;
+    constexpr MatrixBase(const MatrixBase&) = default;
+    constexpr MatrixBase(MatrixBase&&) = default;
+    constexpr auto operator=(const MatrixBase&) -> MatrixBase& = default;
+    constexpr auto operator=(MatrixBase&&) -> MatrixBase& = default;
+    constexpr ~MatrixBase() = default;
 };
 
 // Like std::abs on std::complex (and Vec2/Vec3), the magnitude: the Frobenius norm.
