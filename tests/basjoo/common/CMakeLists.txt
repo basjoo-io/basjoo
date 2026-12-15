@@ -17,3 +17,14 @@ basjoo_cxx_test(
     common_array
     common_aligned_allocator
 )
+
+basjoo_cxx_test(
+  NAME
+    test_common_aligned_memory_resource
+  SRCS
+    "test_aligned_memory_resource.cpp"
+  DEPS
+    common_aligned_memory_resource
+    common_aligned_allocator
+    zpp_bits
+)
