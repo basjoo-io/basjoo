@@ -16,6 +16,7 @@
 #include <complex>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -418,5 +419,31 @@ TEST_CASE_TEMPLATE("LuDcmp solves a complex system for vectors in a container", 
         }
     }
 }
+
+namespace {
+
+using Fixed = Matrix<double, std::size_t, 4, 4>;
+using Dynamic = Matrix<double>;
+
+// The native code on a fixed size allocates nothing: the constructor throws only through the
+// check, and solve() not at all. LAPACK reports failures by throwing; a dynamic size allocates.
+static_assert(std::is_nothrow_constructible_v<LuDcmp<Fixed>, Fixed> == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<const LuDcmp<Fixed>&>().solve()));
+static_assert(
+    noexcept(std::declval<const LuDcmp<Fixed>&>().solve(Vector<double, std::size_t, 4>{})) ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(!std::is_nothrow_constructible_v<LuDcmp<Dynamic>, Dynamic>);
+static_assert(!noexcept(std::declval<const LuDcmp<Dynamic>&>().solve()));
+static_assert(!std::is_nothrow_constructible_v<LuDcmp<Fixed, true>, Fixed>);
+static_assert(!noexcept(std::declval<const LuDcmp<Fixed, true>&>().solve()));
+// Elements that allocate, such as dynamic vectors, make every substitution step allocate.
+static_assert(
+    noexcept(std::declval<const LuDcmp<Fixed>&>().solve(std::vector<Vec2d>{})) ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(!noexcept(std::declval<const LuDcmp<Fixed>&>().solve(std::vector<Vector<double>>{})));
+
+} // namespace
 
 } // namespace basjoo::math

@@ -41,7 +41,7 @@ template <std::contiguous_iterator InputIt, std::weakly_incrementable OutputIt>
 inline auto fft(
     InputIt first, std::sentinel_for<InputIt> auto last, OutputIt result,
     FftNorm norm = FftNorm::BACKWARD
-) noexcept(!BASJOO_CHECK_PARAMS) -> std::ranges::in_out_result<InputIt, OutputIt> {
+) -> std::ranges::in_out_result<InputIt, OutputIt> {
     const std::size_t num_pnts = std::ranges::distance(first, last);
 #if BASJOO_CHECK_PARAMS == 1
     if (num_pnts < 2) [[unlikely]] {
@@ -83,9 +83,8 @@ template <std::ranges::contiguous_range InputRange, std::weakly_incrementable Ou
                  typename std::iterator_traits<OutputIt>::value_type,
                  std::ranges::range_value_t<InputRange>>
 [[using gnu: always_inline]]
-inline auto fft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD) noexcept(
-    !BASJOO_CHECK_PARAMS
-) -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
+inline auto fft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD)
+    -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
     return fft(std::ranges::begin(input), std::ranges::end(input), result, norm);
 }
 
@@ -98,7 +97,7 @@ template <std::contiguous_iterator InputIt, std::contiguous_iterator OutputIt>
 inline auto rfft(
     InputIt first, std::sentinel_for<InputIt> auto last, OutputIt result,
     FftNorm norm = FftNorm::BACKWARD
-) noexcept(!BASJOO_CHECK_PARAMS) -> std::ranges::in_out_result<InputIt, OutputIt> {
+) -> std::ranges::in_out_result<InputIt, OutputIt> {
     // output container should be longer than num_pnts / 2 + 1
     const std::size_t num_pnts = std::ranges::distance(first, last);
 #if BASJOO_CHECK_PARAMS == 1
@@ -141,9 +140,8 @@ template <std::ranges::contiguous_range InputRange, std::weakly_incrementable Ou
                  typename std::iterator_traits<OutputIt>::value_type,
                  std::complex<std::ranges::range_value_t<InputRange>>>
 [[using gnu: always_inline]]
-inline auto rfft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD) noexcept(
-    !BASJOO_CHECK_PARAMS
-) -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
+inline auto rfft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD)
+    -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
     return rfft(std::ranges::begin(input), std::ranges::end(input), result, norm);
 }
 
@@ -157,7 +155,7 @@ template <std::contiguous_iterator InputIt, std::weakly_incrementable OutputIt>
 inline auto ifft(
     InputIt first, std::sentinel_for<InputIt> auto last, OutputIt result,
     FftNorm norm = FftNorm::BACKWARD
-) noexcept(!BASJOO_CHECK_PARAMS) -> std::ranges::in_out_result<InputIt, OutputIt> {
+) -> std::ranges::in_out_result<InputIt, OutputIt> {
     const std::size_t num_pnts = std::ranges::distance(first, last);
 #if BASJOO_CHECK_PARAMS == 1
     if (num_pnts < 2) [[unlikely]] {
@@ -199,9 +197,8 @@ template <std::ranges::contiguous_range InputRange, std::weakly_incrementable Ou
                  typename std::iterator_traits<OutputIt>::value_type,
                  std::ranges::range_value_t<InputRange>>
 [[using gnu: always_inline]]
-inline auto ifft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD) noexcept(
-    !BASJOO_CHECK_PARAMS
-) -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
+inline auto ifft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD)
+    -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
     return ifft(std::ranges::begin(input), std::ranges::end(input), result, norm);
 }
 
@@ -215,7 +212,7 @@ template <std::contiguous_iterator InputIt, std::weakly_incrementable OutputIt>
 inline auto irfft(
     InputIt first, std::sentinel_for<InputIt> auto last, OutputIt result,
     FftNorm norm = FftNorm::BACKWARD
-) noexcept(!BASJOO_CHECK_PARAMS) -> std::ranges::in_out_result<InputIt, OutputIt> {
+) -> std::ranges::in_out_result<InputIt, OutputIt> {
     // output container should be longer than num_pnts * 2 - 2
     const std::size_t num_pnts = std::ranges::distance(first, last);
 #if BASJOO_CHECK_PARAMS == 1
@@ -258,9 +255,8 @@ template <std::ranges::contiguous_range InputRange, std::weakly_incrementable Ou
                  std::complex<typename std::iterator_traits<OutputIt>::value_type>,
                  std::ranges::range_value_t<InputRange>>
 [[using gnu: always_inline]]
-inline auto irfft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD) noexcept(
-    !BASJOO_CHECK_PARAMS
-) -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
+inline auto irfft(InputRange&& input, OutputIt result, FftNorm norm = FftNorm::BACKWARD)
+    -> std::ranges::in_out_result<std::ranges::borrowed_iterator_t<InputRange>, OutputIt> {
     return irfft(std::ranges::begin(input), std::ranges::end(input), result, norm);
 }
 

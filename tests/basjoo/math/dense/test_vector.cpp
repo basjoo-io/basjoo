@@ -575,9 +575,9 @@ TEST_CASE_TEMPLATE("euclideanSqrTo and euclideanTo are the squared and plain dis
         }
     }
 
-    if constexpr (T::rank_dynamic() == 0) {
-        static_assert(noexcept(a.euclideanSqrTo(b)) && noexcept(a.euclideanTo(b)));
-    }
+    // The difference of two dynamic vectors allocates.
+    static_assert(noexcept(a.euclideanSqrTo(b)) == (T::rank_dynamic() == 0));
+    static_assert(noexcept(a.euclideanTo(b)) == (T::rank_dynamic() == 0));
     CHECK_EQ(a.euclideanSqrTo(b), doctest::Approx(expected).epsilon(1E-6));
     CHECK_EQ(a.euclideanTo(b), doctest::Approx(std::sqrt(expected)).epsilon(1E-6));
     CHECK_EQ(a.euclideanSqrTo(b), b.euclideanSqrTo(a));
@@ -734,5 +734,24 @@ static_assert(std::is_nothrow_move_constructible_v<Vector<double>>);
 static_assert(std::is_nothrow_move_assignable_v<Vector<double>>);
 static_assert(std::is_nothrow_move_constructible_v<pmr::Vector<double>>);
 static_assert(!std::is_nothrow_move_assignable_v<pmr::Vector<double>>);
+
+// A dot product of two vectors only reads, so it throws only through the check. Against a matrix,
+// a dynamic result allocates.
+static_assert(
+    noexcept(std::declval<const Vector<double>&>().dot(std::declval<const Vector<double>&>())) ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(noexcept(std::declval<const Vector<double, std::size_t, 4>&>()
+                           .dot(std::declval<const Matrix<double, std::size_t, 4, 4>&>())));
+static_assert(
+    !noexcept(std::declval<const Vector<double>&>().dot(std::declval<const Matrix<double>&>()))
+);
+static_assert(
+    !noexcept(std::declval<const Vector<double>&>() + std::declval<const Vector<double>&>())
+);
+static_assert(
+    noexcept(std::declval<Vector<double>>() + std::declval<const Vector<double>&>()) ==
+    !BASJOO_CHECK_PARAMS
+);
 
 } // namespace basjoo::math

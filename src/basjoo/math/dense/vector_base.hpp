@@ -307,8 +307,7 @@ class VectorBase : public DenseArithmeticBase {
     [[using gnu: always_inline, hot]]
     constexpr auto euclideanSqrTo(
         this const Self& self, const std::same_as<Self> auto& obj
-    ) noexcept(!BASJOO_CHECK_PARAMS || Self::rank_dynamic() == 0)
-        -> detail::DenseNormTraitT<typename Self::value_type> {
+    ) noexcept(Self::rank_dynamic() == 0) -> detail::DenseNormTraitT<typename Self::value_type> {
 #if BASJOO_CHECK_PARAMS == 1
         // Two fixed-size vectors of one type have one extent: only a dynamic one is checked, so
         // that the call stays noexcept for fixed sizes.
@@ -324,7 +323,7 @@ class VectorBase : public DenseArithmeticBase {
     template <typename Self>
     [[using gnu: always_inline, hot]]
     constexpr auto euclideanTo(this const Self& self, const std::same_as<Self> auto& obj) noexcept(
-        !BASJOO_CHECK_PARAMS || Self::rank_dynamic() == 0
+        Self::rank_dynamic() == 0
     ) -> detail::DenseNormTraitT<typename Self::value_type> {
 #if BASJOO_CHECK_PARAMS == 1
         // Two fixed-size vectors of one type have one extent: only a dynamic one is checked, so
@@ -454,7 +453,7 @@ class VectorBase : public DenseArithmeticBase {
         requires DenseDotable<Self, Obj>
     [[using gnu: always_inline, hot]]
     constexpr auto dot(this const Self& self, const Obj& obj) noexcept(
-        !BASJOO_CHECK_PARAMS || std::is_nothrow_copy_constructible_v<Self>
+        std::is_nothrow_copy_constructible_v<Self> || (!BASJOO_CHECK_PARAMS && Obj::rank() == 1)
     ) -> detail::DenseDotTraitT<Self, Obj> {
         using value_type = typename Self::value_type;
         using size_type = typename Self::size_type;
@@ -503,7 +502,10 @@ class VectorBase : public DenseArithmeticBase {
 #endif
             const size_type outer_size{static_cast<size_type>(obj.ncols())};
             using result_type = detail::DenseDotTraitT<Self, Obj>;
-            result_type result(outer_size, value_type(0.0), self.get_allocator());
+            result_type result(self.get_allocator());
+            if constexpr (Self::extents_type::rank_dynamic() != 0) {
+                result.resize(outer_size);
+            }
             if constexpr (Blas) {
                 if !consteval {
                     // x^T A == A^T x

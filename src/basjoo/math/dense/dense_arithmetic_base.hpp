@@ -73,7 +73,8 @@ class DenseArithmeticBase {
         requires std::same_as<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>>
     [[using gnu: always_inline, hot]]
     constexpr auto operator+(this Self&& self, Obj&& obj) noexcept(
-        !BASJOO_CHECK_PARAMS || std::is_nothrow_copy_constructible_v<std::remove_cvref_t<Self>>
+        std::is_nothrow_copy_constructible_v<std::remove_cvref_t<Self>> ||
+        (!BASJOO_CHECK_PARAMS && (Reusable<Self> || Reusable<Obj>))
     ) -> decltype(auto) {
         using type = std::remove_cvref_t<Self>;
         using value_type = typename type::value_type;
@@ -99,7 +100,8 @@ class DenseArithmeticBase {
         requires std::same_as<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>>
     [[using gnu: always_inline, hot]]
     constexpr auto operator-(this Self&& self, Obj&& obj) noexcept(
-        !BASJOO_CHECK_PARAMS || std::is_nothrow_copy_constructible_v<std::remove_cvref_t<Self>>
+        std::is_nothrow_copy_constructible_v<std::remove_cvref_t<Self>> ||
+        (!BASJOO_CHECK_PARAMS && (Reusable<Self> || Reusable<Obj>))
     ) -> decltype(auto) {
         using type = std::remove_cvref_t<Self>;
         using value_type = typename type::value_type;

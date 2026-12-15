@@ -13,6 +13,7 @@
 #include "basjoo/math/fft.hpp"
 
 #include <complex>
+#include <utility>
 #include <vector>
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -117,5 +118,10 @@ TEST_CASE_TEMPLATE("RfftfreqTest", T, float, double, long double) {
         CHECK_EQ(freq[i], doctest::Approx(expected_freq[i]).epsilon(1E-8));
     }
 }
+
+// pocketfft allocates its plans and buffers.
+static_assert(!noexcept(fft(
+    std::declval<const std::vector<std::complex<double>>&>(), std::declval<std::complex<double>*>()
+)));
 
 } // namespace basjoo::math

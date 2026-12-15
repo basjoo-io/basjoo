@@ -359,9 +359,10 @@ class MatrixBase : public DenseArithmeticBase {
         constexpr bool kLeft{std::is_same_v<typename Self::layout_type, std::layout_left>};
         constexpr size_type kTile{16};
 
-        detail::DenseTransposedTraitT<std::remove_cvref_t<Self>> result(
-            self.ncols(), self.nrows(), self.get_allocator()
-        );
+        detail::DenseTransposedTraitT<std::remove_cvref_t<Self>> result(self.get_allocator());
+        if constexpr (Self::extents_type::rank_dynamic() != 0) {
+            result.resize(self.ncols(), self.nrows());
+        }
         // (outer, inner) is (i, j) for layout_left and (j, i) for layout_right: element (i, j) of
         // self is src[inner * outer_size + outer] and goes to dst[outer * inner_size + inner]. Held
         // here, the pointers stay in registers; read through self and result, they would be
@@ -441,9 +442,10 @@ class MatrixBase : public DenseArithmeticBase {
             constexpr bool kLeft{std::is_same_v<typename Self::layout_type, std::layout_left>};
             constexpr size_type kTile{16};
 
-            detail::DenseTransposedTraitT<std::remove_cvref_t<Self>> result(
-                self.ncols(), self.nrows(), self.get_allocator()
-            );
+            detail::DenseTransposedTraitT<std::remove_cvref_t<Self>> result(self.get_allocator());
+            if constexpr (Self::extents_type::rank_dynamic() != 0) {
+                result.resize(self.ncols(), self.nrows());
+            }
             const auto rows{static_cast<size_type>(self.nrows())};
             const auto cols{static_cast<size_type>(self.ncols())};
             const size_type outer_size{kLeft ? rows : cols}, inner_size{kLeft ? cols : rows};
@@ -482,7 +484,7 @@ class MatrixBase : public DenseArithmeticBase {
         requires DenseDotable<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>>
     [[using gnu: always_inline, hot]]
     constexpr auto dot(this const Self& self, const Obj& obj) noexcept(
-        !BASJOO_CHECK_PARAMS || std::is_nothrow_copy_constructible_v<std::remove_cvref_t<Self>>
+        std::is_nothrow_copy_constructible_v<std::remove_cvref_t<Self>>
     ) -> detail::DenseDotTraitT<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>> {
         using layout_type = typename std::remove_cvref_t<Self>::layout_type;
         using value_type = typename std::remove_cvref_t<Self>::value_type;
@@ -501,8 +503,11 @@ class MatrixBase : public DenseArithmeticBase {
 #endif
             const index_type outer_size = obj.ncols();
             detail::DenseDotTraitT<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>> result(
-                self.nrows(), outer_size, value_type(0.0), self.get_allocator()
+                self.get_allocator()
             );
+            if constexpr (std::remove_cvref_t<Self>::extents_type::rank_dynamic() != 0) {
+                result.resize(self.nrows(), outer_size);
+            }
             if constexpr (Blas) {
                 if !consteval {
                     [[maybe_unused]] constexpr CBLAS_ORDER cblas_layout{
@@ -587,9 +592,10 @@ class MatrixBase : public DenseArithmeticBase {
 #endif
             using result_type =
                 detail::DenseDotTraitT<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>>;
-            result_type result(
-                static_cast<std::size_t>(self.nrows()), value_type(0.0), self.get_allocator()
-            );
+            result_type result(self.get_allocator());
+            if constexpr (std::remove_cvref_t<Self>::extents_type::rank_dynamic() != 0) {
+                result.resize(static_cast<std::size_t>(self.nrows()));
+            }
             if constexpr (Blas) {
                 if !consteval {
                     [[maybe_unused]] constexpr CBLAS_ORDER cblas_layout{

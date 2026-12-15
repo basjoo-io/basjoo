@@ -1005,4 +1005,31 @@ static_assert(std::is_nothrow_copy_constructible_v<Matrix<double, std::size_t, 4
 static_assert(!std::is_nothrow_copy_constructible_v<Matrix<double>>);
 static_assert(!std::is_nothrow_move_assignable_v<pmr::Matrix<double>>);
 
+namespace {
+
+using Fixed = Matrix<double, std::size_t, 4, 4>;
+using Dynamic = Matrix<double>;
+
+// A fixed size skips the checks and allocates nothing. A dynamic result allocates; reusing an
+// rvalue operand does not, and throws only through the check.
+static_assert(noexcept(std::declval<const Fixed&>().transposed()));
+static_assert(
+    noexcept(std::declval<const Matrix<std::complex<double>, std::size_t, 4, 4>&>().adjoint())
+);
+static_assert(noexcept(std::declval<const Fixed&>().dot(std::declval<const Fixed&>())));
+static_assert(noexcept(std::declval<const Fixed&>()
+                           .dot(std::declval<const Vector<double, std::size_t, 4>&>())));
+static_assert(noexcept(std::declval<const Fixed&>() + std::declval<const Fixed&>()));
+static_assert(!noexcept(std::declval<const Dynamic&>().transposed()));
+static_assert(!noexcept(std::declval<const Dynamic&>().dot(std::declval<const Dynamic&>())));
+static_assert(!noexcept(std::declval<const Dynamic&>() + std::declval<const Dynamic&>()));
+static_assert(
+    noexcept(std::declval<Dynamic>() + std::declval<const Dynamic&>()) == !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    noexcept(std::declval<const Dynamic&>() - std::declval<Dynamic>()) == !BASJOO_CHECK_PARAMS
+);
+
+} // namespace
+
 } // namespace basjoo::math

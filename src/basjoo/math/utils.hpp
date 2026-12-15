@@ -66,7 +66,7 @@ template <GeneralArithmetic T, std::weakly_incrementable OutputIt>
 [[using gnu: always_inline, hot]]
 inline auto linspace(
     T start, T end, std::size_t num, OutputIt result, bool endpoint = true
-) noexcept -> OutputIt {
+) noexcept(std::forward_iterator<OutputIt>) -> OutputIt {
     if (num == 0) [[unlikely]] {
         return result;
     }
@@ -84,9 +84,8 @@ inline auto linspace(
 
 template <GeneralArithmetic T, Allocatory Alloc = std::allocator<T>>
 [[using gnu: pure, always_inline]]
-inline auto linspace(
-    T start, T end, std::size_t num, bool endpoint = true, const Alloc& alloc = {}
-) noexcept -> std::vector<T, Alloc> {
+inline auto linspace(T start, T end, std::size_t num, bool endpoint = true, const Alloc& alloc = {})
+    -> std::vector<T, Alloc> {
     std::vector<T, Alloc> result(num, alloc);
     linspace(start, end, num, result.begin(), endpoint);
     return result;

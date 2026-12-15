@@ -51,7 +51,9 @@ class LuDcmp final {
         return m_lu.get_allocator();
     }
 
-    explicit LuDcmp(matrix_type matrix)
+    explicit LuDcmp(matrix_type matrix) noexcept(
+        !kLapack && std::is_nothrow_copy_constructible_v<matrix_type> && !BASJOO_CHECK_PARAMS
+    )
         : m_lu{std::move(matrix)},
           m_ipiv(static_cast<size_type>(m_lu.nrows()), m_lu.get_allocator()) {
 #if BASJOO_CHECK_PARAMS == 1
@@ -109,7 +111,8 @@ class LuDcmp final {
     }
 
     [[nodiscard]]
-    auto solve() const -> matrix_type {
+    auto solve() const noexcept(!kLapack && std::is_nothrow_copy_constructible_v<matrix_type>)
+        -> matrix_type {
         if constexpr (kLapack) {
             const lapack_int n = m_lu.nrows();
             constexpr lapack_int matrix_layout{
@@ -149,7 +152,10 @@ class LuDcmp final {
             return b;
         } else {
             const auto n{static_cast<size_type>(m_lu.ncols())};
-            matrix_type b(n, n, 0.0);
+            matrix_type b{};
+            if constexpr (matrix_type::extents_type::rank_dynamic() != 0) {
+                b.resize(n, n);
+            }
             for (size_type i{0}; i < n; ++i) {
                 b[i, i] = 1.0;
                 for (size_type j{0}; j < i; ++j) {
@@ -174,7 +180,10 @@ class LuDcmp final {
     // applies one storage order to every matrix argument. LAPACK solves for scalars of the matrix's
     // type; a container of anything else runs the native loops on its factors.
     [[nodiscard]]
-    auto solve(MatSolveRhs<matrix_type> auto b) const -> decltype(b) {
+    auto solve(MatSolveRhs<matrix_type> auto b) const noexcept(
+        !kLapack && !BASJOO_CHECK_PARAMS &&
+        std::is_nothrow_copy_constructible_v<std::remove_cvref_t<decltype(b[0])>>
+    ) -> decltype(b) {
         using rhs_type = decltype(b);
         size_type n, nrhs{1}, stride{0};
         if constexpr (MatArithmetic<rhs_type>) {
