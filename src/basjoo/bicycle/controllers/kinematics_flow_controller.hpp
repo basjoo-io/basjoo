@@ -91,14 +91,12 @@ class KinematicsFlowController final {
     using state_type = model_type::state_type;
     using control_type = model_type::control_type;
 
-    KinematicsFlowController() noexcept = default;
-    KinematicsFlowController(const KinematicsFlowController& other) noexcept = delete;
-    auto operator=(const KinematicsFlowController& other) noexcept
-        -> KinematicsFlowController& = delete;
-    KinematicsFlowController(KinematicsFlowController&& other) noexcept = default;
-    auto operator=(KinematicsFlowController&& other) noexcept
-        -> KinematicsFlowController& = default;
-    ~KinematicsFlowController() noexcept = default;
+    KinematicsFlowController() = default;
+    KinematicsFlowController(const KinematicsFlowController& other) = delete;
+    auto operator=(const KinematicsFlowController& other) -> KinematicsFlowController& = delete;
+    KinematicsFlowController(KinematicsFlowController&& other) = default;
+    auto operator=(KinematicsFlowController&& other) -> KinematicsFlowController& = default;
+    ~KinematicsFlowController() = default;
 
     /**
      * @brief Builds a controller from the plant model and the four cost weights.

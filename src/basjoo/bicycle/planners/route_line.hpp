@@ -32,12 +32,12 @@ class RouteLine final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    RouteLine() noexcept = default;
-    RouteLine(const RouteLine& other) noexcept = default;
-    auto operator=(const RouteLine& other) noexcept -> RouteLine& = default;
-    RouteLine(RouteLine&& other) noexcept = default;
-    auto operator=(RouteLine&& other) noexcept -> RouteLine& = default;
-    ~RouteLine() noexcept = default;
+    RouteLine() = default;
+    RouteLine(const RouteLine& other) = default;
+    auto operator=(const RouteLine& other) -> RouteLine& = default;
+    RouteLine(RouteLine&& other) = default;
+    auto operator=(RouteLine&& other) -> RouteLine& = default;
+    ~RouteLine() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -103,7 +103,7 @@ class RouteLine final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto curvature(param_type s) -> param_type {
+    auto curvature(param_type s) const noexcept -> param_type {
         return m_curve.curvature(s);
     }
 

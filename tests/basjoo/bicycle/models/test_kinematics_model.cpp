@@ -1907,6 +1907,10 @@ TEST_CASE_TEMPLATE("RejectsInvalidArguments", T, float, double) {
 
 #endif
 
+// Fixed-size members: copies and moves never throw.
+static_assert(std::is_nothrow_copy_constructible_v<KinematicsModel<double>>);
+static_assert(std::is_nothrow_move_assignable_v<KinematicsModel<double>>);
+
 } // namespace basjoo::bicycle
 
 auto main(int argc, const char* argv[]) -> int {

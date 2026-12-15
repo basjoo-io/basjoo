@@ -42,12 +42,11 @@ class RouteLineCubicAccPlanner final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    RouteLineCubicAccPlanner(const RouteLineCubicAccPlanner& other) noexcept = delete;
-    auto operator=(const RouteLineCubicAccPlanner& other) noexcept
-        -> RouteLineCubicAccPlanner& = delete;
-    RouteLineCubicAccPlanner(RouteLineCubicAccPlanner&& other) noexcept = delete;
-    auto operator=(RouteLineCubicAccPlanner&& other) noexcept -> RouteLineCubicAccPlanner& = delete;
-    ~RouteLineCubicAccPlanner() noexcept = default;
+    RouteLineCubicAccPlanner(const RouteLineCubicAccPlanner& other) = delete;
+    auto operator=(const RouteLineCubicAccPlanner& other) -> RouteLineCubicAccPlanner& = delete;
+    RouteLineCubicAccPlanner(RouteLineCubicAccPlanner&& other) = delete;
+    auto operator=(RouteLineCubicAccPlanner&& other) -> RouteLineCubicAccPlanner& = delete;
+    ~RouteLineCubicAccPlanner() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -58,7 +57,7 @@ class RouteLineCubicAccPlanner final {
         requires std::same_as<std::ranges::range_value_t<R>, value_type>
     explicit RouteLineCubicAccPlanner(
         R&& sample_ts, const ::basjoo::cvxopm::Settings<scalar_type, index_type>& settings = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
+    )
         : m_num_samples(sample_ts.size()), m_time_scale(sample_ts.back() - sample_ts.front()),
           m_osqp_problem(sample_ts.size() * 2, sample_ts.size() * 4, settings.memory_resource),
           m_settings{settings},
@@ -105,7 +104,7 @@ class RouteLineCubicAccPlanner final {
         return m_settings;
     }
 
-    auto setHardFences(std::span<const HardFence<scalar_type>> hard_fences) noexcept -> void {
+    auto setHardFences(std::span<const HardFence<scalar_type>> hard_fences) -> void {
         std::pmr::vector<scalar_type> lower_bound(
             m_num_samples, std::numeric_limits<scalar_type>::lowest(), get_allocator()
         );
@@ -217,7 +216,7 @@ class RouteLineCubicAccPlanner final {
         return;
     }
 
-    auto setSoftFences(std::span<const SoftFence<scalar_type>> soft_fences) noexcept -> void {
+    auto setSoftFences(std::span<const SoftFence<scalar_type>> soft_fences) -> void {
         for (const auto& soft_fence : soft_fences) {
             const index_type istart =
                 ::basjoo::math::nearestUpperElement(m_sample_ts, soft_fence.bound_ts.front()) -
@@ -399,7 +398,7 @@ class RouteLineCubicAccPlanner final {
         return;
     }
 
-    auto setVelocityRange(scalar_type lower_bound, scalar_type upper_bound) noexcept -> void {
+    auto setVelocityRange(scalar_type lower_bound, scalar_type upper_bound) -> void {
         for (index_type i{1}; i < m_num_samples - 1; ++i) {
             m_osqp_problem.updateConstraintTerm(
                 vIndex(i), {{vIndex(i), 1.0}}, lower_bound, upper_bound
@@ -408,7 +407,7 @@ class RouteLineCubicAccPlanner final {
         return;
     }
 
-    auto setAccelRange(scalar_type lower_bound, scalar_type upper_bound) noexcept -> void {
+    auto setAccelRange(scalar_type lower_bound, scalar_type upper_bound) -> void {
         // m_osqp_problem.updateConstraintTerm(
         //     m_num_samples * 2,
         //     {{sIndex(0), -m_reciprocal_h2s[0] * 6.0},
@@ -442,7 +441,7 @@ class RouteLineCubicAccPlanner final {
         scalar_type s0 = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type v0 = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type a0 = std::numeric_limits<scalar_type>::quiet_NaN()
-    ) noexcept -> void {
+    ) -> void {
         if (!std::isnan(s0)) {
             m_osqp_problem.updateConstraintTerm(
                 sIndex(0), {{sIndex(0), 1.0}}, s0 - ::basjoo::math::kEpsilon,
@@ -472,7 +471,7 @@ class RouteLineCubicAccPlanner final {
         scalar_type sf = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type vf = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type af = std::numeric_limits<scalar_type>::quiet_NaN()
-    ) noexcept -> void {
+    ) -> void {
         if (!std::isnan(sf)) {
             m_osqp_problem.updateConstraintTerm(
                 sIndex(m_num_samples - 1), {{sIndex(m_num_samples - 1), 1.0}},
@@ -498,8 +497,7 @@ class RouteLineCubicAccPlanner final {
         return;
     }
 
-    auto setVelocityCost(scalar_type target_velocity, scalar_type velocity_weight) noexcept
-        -> void {
+    auto setVelocityCost(scalar_type target_velocity, scalar_type velocity_weight) -> void {
         constexpr std::array<scalar_type, 5> kFactors{
             6.0 / 5.0, 12.0 / 5.0, 1.0 / 5.0, 2.0 / 15.0, 1.0 / 15.0
         };
@@ -531,7 +529,7 @@ class RouteLineCubicAccPlanner final {
         return;
     }
 
-    auto setAccelCost(scalar_type accel_weight) noexcept -> void {
+    auto setAccelCost(scalar_type accel_weight) -> void {
         for (index_type i{0}; i < m_num_samples - 1; ++i) {
             const scalar_type factor =
                 accel_weight * m_reciprocal_h2s[i] * m_reciprocal_hs[i] / m_time_scale;
@@ -549,7 +547,7 @@ class RouteLineCubicAccPlanner final {
         return;
     }
 
-    auto setJerkCost(scalar_type jerk_weight) noexcept -> void {
+    auto setJerkCost(scalar_type jerk_weight) -> void {
         for (index_type i{0}; i < m_num_samples - 1; ++i) {
             const scalar_type factor = jerk_weight * m_reciprocal_h2s[i] * m_reciprocal_h2s[i] *
                                        m_reciprocal_hs[i] / m_time_scale;
@@ -617,7 +615,7 @@ class RouteLineCubicAccPlanner final {
         };
     }
 
-    auto setIntegrationRelation() noexcept -> void {
+    auto setIntegrationRelation() -> void {
         for (index_type i{1}; i < m_num_samples - 1; ++i) {
             m_osqp_problem.updateConstraintTerm(
                 m_num_samples * 3 + i,

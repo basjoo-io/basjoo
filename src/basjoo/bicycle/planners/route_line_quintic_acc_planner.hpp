@@ -43,13 +43,11 @@ class RouteLineQuinticAccPlanner final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    RouteLineQuinticAccPlanner(const RouteLineQuinticAccPlanner& other) noexcept = delete;
-    auto operator=(const RouteLineQuinticAccPlanner& other) noexcept
-        -> RouteLineQuinticAccPlanner& = delete;
-    RouteLineQuinticAccPlanner(RouteLineQuinticAccPlanner&& other) noexcept = delete;
-    auto operator=(RouteLineQuinticAccPlanner&& other) noexcept
-        -> RouteLineQuinticAccPlanner& = delete;
-    ~RouteLineQuinticAccPlanner() noexcept = default;
+    RouteLineQuinticAccPlanner(const RouteLineQuinticAccPlanner& other) = delete;
+    auto operator=(const RouteLineQuinticAccPlanner& other) -> RouteLineQuinticAccPlanner& = delete;
+    RouteLineQuinticAccPlanner(RouteLineQuinticAccPlanner&& other) = delete;
+    auto operator=(RouteLineQuinticAccPlanner&& other) -> RouteLineQuinticAccPlanner& = delete;
+    ~RouteLineQuinticAccPlanner() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -60,7 +58,7 @@ class RouteLineQuinticAccPlanner final {
         requires std::same_as<std::ranges::range_value_t<R>, value_type>
     explicit RouteLineQuinticAccPlanner(
         R&& sample_ts, const ::basjoo::cvxopm::Settings<scalar_type, index_type>& settings = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
+    )
         : m_num_samples(sample_ts.size()), m_time_scale{sample_ts.back() - sample_ts.front()},
           m_osqp_problem(sample_ts.size() * 3, sample_ts.size() * 5, settings.memory_resource),
           m_settings{settings},
@@ -115,7 +113,7 @@ class RouteLineQuinticAccPlanner final {
         return m_settings;
     }
 
-    auto setHardFences(std::span<const HardFence<scalar_type>> hard_fences) noexcept -> void {
+    auto setHardFences(std::span<const HardFence<scalar_type>> hard_fences) -> void {
         std::pmr::vector<scalar_type> lower_bound(
             m_num_samples, std::numeric_limits<scalar_type>::lowest(), get_allocator()
         );
@@ -235,7 +233,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setSoftFences(std::span<const SoftFence1d> soft_fences) noexcept -> void {
+    auto setSoftFences(std::span<const SoftFence1d> soft_fences) -> void {
         for (const auto& soft_fence : soft_fences) {
             const index_type istart =
                 ::basjoo::math::nearestUpperElement(m_sample_ts, soft_fence.bound_ts.front()) -
@@ -433,7 +431,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setVelocityRange(scalar_type lower_bound, scalar_type upper_bound) noexcept -> void {
+    auto setVelocityRange(scalar_type lower_bound, scalar_type upper_bound) -> void {
         for (index_type i{1}; i < m_num_samples - 1; ++i) {
             m_osqp_problem.updateConstraintTerm(
                 vIndex(i), {{vIndex(i), 1.0}}, lower_bound, upper_bound
@@ -442,7 +440,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setAccelRange(scalar_type lower_bound, scalar_type upper_bound) noexcept -> void {
+    auto setAccelRange(scalar_type lower_bound, scalar_type upper_bound) -> void {
         for (index_type i{1}; i < m_num_samples - 1; ++i) {
             m_osqp_problem.updateConstraintTerm(
                 aIndex(i), {{aIndex(i), 1.0}}, lower_bound, upper_bound
@@ -456,7 +454,7 @@ class RouteLineQuinticAccPlanner final {
         scalar_type v0 = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type a0 = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type j0 = std::numeric_limits<scalar_type>::quiet_NaN()
-    ) noexcept -> void {
+    ) -> void {
         if (!std::isnan(s0)) {
             m_osqp_problem.updateConstraintTerm(
                 sIndex(0), {{sIndex(0), 1.0}}, s0 - ::basjoo::math::kEpsilon,
@@ -505,7 +503,7 @@ class RouteLineQuinticAccPlanner final {
         scalar_type vf = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type af = std::numeric_limits<scalar_type>::quiet_NaN(),
         scalar_type jf = std::numeric_limits<scalar_type>::quiet_NaN()
-    ) noexcept -> void {
+    ) -> void {
         if (!std::isnan(sf)) {
             m_osqp_problem.updateConstraintTerm(
                 sIndex(m_num_samples - 1), {{sIndex(m_num_samples - 1), 1.0}},
@@ -549,8 +547,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setVelocityCost(scalar_type target_velocity, scalar_type velocity_weight) noexcept
-        -> void {
+    auto setVelocityCost(scalar_type target_velocity, scalar_type velocity_weight) -> void {
         constexpr std::array<scalar_type, 9> kFactors{10.0 / 7.0, 20.0 / 7.0,  3.0 / 7.0,
                                                       1.0 / 42.0, 8.0 / 35.0,  1.0 / 35.0,
                                                       1.0 / 30.0, 1.0 / 105.0, 1.0 / 630.0};
@@ -609,7 +606,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setAccelCost(scalar_type accel_weight) noexcept -> void {
+    auto setAccelCost(scalar_type accel_weight) -> void {
         constexpr std::array<scalar_type, 9> kFactors{120.0 / 7.0,  240.0 / 7.0,  6.0 / 7.0,
                                                       192.0 / 35.0, 216.0 / 35.0, 22.0 / 35.0,
                                                       8.0 / 35.0,   3.0 / 35.0,   1.0 / 35.0};
@@ -666,7 +663,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setJerkCost(scalar_type jerk_weight) noexcept -> void {
+    auto setJerkCost(scalar_type jerk_weight) -> void {
         for (index_type i{0}; i < m_num_samples - 1; ++i) {
             const scalar_type factor =
                 jerk_weight * m_reciprocal_h3s[i] * m_reciprocal_h2s[i] / m_time_scale;
@@ -695,7 +692,7 @@ class RouteLineQuinticAccPlanner final {
         return;
     }
 
-    auto setSnapCost(scalar_type snap_weight) noexcept -> void {
+    auto setSnapCost(scalar_type snap_weight) -> void {
         for (index_type i{0}; i < m_num_samples - 1; ++i) {
             const scalar_type factor =
                 snap_weight * m_reciprocal_h4s[i] * m_reciprocal_h3s[i] / m_time_scale;
@@ -776,7 +773,7 @@ class RouteLineQuinticAccPlanner final {
         };
     }
 
-    auto setIntegrationRelation() noexcept -> void {
+    auto setIntegrationRelation() -> void {
         for (index_type i{1}; i < m_num_samples - 1; ++i) {
             m_osqp_problem.updateConstraintTerm(
                 m_num_samples * 3 + i,

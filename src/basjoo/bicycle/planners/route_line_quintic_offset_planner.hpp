@@ -45,13 +45,13 @@ class RouteLineQuinticOffsetPlanner final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    RouteLineQuinticOffsetPlanner(const RouteLineQuinticOffsetPlanner& other) noexcept = delete;
-    auto operator=(const RouteLineQuinticOffsetPlanner& other) noexcept
+    RouteLineQuinticOffsetPlanner(const RouteLineQuinticOffsetPlanner& other) = delete;
+    auto operator=(const RouteLineQuinticOffsetPlanner& other)
         -> RouteLineQuinticOffsetPlanner& = delete;
-    RouteLineQuinticOffsetPlanner(RouteLineQuinticOffsetPlanner&& other) noexcept = delete;
-    auto operator=(RouteLineQuinticOffsetPlanner&& other) noexcept
+    RouteLineQuinticOffsetPlanner(RouteLineQuinticOffsetPlanner&& other) = delete;
+    auto operator=(RouteLineQuinticOffsetPlanner&& other)
         -> RouteLineQuinticOffsetPlanner& = delete;
-    ~RouteLineQuinticOffsetPlanner() noexcept = default;
+    ~RouteLineQuinticOffsetPlanner() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -66,7 +66,7 @@ class RouteLineQuinticOffsetPlanner final {
     explicit RouteLineQuinticOffsetPlanner(
         R0&& sketch_points, R1&& sample_ss,
         const ::basjoo::cvxopm::Settings<scalar_type, index_type>& settings = {}
-    ) noexcept(!BASJOO_CHECK_PARAMS)
+    )
         : m_num_samples(sample_ss.size()), m_length_scale(sample_ss.back() - sample_ss.front()),
           m_osqp_problem(sample_ss.size() * 6, sample_ss.size() * 10, settings.memory_resource),
           m_settings{settings},
@@ -133,7 +133,7 @@ class RouteLineQuinticOffsetPlanner final {
         return m_settings;
     }
 
-    auto setHardBorders(std::span<const HardBorder<value_type>> hard_borders) noexcept -> void {
+    auto setHardBorders(std::span<const HardBorder<value_type>> hard_borders) -> void {
         std::pmr::vector<scalar_type> x_lower_bound(
             m_num_samples, std::numeric_limits<scalar_type>::lowest(), get_allocator()
         );
@@ -303,7 +303,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setSoftBorders(std::span<const SoftBorder<value_type>> soft_borders) noexcept -> void {
+    auto setSoftBorders(std::span<const SoftBorder<value_type>> soft_borders) -> void {
         for (const auto& soft_border : soft_borders) {
             const index_type istart = ::basjoo::math::nearestUpperElement(
                                           m_sample_points, soft_border.bound_points.front()
@@ -592,7 +592,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setDdxRange(scalar_type ddx_min, scalar_type ddx_max) noexcept -> void {
+    auto setDdxRange(scalar_type ddx_min, scalar_type ddx_max) -> void {
         for (index_type i{1}; i < m_num_samples - 1; i++) {
             m_osqp_problem.updateConstraintTerm(
                 ddxIndex(i), {{ddxIndex(i), 1.0}}, ddx_min, ddx_max
@@ -601,7 +601,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setDdyRange(scalar_type ddy_min, scalar_type ddy_max) noexcept -> void {
+    auto setDdyRange(scalar_type ddy_min, scalar_type ddy_max) -> void {
         for (index_type i{1}; i < m_num_samples - 1; i++) {
             m_osqp_problem.updateConstraintTerm(
                 ddyIndex(i), {{ddyIndex(i), 1.0}}, ddy_min, ddy_max
@@ -610,7 +610,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setD4xRange(scalar_type d4x_min, scalar_type d4x_max) noexcept -> void {
+    auto setD4xRange(scalar_type d4x_min, scalar_type d4x_max) -> void {
         for (index_type i{1}; i < m_num_samples - 1; i++) {
             m_osqp_problem.updateConstraintTerm(
                 d4xIndex(i), {{d4xIndex(i), 1.0}}, d4x_min, d4x_max
@@ -619,7 +619,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setD4yRange(scalar_type d4y_min, scalar_type d4y_max) noexcept -> void {
+    auto setD4yRange(scalar_type d4y_min, scalar_type d4y_max) -> void {
         for (index_type i{1}; i < m_num_samples - 1; i++) {
             m_osqp_problem.updateConstraintTerm(
                 d4yIndex(i), {{d4yIndex(i), 1.0}}, d4y_min, d4y_max
@@ -640,7 +640,7 @@ class RouteLineQuinticOffsetPlanner final {
             std::numeric_limits<scalar_type>::quiet_NaN(),
             std::numeric_limits<scalar_type>::quiet_NaN()
         }
-    ) noexcept -> void {
+    ) -> void {
         m_osqp_problem.updateConstraintTerm(
             xIndex(0), {{xIndex(0), 1.0}}, r0.x() - ::basjoo::math::kEpsilon,
             r0.x() + ::basjoo::math::kEpsilon
@@ -729,7 +729,7 @@ class RouteLineQuinticOffsetPlanner final {
             std::numeric_limits<scalar_type>::quiet_NaN(),
             std::numeric_limits<scalar_type>::quiet_NaN()
         }
-    ) noexcept -> void {
+    ) -> void {
         m_osqp_problem.updateConstraintTerm(
             xIndex(m_num_samples - 1), {{xIndex(m_num_samples - 1), 1.0}},
             rf.x() - ::basjoo::math::kEpsilon, rf.x() + ::basjoo::math::kEpsilon
@@ -806,7 +806,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setOffsetCost(scalar_type offset_weight) noexcept -> void {
+    auto setOffsetCost(scalar_type offset_weight) -> void {
         constexpr std::array<scalar_type, 10> kFactors{
             1.0 / 3.0,     2.0 / 45.0,   7.0 / 180.0,      2.0 / 945.0,   4.0 / 945.0,
             31.0 / 7560.0, 2.0 / 4725.0, 127.0 / 302400.0, 2.0 / 93555.0, 73.0 / 1710720.0
@@ -985,7 +985,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setCurvatureCost(scalar_type curvature_weight) noexcept -> void {
+    auto setCurvatureCost(scalar_type curvature_weight) -> void {
         constexpr std::array<scalar_type, 5> kFactors{
             1.0 / 3.0, 2.0 / 45.0, 7.0 / 180.0, 2.0 / 945.0, 31.0 / 7560.0
         };
@@ -1058,7 +1058,7 @@ class RouteLineQuinticOffsetPlanner final {
         return;
     }
 
-    auto setDCurvatureCost(scalar_type dcurvature_weight) noexcept -> void {
+    auto setDCurvatureCost(scalar_type dcurvature_weight) -> void {
         for (index_type i{0}; i < m_num_samples - 1; ++i) {
             const scalar_type factor = dcurvature_weight * m_reciprocal_hs[i] * m_reciprocal_hs[i] *
                                        m_reciprocal_hs[i] * m_reciprocal_hs[i] *
@@ -1122,7 +1122,7 @@ class RouteLineQuinticOffsetPlanner final {
     }
 
   private:
-    auto setIntegrationRelation() noexcept -> void {
+    auto setIntegrationRelation() -> void {
         for (index_type i{1}; i < m_num_samples - 1; ++i) {
             m_osqp_problem.updateConstraintTerm(
                 m_num_samples * 6 + i,

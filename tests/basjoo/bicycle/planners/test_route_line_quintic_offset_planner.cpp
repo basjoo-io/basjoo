@@ -12,6 +12,8 @@
 
 #include "basjoo/bicycle/planners/route_line_quintic_offset_planner.hpp"
 
+#include <utility>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 
@@ -289,6 +291,13 @@ TEST_CASE("BorderScene") {
         fig->show();
     }
 }
+
+// Setting a range rewrites a constraint row of the problem, and setting a cost writes its terms:
+// both may allocate.
+static_assert(!noexcept(std::declval<RouteLineQuinticOffsetPlanner<::basjoo::math::Vec2d>&>()
+                            .setD4xRange(0.0, 1.0)));
+static_assert(!noexcept(std::declval<RouteLineQuinticOffsetPlanner<::basjoo::math::Vec2d>&>()
+                            .setOffsetCost(1.0)));
 
 } // namespace basjoo::bicycle
 

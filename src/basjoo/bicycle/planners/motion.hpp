@@ -36,12 +36,12 @@ class Motion final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    Motion() noexcept = default;
-    Motion(const Motion& other) noexcept = default;
-    auto operator=(const Motion& other) noexcept -> Motion& = default;
-    Motion(Motion&& other) noexcept = default;
-    auto operator=(Motion&& other) noexcept -> Motion& = default;
-    ~Motion() noexcept = default;
+    Motion() = default;
+    Motion(const Motion& other) = default;
+    auto operator=(const Motion& other) -> Motion& = default;
+    Motion(Motion&& other) = default;
+    auto operator=(Motion&& other) -> Motion& = default;
+    ~Motion() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -91,16 +91,19 @@ class Motion final {
     }
 
     [[using gnu: pure, always_inline]]
+    // NOLINTNEXTLINE(bugprone-exception-escape): order 2 passes the order check
     auto accel(param_type t) const noexcept -> value_type {
         return m_y_of_t.derivative(t, 2);
     }
 
     [[using gnu: pure, always_inline]]
+    // NOLINTNEXTLINE(bugprone-exception-escape): order 3 passes the order check
     auto jerk(param_type t) const noexcept -> value_type {
         return m_y_of_t.derivative(t, 3);
     }
 
     [[using gnu: pure, always_inline]]
+    // NOLINTNEXTLINE(bugprone-exception-escape): order 4 passes the order check
     auto snap(param_type t) const noexcept -> value_type {
         return m_y_of_t.derivative(t, 4);
     }

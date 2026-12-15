@@ -12,9 +12,14 @@
 
 #include "basjoo/bicycle/planners/route_line_cubic_acc_planner.hpp"
 
+#include <type_traits>
+#include <utility>
+#include <vector>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 
+#include "basjoo/bicycle/planners/route_line.hpp"
 #include "basjoo/math/utils.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT
@@ -323,6 +328,24 @@ TEST_CASE("HeadwayScene") {
         show();
     }
 }
+
+// A planner builds its problem on the allocator, and each setter that writes a cost term or a
+// constraint row of the problem may allocate.
+static_assert(
+    !std::is_nothrow_constructible_v<RouteLineCubicAccPlanner<double>, const std::vector<double>&>
+);
+static_assert(!noexcept(std::declval<RouteLineCubicAccPlanner<double>&>().setHardFences({})));
+static_assert(!noexcept(std::declval<RouteLineCubicAccPlanner<double>&>().setSoftFences({})));
+static_assert(
+    !noexcept(std::declval<RouteLineCubicAccPlanner<double>&>().setVelocityRange(0.0, 1.0))
+);
+static_assert(
+    !noexcept(std::declval<RouteLineCubicAccPlanner<double>&>().setVelocityCost(1.0, 1.0))
+);
+// A route line copies its curve, which allocates; reading it does not.
+static_assert(!std::is_nothrow_copy_constructible_v<RouteLine<math::Vec2d>>);
+static_assert(noexcept(std::declval<const RouteLine<math::Vec2d>&>().curvature(0.0)));
+static_assert(noexcept(std::declval<const Motion<double>&>().accel(0.0)));
 
 } // namespace basjoo::bicycle
 

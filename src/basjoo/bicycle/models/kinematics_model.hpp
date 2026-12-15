@@ -59,7 +59,7 @@ class KinematicsModelState final : public ::basjoo::math::DenseArithmeticBase {
     using pointer = value_type*;
     using const_pointer = const value_type*;
 
-    constexpr KinematicsModelState() noexcept = default;
+    constexpr KinematicsModelState() = default;
 
     // Every field set to v, the heading included. Generic code builds the zero of a value type as
     // value_type{0.0}.
@@ -181,7 +181,7 @@ class KinematicsModelControl final : public ::basjoo::math::DenseArithmeticBase 
     using pointer = value_type*;
     using const_pointer = const value_type*;
 
-    constexpr KinematicsModelControl() noexcept = default;
+    constexpr KinematicsModelControl() = default;
 
     // Every field set to v. Generic code builds the zero of a value type as value_type{0.0}.
     constexpr explicit KinematicsModelControl(value_type v) noexcept : m_data{v, v} {}
@@ -281,12 +281,12 @@ class KinematicsModel final {
     using state_type = KinematicsModelState<value_type>;
     using control_type = KinematicsModelControl<value_type>;
 
-    KinematicsModel() noexcept = default;
-    KinematicsModel(const KinematicsModel& other) noexcept = default;
-    auto operator=(const KinematicsModel& other) noexcept -> KinematicsModel& = default;
-    KinematicsModel(KinematicsModel&& other) noexcept = default;
-    auto operator=(KinematicsModel&& other) noexcept -> KinematicsModel& = default;
-    ~KinematicsModel() noexcept = default;
+    KinematicsModel() = default;
+    KinematicsModel(const KinematicsModel& other) = default;
+    auto operator=(const KinematicsModel& other) -> KinematicsModel& = default;
+    KinematicsModel(KinematicsModel&& other) = default;
+    auto operator=(KinematicsModel&& other) -> KinematicsModel& = default;
+    ~KinematicsModel() = default;
 
     explicit KinematicsModel(
         value_type front_wheelbase, value_type rear_wheelbase,

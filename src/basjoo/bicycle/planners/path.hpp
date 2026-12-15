@@ -32,12 +32,12 @@ class Path final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    Path() noexcept = default;
-    Path(const Path& other) noexcept = default;
-    auto operator=(const Path& other) noexcept -> Path& = default;
-    Path(Path&& other) noexcept = default;
-    auto operator=(Path&& other) noexcept -> Path& = default;
-    ~Path() noexcept = default;
+    Path() = default;
+    Path(const Path& other) = default;
+    auto operator=(const Path& other) -> Path& = default;
+    Path(Path&& other) = default;
+    auto operator=(Path&& other) -> Path& = default;
+    ~Path() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {

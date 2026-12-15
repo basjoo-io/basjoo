@@ -12,6 +12,8 @@
 
 #include "basjoo/bicycle/planners/route_line_quintic_acc_planner.hpp"
 
+#include <utility>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 
@@ -341,6 +343,13 @@ TEST_CASE("HeadwayScene") {
         show();
     }
 }
+
+// Setting a range rewrites a constraint row of the problem, and setting a cost writes its terms:
+// both may allocate.
+static_assert(
+    !noexcept(std::declval<RouteLineQuinticAccPlanner<double>&>().setVelocityRange(0.0, 1.0))
+);
+static_assert(!noexcept(std::declval<RouteLineQuinticAccPlanner<double>&>().setSnapCost(1.0)));
 
 } // namespace basjoo::bicycle
 
