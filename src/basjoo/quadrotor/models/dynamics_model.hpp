@@ -55,7 +55,7 @@ class DynamicsModelState final : public ::basjoo::math::DenseArithmeticBase {
     using pointer = value_type*;
     using const_pointer = const value_type*;
 
-    constexpr DynamicsModelState() noexcept = default;
+    constexpr DynamicsModelState() = default;
 
     // Every field set to v, the attitude included. Generic code builds the zero of a value type as
     // value_type{0.0}.
@@ -213,7 +213,7 @@ class DynamicsModelControl final : public ::basjoo::math::DenseArithmeticBase {
     using pointer = value_type*;
     using const_pointer = const value_type*;
 
-    constexpr DynamicsModelControl() noexcept = default;
+    constexpr DynamicsModelControl() = default;
 
     // Every field set to v. Generic code builds the zero of a value type as value_type{0.0}.
     constexpr explicit DynamicsModelControl(value_type v) noexcept : m_data{v, v, v, v} {}
@@ -336,12 +336,12 @@ class DynamicsModel final {
     using state_type = DynamicsModelState<value_type>;
     using control_type = DynamicsModelControl<value_type>;
 
-    DynamicsModel() noexcept = default;
-    DynamicsModel(const DynamicsModel& other) noexcept = default;
-    auto operator=(const DynamicsModel& other) noexcept -> DynamicsModel& = default;
-    DynamicsModel(DynamicsModel&& other) noexcept = default;
-    auto operator=(DynamicsModel&& other) noexcept -> DynamicsModel& = default;
-    ~DynamicsModel() noexcept = default;
+    DynamicsModel() = default;
+    DynamicsModel(const DynamicsModel& other) = default;
+    auto operator=(const DynamicsModel& other) -> DynamicsModel& = default;
+    DynamicsModel(DynamicsModel&& other) = default;
+    auto operator=(DynamicsModel&& other) -> DynamicsModel& = default;
+    ~DynamicsModel() = default;
 
     // height is the distance of the plane of the rotor hubs from the center of mass, in m,
     // measured along the body z axis and positive with the hubs above the center of mass; it sets

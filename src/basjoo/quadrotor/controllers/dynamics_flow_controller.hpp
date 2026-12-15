@@ -126,13 +126,12 @@ class DynamicsFlowController final {
      */
     static constexpr std::size_t kGaussNewtonIterations{1};
 
-    DynamicsFlowController() noexcept = default;
-    DynamicsFlowController(const DynamicsFlowController& other) noexcept = delete;
-    auto operator=(const DynamicsFlowController& other) noexcept
-        -> DynamicsFlowController& = delete;
-    DynamicsFlowController(DynamicsFlowController&& other) noexcept = default;
-    auto operator=(DynamicsFlowController&& other) noexcept -> DynamicsFlowController& = default;
-    ~DynamicsFlowController() noexcept = default;
+    DynamicsFlowController() = default;
+    DynamicsFlowController(const DynamicsFlowController& other) = delete;
+    auto operator=(const DynamicsFlowController& other) -> DynamicsFlowController& = delete;
+    DynamicsFlowController(DynamicsFlowController&& other) = default;
+    auto operator=(DynamicsFlowController&& other) -> DynamicsFlowController& = default;
+    ~DynamicsFlowController() = default;
 
     /**
      * @brief Builds a controller from the plant model and the four cost weights.
