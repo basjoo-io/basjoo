@@ -94,3 +94,13 @@ basjoo_cxx_test(
     math_vector
     math_csc_matrix
 )
+
+basjoo_cxx_test(
+  NAME
+    test_math_utils
+  SRCS
+    "test_utils.cpp"
+  DEPS
+    math_utils
+    math_vec2
+)
