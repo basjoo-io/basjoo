@@ -34,13 +34,13 @@ namespace basjoo::cvxopm {
  */
 class OsqpSolverTestFixture {
   public:
-    OsqpSolverTestFixture(const OsqpSolverTestFixture& other) noexcept = delete;
-    auto operator=(const OsqpSolverTestFixture& other) noexcept -> OsqpSolverTestFixture& = delete;
-    OsqpSolverTestFixture(OsqpSolverTestFixture&& other) noexcept = delete;
-    auto operator=(OsqpSolverTestFixture&& other) noexcept -> OsqpSolverTestFixture& = delete;
-    ~OsqpSolverTestFixture() noexcept = default;
+    OsqpSolverTestFixture(const OsqpSolverTestFixture& other) = delete;
+    auto operator=(const OsqpSolverTestFixture& other) -> OsqpSolverTestFixture& = delete;
+    OsqpSolverTestFixture(OsqpSolverTestFixture&& other) = delete;
+    auto operator=(OsqpSolverTestFixture&& other) -> OsqpSolverTestFixture& = delete;
+    ~OsqpSolverTestFixture() = default;
 
-    OsqpSolverTestFixture() noexcept : osqp_problem(2, 3) {
+    OsqpSolverTestFixture() : osqp_problem(2, 3) {
         osqp_problem.updateQuadCostTerm(0, 0, 2.0);
         osqp_problem.updateQuadCostTerm(1, 1, 1.0);
         osqp_problem.updateQuadCostTerm(0, 1, 1.0);

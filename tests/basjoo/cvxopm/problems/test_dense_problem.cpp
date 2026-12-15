@@ -12,6 +12,7 @@
 
 #include "basjoo/cvxopm/problems/dense_problem.hpp"
 
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -115,5 +116,11 @@ TEST_CASE("SerializationTest") {
     const param_type x{{2.0, 3.0, 1.0}};
     CHECK_EQ(other_dense_problem.cost(x), dense_problem.cost(x));
 }
+
+// The objective evaluates without allocating for a fixed size only.
+static_assert(noexcept(std::declval<const DenseProblem<::basjoo::math::Vec2d>&>()
+                           .cost(::basjoo::math::Vec2d{})));
+static_assert(!noexcept(std::declval<const DenseProblem<::basjoo::math::Vector<double>>&>()
+                            .cost(std::declval<const ::basjoo::math::Vector<double>&>())));
 
 } // namespace basjoo::cvxopm

@@ -34,12 +34,12 @@ struct LnsrchSolver final {
     using index_type = Index;
     using size_type = std::size_t;
 
-    LnsrchSolver() noexcept = delete;
-    LnsrchSolver(const LnsrchSolver& other) noexcept = delete;
-    auto operator=(const LnsrchSolver& other) noexcept -> LnsrchSolver& = delete;
-    LnsrchSolver(LnsrchSolver&& other) noexcept = delete;
-    auto operator=(LnsrchSolver&& other) noexcept -> LnsrchSolver& = delete;
-    ~LnsrchSolver() noexcept = default;
+    LnsrchSolver() = delete;
+    LnsrchSolver(const LnsrchSolver& other) = delete;
+    auto operator=(const LnsrchSolver& other) -> LnsrchSolver& = delete;
+    LnsrchSolver(LnsrchSolver&& other) = delete;
+    auto operator=(LnsrchSolver&& other) -> LnsrchSolver& = delete;
+    ~LnsrchSolver() = default;
 
     [[using gnu: always_inline]]
     explicit LnsrchSolver(const Settings<value_type, index_type>& c_settings) noexcept

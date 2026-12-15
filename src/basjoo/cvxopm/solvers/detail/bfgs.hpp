@@ -16,6 +16,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <type_traits>
 
 #include "basjoo/math/concepts.hpp"
 #include "basjoo/math/dense/detail/dense_generate_trait.hpp"
@@ -30,12 +31,12 @@ class BfgsHessinv final {
     using size_type = typename param_type::size_type;
     using allocator_type = typename param_type::allocator_type;
 
-    BfgsHessinv() noexcept = default;
-    BfgsHessinv(const BfgsHessinv& other) noexcept = delete;
-    auto operator=(const BfgsHessinv& other) noexcept = delete;
-    BfgsHessinv(BfgsHessinv&& other) noexcept = delete;
-    auto operator=(BfgsHessinv&& other) noexcept = delete;
-    ~BfgsHessinv() noexcept = default;
+    BfgsHessinv() = default;
+    BfgsHessinv(const BfgsHessinv& other) = delete;
+    auto operator=(const BfgsHessinv& other) = delete;
+    BfgsHessinv(BfgsHessinv&& other) = delete;
+    auto operator=(BfgsHessinv&& other) = delete;
+    ~BfgsHessinv() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -43,7 +44,9 @@ class BfgsHessinv final {
     }
 
     [[using gnu: always_inline]]
-    BfgsHessinv(size_type n, const allocator_type& alloc = {}) noexcept
+    BfgsHessinv(size_type n, const allocator_type& alloc = {}) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    )
         : m_data(n, n, alloc) {
         m_data.setIdentity();
     }
@@ -59,12 +62,15 @@ class BfgsHessinv final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto dot(const param_type& x) const noexcept -> param_type {
+    auto dot(const param_type& x) const noexcept(std::is_nothrow_copy_constructible_v<param_type>)
+        -> param_type {
         return m_data.dot(x);
     }
 
     [[using gnu: flatten, leaf, hot]]
-    auto update(const param_type& p, param_type dg) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+    auto update(const param_type& p, param_type dg) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    ) -> void {
 #if BASJOO_CHECK_PARAMS == 1
         if (!(ncols() == static_cast<size_type>(p.extent(0)) &&
               ncols() == static_cast<size_type>(dg.extent(0)))) [[unlikely]] {

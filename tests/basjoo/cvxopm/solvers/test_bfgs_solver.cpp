@@ -13,6 +13,7 @@
 #include "basjoo/cvxopm/solvers/bfgs_solver.hpp"
 
 #include <cstddef>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -125,5 +126,17 @@ TEST_CASE_TEMPLATE(
         CHECK_EQ(result.prim_vars[i], doctest::Approx(c[i]).epsilon(1E-3));
     }
 }
+
+// A fixed number of dimensions keeps the inverse Hessian inline.
+static_assert(
+    std::is_nothrow_constructible_v<detail::BfgsHessinv<math::Vec2d>, std::size_t> ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    !std::is_nothrow_constructible_v<detail::BfgsHessinv<math::Vector<double>>, std::size_t>
+);
+static_assert(noexcept(std::declval<const detail::BfgsHessinv<math::Vec2d>&>().dot(math::Vec2d{})));
+static_assert(!noexcept(std::declval<const detail::BfgsHessinv<math::Vector<double>>&>()
+                            .dot(math::Vector<double>{})));
 
 } // namespace basjoo::cvxopm

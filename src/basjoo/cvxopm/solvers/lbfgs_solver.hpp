@@ -38,12 +38,12 @@ struct LbfgsSolver final {
     using index_type = Index;
     using size_type = std::size_t;
 
-    LbfgsSolver() noexcept = delete;
-    LbfgsSolver(const LbfgsSolver& other) noexcept = delete;
-    auto operator=(const LbfgsSolver& other) noexcept -> LbfgsSolver& = delete;
-    LbfgsSolver(LbfgsSolver&& other) noexcept = delete;
-    auto operator=(LbfgsSolver&& other) noexcept -> LbfgsSolver& = delete;
-    ~LbfgsSolver() noexcept = default;
+    LbfgsSolver() = delete;
+    LbfgsSolver(const LbfgsSolver& other) = delete;
+    auto operator=(const LbfgsSolver& other) -> LbfgsSolver& = delete;
+    LbfgsSolver(LbfgsSolver&& other) = delete;
+    auto operator=(LbfgsSolver&& other) -> LbfgsSolver& = delete;
+    ~LbfgsSolver() = default;
 
     [[using gnu: always_inline]]
     explicit LbfgsSolver(const Settings<value_type, index_type>& c_settings) noexcept

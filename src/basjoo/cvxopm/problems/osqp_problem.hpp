@@ -42,12 +42,12 @@ class OsqpProblem final {
     using size_type = std::size_t;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    OsqpProblem() noexcept = default;
-    OsqpProblem(const OsqpProblem& other) noexcept = default;
-    auto operator=(const OsqpProblem& other) noexcept -> OsqpProblem& = default;
-    OsqpProblem(OsqpProblem&& other) noexcept = default;
-    auto operator=(OsqpProblem&& other) noexcept -> OsqpProblem& = default;
-    ~OsqpProblem() noexcept = default;
+    OsqpProblem() = default;
+    OsqpProblem(const OsqpProblem& other) = default;
+    auto operator=(const OsqpProblem& other) -> OsqpProblem& = default;
+    OsqpProblem(OsqpProblem&& other) = default;
+    auto operator=(OsqpProblem&& other) -> OsqpProblem& = default;
+    ~OsqpProblem() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -55,13 +55,13 @@ class OsqpProblem final {
     }
 
     [[using gnu: visibility("default")]]
-    explicit OsqpProblem(const allocator_type& alloc) noexcept;
+    explicit OsqpProblem(const allocator_type& alloc);
 
     [[using gnu: visibility("default")]]
-    OsqpProblem(size_type num_vars, size_type num_cons, const allocator_type& alloc = {}) noexcept;
+    OsqpProblem(size_type num_vars, size_type num_cons, const allocator_type& alloc = {});
 
     [[using gnu: visibility("default")]]
-    auto resize(size_type num_vars, size_type num_cons) noexcept -> void;
+    auto resize(size_type num_vars, size_type num_cons) -> void;
 
     [[using gnu: visibility("default")]]
     auto clear() noexcept -> void;
@@ -83,10 +83,10 @@ class OsqpProblem final {
     auto validate(const param_type& x) const noexcept -> bool;
 
     [[using gnu: visibility("default")]]
-    auto addQuadCostTerm(size_type row, size_type col, value_type coeff) noexcept -> void;
+    auto addQuadCostTerm(size_type row, size_type col, value_type coeff) -> void;
 
     [[using gnu: visibility("default")]]
-    auto updateQuadCostTerm(size_type row, size_type col, value_type coeff) noexcept -> void;
+    auto updateQuadCostTerm(size_type row, size_type col, value_type coeff) -> void;
 
     [[using gnu: visibility("default")]]
     auto addLinCostTerm(size_type row, value_type coeff) noexcept -> void;
@@ -98,20 +98,20 @@ class OsqpProblem final {
     auto addRampCostTerm(
         std::initializer_list<std::pair<const index_type, value_type>> constrain_vec,
         value_type offset, value_type linear_coeff, value_type quadratic_coeff = 0.0
-    ) noexcept -> void;
+    ) -> void;
 
     [[using gnu: visibility("default")]]
     auto addConstraintTerm(
         std::initializer_list<std::pair<const index_type, value_type>> constrain_vec,
         value_type lower_bound, value_type upper_bound
-    ) noexcept -> void;
+    ) -> void;
 
     [[using gnu: visibility("default")]]
     auto updateConstraintTerm(
         index_type row,
         std::initializer_list<std::pair<const index_type, value_type>> constrain_vec,
         value_type lower_bound, value_type upper_bound
-    ) noexcept -> void;
+    ) -> void;
 
   private:
     friend zpp::bits::access;

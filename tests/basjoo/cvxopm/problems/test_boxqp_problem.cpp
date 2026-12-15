@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -182,5 +183,11 @@ TEST_CASE("RejectsInvalidArguments") {
     }
 }
 #endif
+
+// The objective evaluates without allocating for a fixed size only.
+static_assert(noexcept(std::declval<const BoxQpProblem<::basjoo::math::Vec2d>&>()
+                           .cost(::basjoo::math::Vec2d{})));
+static_assert(!noexcept(std::declval<const BoxQpProblem<::basjoo::math::Vector<double>>&>()
+                            .cost(std::declval<const ::basjoo::math::Vector<double>&>())));
 
 } // namespace basjoo::cvxopm

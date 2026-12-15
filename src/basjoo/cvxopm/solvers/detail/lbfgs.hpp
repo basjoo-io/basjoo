@@ -17,6 +17,7 @@
 #include <format>
 #include <memory_resource>
 #include <span>
+#include <type_traits>
 
 #include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
@@ -42,12 +43,12 @@ class LbfgsHessinv final {
     using value_type = BfgsNode;
     using allocator_type = std::pmr::polymorphic_allocator<value_type>;
 
-    LbfgsHessinv() noexcept = default;
-    LbfgsHessinv(const LbfgsHessinv& other) noexcept = delete;
-    auto operator=(const LbfgsHessinv& other) noexcept = delete;
-    LbfgsHessinv(LbfgsHessinv&& other) noexcept = delete;
-    auto operator=(LbfgsHessinv&& other) noexcept = delete;
-    ~LbfgsHessinv() noexcept = default;
+    LbfgsHessinv() = default;
+    LbfgsHessinv(const LbfgsHessinv& other) = delete;
+    auto operator=(const LbfgsHessinv& other) = delete;
+    LbfgsHessinv(LbfgsHessinv&& other) = delete;
+    auto operator=(LbfgsHessinv&& other) = delete;
+    ~LbfgsHessinv() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -60,9 +61,11 @@ class LbfgsHessinv final {
 
     // m is ignored when N is fixed.
     [[using gnu: always_inline]]
-    LbfgsHessinv(size_type n, size_type m, const allocator_type& alloc = {}) noexcept
+    LbfgsHessinv(size_type n, size_type m, const allocator_type& alloc = {}) noexcept(
+        N != std::dynamic_extent
+    )
         : m_num_dims{n}, m_num_nodes{N == std::dynamic_extent ? m : N},
-          m_bfgs_nodes(::basjoo::common::createArray<BfgsNode, N>(0, {}, alloc)) {
+          m_bfgs_nodes(::basjoo::common::createArray<BfgsNode, N>(alloc)) {
         if constexpr (N == std::dynamic_extent) {
             m_bfgs_nodes.reserve(m_num_nodes);
         }
@@ -79,7 +82,9 @@ class LbfgsHessinv final {
     }
 
     [[using gnu: always_inline]]
-    auto dot(param_type x) noexcept(!BASJOO_CHECK_PARAMS) -> param_type {
+    auto dot(param_type x) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    ) -> param_type {
 #if BASJOO_CHECK_PARAMS == 1
         if (ncols() != static_cast<size_type>(x.extent(0))) [[unlikely]] {
             throw std::invalid_argument(
@@ -113,7 +118,10 @@ class LbfgsHessinv final {
     }
 
     [[using gnu: flatten, leaf, hot]]
-    auto update(param_type p, param_type dg) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+    // NOLINTNEXTLINE(bugprone-exception-escape): push_back stays within the reserved capacity
+    auto update(param_type p, param_type dg) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    ) -> void {
 #if BASJOO_CHECK_PARAMS == 1
         if (!(ncols() == static_cast<size_type>(p.extent(0)) &&
               ncols() == static_cast<size_type>(dg.extent(0)))) [[unlikely]] {

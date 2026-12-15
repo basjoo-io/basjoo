@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <memory_resource>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -149,5 +150,16 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(amoeba.get_allocator().resource(), &resource);
     CHECK_EQ(amoeba.vertex_nodes().size(), n + 1);
 }
+
+// A fixed number of dimensions keeps every vertex inline: nothing allocates, so nothing throws.
+static_assert(
+    std::is_nothrow_constructible_v<
+        detail::Amoeba<math::Vec2d>, const math::MdFunctionProxy<math::Vec2d>&, const math::Vec2d&>
+);
+static_assert(!std::is_nothrow_constructible_v<
+              detail::Amoeba<math::Vector<double>>,
+              const math::MdFunctionProxy<math::Vector<double>>&, const math::Vector<double>&>);
+static_assert(noexcept(std::declval<detail::Amoeba<math::Vec2d>&>().contract(0.5)));
+static_assert(!noexcept(std::declval<detail::Amoeba<math::Vector<double>>&>().contract(0.5)));
 
 } // namespace basjoo::cvxopm

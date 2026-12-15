@@ -22,22 +22,21 @@
 namespace basjoo::cvxopm {
 
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
-OsqpProblem<ParamType, Index>::OsqpProblem(const allocator_type& alloc) noexcept
+OsqpProblem<ParamType, Index>::OsqpProblem(const allocator_type& alloc)
     : m_objective_matrix(alloc), m_objective_vector(alloc), m_constraint_matrix(alloc),
       m_lower_bounds(alloc), m_upper_bounds(alloc) {}
 
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 OsqpProblem<ParamType, Index>::OsqpProblem(
     size_type num_vars, size_type num_cons, const allocator_type& alloc
-) noexcept
+)
     : m_objective_matrix(num_vars, num_vars, alloc), m_objective_vector(num_vars, 0.0, alloc),
       m_constraint_matrix(num_cons, num_vars, alloc),
       m_lower_bounds(num_cons, std::numeric_limits<value_type>::lowest(), alloc),
       m_upper_bounds(num_cons, std::numeric_limits<value_type>::max(), alloc) {}
 
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
-auto OsqpProblem<ParamType, Index>::resize(size_type num_vars, size_type num_cons) noexcept
-    -> void {
+auto OsqpProblem<ParamType, Index>::resize(size_type num_vars, size_type num_cons) -> void {
     m_objective_matrix.resize(num_vars, num_vars);
     m_objective_vector.resize(num_vars, 0.0);
     m_constraint_matrix.resize(num_cons, num_vars);
@@ -96,9 +95,8 @@ auto OsqpProblem<ParamType, Index>::validate(const param_type& x) const noexcept
 }
 
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
-auto OsqpProblem<ParamType, Index>::addQuadCostTerm(
-    size_type row, size_type col, value_type coeff
-) noexcept -> void {
+auto OsqpProblem<ParamType, Index>::addQuadCostTerm(size_type row, size_type col, value_type coeff)
+    -> void {
     if (row >= num_variables() || col >= num_variables() || coeff == static_cast<value_type>(0.0))
         [[unlikely]] {
         return;
@@ -120,7 +118,7 @@ auto OsqpProblem<ParamType, Index>::addQuadCostTerm(
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 auto OsqpProblem<ParamType, Index>::updateQuadCostTerm(
     size_type row, size_type col, value_type coeff
-) noexcept -> void {
+) -> void {
     if (row >= num_variables() || col >= num_variables()) [[unlikely]] {
         return;
     }
@@ -158,7 +156,7 @@ template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 auto OsqpProblem<ParamType, Index>::addRampCostTerm(
     std::initializer_list<std::pair<const index_type, value_type>> constrain_vec, value_type offset,
     value_type linear_coeff, value_type quadratic_coeff
-) noexcept -> void {
+) -> void {
     const size_type num_vars{num_variables()}, num_cons{num_constraints()};
     m_objective_matrix.resize(num_vars + 1, num_vars + 1);
     m_objective_matrix.updateCoeff(num_vars, num_vars, quadratic_coeff * 2.0);
@@ -178,7 +176,7 @@ template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 auto OsqpProblem<ParamType, Index>::addConstraintTerm(
     std::initializer_list<std::pair<const index_type, value_type>> constrain_vec,
     value_type lower_bound, value_type upper_bound
-) noexcept -> void {
+) -> void {
     const size_type num_cons{num_constraints()};
     m_constraint_matrix.resize(num_cons + 1, m_constraint_matrix.ncols());
     m_constraint_matrix.updateRow(num_cons, constrain_vec);
@@ -191,7 +189,7 @@ template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 auto OsqpProblem<ParamType, Index>::updateConstraintTerm(
     index_type row, std::initializer_list<std::pair<const index_type, value_type>> constrain_vec,
     value_type lower_bound, value_type upper_bound
-) noexcept -> void {
+) -> void {
     if (static_cast<size_type>(row) >= num_constraints()) [[unlikely]] {
         return;
     }

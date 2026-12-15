@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <format>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -41,12 +42,12 @@ class BoxQpProblem final {
     using size_type = typename param_type::size_type;
     using objective_type = ::basjoo::math::QuadraticMdFunction<param_type>;
 
-    BoxQpProblem() noexcept = default;
-    BoxQpProblem(const BoxQpProblem& other) noexcept = default;
-    auto operator=(const BoxQpProblem& other) noexcept -> BoxQpProblem& = default;
-    BoxQpProblem(BoxQpProblem&& other) noexcept = default;
-    auto operator=(BoxQpProblem&& other) noexcept -> BoxQpProblem& = default;
-    ~BoxQpProblem() noexcept = default;
+    BoxQpProblem() = default;
+    BoxQpProblem(const BoxQpProblem& other) = default;
+    auto operator=(const BoxQpProblem& other) -> BoxQpProblem& = default;
+    BoxQpProblem(BoxQpProblem&& other) = default;
+    auto operator=(BoxQpProblem&& other) -> BoxQpProblem& = default;
+    ~BoxQpProblem() = default;
 
     /**
      * @brief Builds the problem from its objective and the two sides of its box.
@@ -88,7 +89,8 @@ class BoxQpProblem final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto cost(const param_type& x) const noexcept -> value_type {
+    auto cost(const param_type& x) const noexcept(std::is_nothrow_copy_constructible_v<param_type>)
+        -> value_type {
         return m_objective_function.eval(x);
     }
 

@@ -32,12 +32,12 @@ struct OsqpSolver final {
     using value_type = typename param_type::value_type;
     using index_type = Index;
 
-    OsqpSolver() noexcept = delete;
-    OsqpSolver(const OsqpSolver& other) noexcept = delete;
-    auto operator=(const OsqpSolver& other) noexcept -> OsqpSolver& = delete;
-    OsqpSolver(OsqpSolver&& other) noexcept = delete;
-    auto operator=(OsqpSolver&& other) noexcept -> OsqpSolver& = delete;
-    ~OsqpSolver() noexcept = default;
+    OsqpSolver() = delete;
+    OsqpSolver(const OsqpSolver& other) = delete;
+    auto operator=(const OsqpSolver& other) -> OsqpSolver& = delete;
+    OsqpSolver(OsqpSolver&& other) = delete;
+    auto operator=(OsqpSolver&& other) -> OsqpSolver& = delete;
+    ~OsqpSolver() = default;
 
     [[using gnu: always_inline]]
     explicit OsqpSolver(const Settings<value_type, index_type>& c_settings) noexcept

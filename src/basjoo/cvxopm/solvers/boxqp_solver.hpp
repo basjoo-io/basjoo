@@ -66,12 +66,12 @@ struct BoxQpSolver final {
     static constexpr index_type kMaxIterReached{7};
     static constexpr index_type kNonConvex{9};
 
-    BoxQpSolver() noexcept = delete;
-    BoxQpSolver(const BoxQpSolver& other) noexcept = delete;
-    auto operator=(const BoxQpSolver& other) noexcept -> BoxQpSolver& = delete;
-    BoxQpSolver(BoxQpSolver&& other) noexcept = delete;
-    auto operator=(BoxQpSolver&& other) noexcept -> BoxQpSolver& = delete;
-    ~BoxQpSolver() noexcept = default;
+    BoxQpSolver() = delete;
+    BoxQpSolver(const BoxQpSolver& other) = delete;
+    auto operator=(const BoxQpSolver& other) -> BoxQpSolver& = delete;
+    BoxQpSolver(BoxQpSolver&& other) = delete;
+    auto operator=(BoxQpSolver&& other) -> BoxQpSolver& = delete;
+    ~BoxQpSolver() = default;
 
     [[using gnu: always_inline]]
     explicit BoxQpSolver(const Settings<value_type, index_type>& c_settings) noexcept

@@ -35,12 +35,12 @@ struct AmoebaSolver final {
     using vertex_node_type = typename detail::Amoeba<param_type>::VertexNode;
     using size_type = std::size_t;
 
-    AmoebaSolver() noexcept = delete;
-    AmoebaSolver(const AmoebaSolver& other) noexcept = delete;
-    auto operator=(const AmoebaSolver& other) noexcept -> AmoebaSolver& = delete;
-    AmoebaSolver(AmoebaSolver&& other) noexcept = delete;
-    auto operator=(AmoebaSolver&& other) noexcept -> AmoebaSolver& = delete;
-    ~AmoebaSolver() noexcept = default;
+    AmoebaSolver() = delete;
+    AmoebaSolver(const AmoebaSolver& other) = delete;
+    auto operator=(const AmoebaSolver& other) -> AmoebaSolver& = delete;
+    AmoebaSolver(AmoebaSolver&& other) = delete;
+    auto operator=(AmoebaSolver&& other) -> AmoebaSolver& = delete;
+    ~AmoebaSolver() = default;
 
     [[using gnu: always_inline]]
     explicit AmoebaSolver(const Settings<value_type, index_type>& c_settings) noexcept

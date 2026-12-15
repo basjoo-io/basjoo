@@ -35,12 +35,12 @@ struct BfgsSolver final {
     using index_type = Index;
     using size_type = std::size_t;
 
-    BfgsSolver() noexcept = delete;
-    BfgsSolver(const BfgsSolver& other) noexcept = delete;
-    auto operator=(const BfgsSolver& other) noexcept -> BfgsSolver& = delete;
-    BfgsSolver(BfgsSolver&& other) noexcept = delete;
-    auto operator=(BfgsSolver&& other) noexcept -> BfgsSolver& = delete;
-    ~BfgsSolver() noexcept = default;
+    BfgsSolver() = delete;
+    BfgsSolver(const BfgsSolver& other) = delete;
+    auto operator=(const BfgsSolver& other) -> BfgsSolver& = delete;
+    BfgsSolver(BfgsSolver&& other) = delete;
+    auto operator=(BfgsSolver&& other) -> BfgsSolver& = delete;
+    ~BfgsSolver() = default;
 
     [[using gnu: always_inline]]
     explicit BfgsSolver(const Settings<value_type, index_type>& c_settings) noexcept

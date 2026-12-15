@@ -13,6 +13,7 @@
 #pragma once
 
 #include <concepts>
+#include <type_traits>
 
 #include "zpp_bits.h"
 
@@ -29,18 +30,19 @@ class DenseProblem final {
     using index_type = Index;
     using size_type = typename param_type::size_type;
 
-    DenseProblem() noexcept = default;
-    DenseProblem(const DenseProblem& other) noexcept = default;
-    auto operator=(const DenseProblem& other) noexcept -> DenseProblem& = default;
-    DenseProblem(DenseProblem&& other) noexcept = default;
-    auto operator=(DenseProblem&& other) noexcept -> DenseProblem& = default;
-    ~DenseProblem() noexcept = default;
+    DenseProblem() = default;
+    DenseProblem(const DenseProblem& other) = default;
+    auto operator=(const DenseProblem& other) -> DenseProblem& = default;
+    DenseProblem(DenseProblem&& other) = default;
+    auto operator=(DenseProblem&& other) -> DenseProblem& = default;
+    ~DenseProblem() = default;
 
     explicit DenseProblem(::basjoo::math::MdFunctionProxy<param_type> objective_function) noexcept
         : m_objective_function{std::move(objective_function)} {}
 
     [[using gnu: pure, always_inline]]
-    auto cost(const param_type& x) const noexcept -> value_type {
+    auto cost(const param_type& x) const noexcept(std::is_nothrow_copy_constructible_v<param_type>)
+        -> value_type {
         return m_objective_function->eval(x);
     }
 

@@ -12,6 +12,9 @@
 
 #include "basjoo/cvxopm/problems/osqp_problem.hpp"
 
+#include <cstddef>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "zpp_bits.h"
@@ -35,14 +38,13 @@ namespace basjoo::cvxopm {
  */
 class OsqpProblemTestFixture {
   public:
-    OsqpProblemTestFixture(const OsqpProblemTestFixture& other) noexcept = delete;
-    auto operator=(const OsqpProblemTestFixture& other) noexcept
-        -> OsqpProblemTestFixture& = delete;
-    OsqpProblemTestFixture(OsqpProblemTestFixture&& other) noexcept = delete;
-    auto operator=(OsqpProblemTestFixture&& other) noexcept -> OsqpProblemTestFixture& = delete;
-    ~OsqpProblemTestFixture() noexcept = default;
+    OsqpProblemTestFixture(const OsqpProblemTestFixture& other) = delete;
+    auto operator=(const OsqpProblemTestFixture& other) -> OsqpProblemTestFixture& = delete;
+    OsqpProblemTestFixture(OsqpProblemTestFixture&& other) = delete;
+    auto operator=(OsqpProblemTestFixture&& other) -> OsqpProblemTestFixture& = delete;
+    ~OsqpProblemTestFixture() = default;
 
-    OsqpProblemTestFixture() noexcept : osqp_problem(2, 3) {
+    OsqpProblemTestFixture() : osqp_problem(2, 3) {
         osqp_problem.addQuadCostTerm(0, 0, 2.0);
         osqp_problem.addQuadCostTerm(1, 1, 1.0);
         osqp_problem.addQuadCostTerm(0, 1, 1.0);
@@ -108,5 +110,20 @@ TEST_CASE_FIXTURE(OsqpProblemTestFixture, "Serialization") {
         other_problem.cost(state_vec), doctest::Approx(exact_cost).epsilon(::basjoo::math::kEpsilon)
     );
 }
+
+namespace {
+
+using Problem = OsqpProblem<::basjoo::math::pmr::Vector<double>, int>;
+
+// Building the problem, or writing a quadratic term or a constraint row, allocates; a linear term
+// and the queries do not.
+static_assert(!std::is_nothrow_constructible_v<Problem, std::size_t, std::size_t>);
+static_assert(!noexcept(std::declval<Problem&>().addQuadCostTerm(0, 0, 1.0)));
+static_assert(!noexcept(std::declval<Problem&>().updateConstraintTerm(0, {}, 0.0, 1.0)));
+static_assert(noexcept(std::declval<Problem&>().addLinCostTerm(0, 1.0)));
+static_assert(noexcept(std::declval<const Problem&>()
+                           .cost(std::declval<const ::basjoo::math::pmr::Vector<double>&>())));
+
+} // namespace
 
 } // namespace basjoo::cvxopm

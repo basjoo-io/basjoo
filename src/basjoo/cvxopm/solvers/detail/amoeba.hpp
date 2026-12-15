@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <memory_resource>
 #include <span>
+#include <type_traits>
 
 #include "basjoo/common/array.hpp"
 #include "basjoo/math/concepts.hpp"
@@ -49,12 +50,12 @@ class Amoeba final {
         kExtent == std::dynamic_extent ? std::dynamic_extent : kExtent + 1
     };
 
-    Amoeba() noexcept = delete;
-    Amoeba(const Amoeba& other) noexcept = delete;
-    auto operator=(const Amoeba& other) noexcept -> Amoeba& = delete;
-    Amoeba(Amoeba&& other) noexcept = delete;
-    auto operator=(Amoeba&& other) noexcept -> Amoeba& = delete;
-    ~Amoeba() noexcept = default;
+    Amoeba() = delete;
+    Amoeba(const Amoeba& other) = delete;
+    auto operator=(const Amoeba& other) -> Amoeba& = delete;
+    Amoeba(Amoeba&& other) = delete;
+    auto operator=(Amoeba&& other) -> Amoeba& = delete;
+    ~Amoeba() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -70,15 +71,18 @@ class Amoeba final {
     explicit Amoeba(
         const ::basjoo::math::MdFunctionProxy<param_type>& objective_function, const param_type& x0,
         scalar_type step = 1.0, const allocator_type& alloc = {}
-    ) noexcept
+    ) noexcept(std::is_nothrow_copy_constructible_v<param_type>)
         : m_objective_function(objective_function),
           m_vertex_nodes(
               ::basjoo::common::createArray<VertexNode, kNumVertices>(
                   static_cast<size_type>(x0.extent(0)) + 1, {}, alloc
               )
           ),
-          m_vertices_sum(static_cast<size_type>(x0.extent(0)), 0.0, alloc.resource()) {
+          m_vertices_sum(alloc.resource()) {
         const auto num_dims{static_cast<size_type>(x0.extent(0))};
+        if constexpr (kExtent == std::dynamic_extent) {
+            m_vertices_sum.resize(num_dims);
+        }
         m_vertex_nodes[0] = VertexNode{objective_function->eval(x0), x0};
         for (size_type i{0}; i < num_dims; ++i) {
             param_type vertex{x0};
@@ -93,7 +97,8 @@ class Amoeba final {
     }
 
     [[using gnu: flatten, leaf]]
-    auto contract(scalar_type ratio) noexcept -> void {
+    auto contract(scalar_type ratio) noexcept(std::is_nothrow_copy_constructible_v<param_type>)
+        -> void {
         for (auto it = std::next(m_vertex_nodes.begin()); it != m_vertex_nodes.end(); ++it) {
             std::transform(
                 m_vertex_nodes.cbegin()->x.data(),
@@ -114,7 +119,8 @@ class Amoeba final {
     }
 
     [[using gnu: flatten, leaf]]
-    auto lerpTopVertex(scalar_type ratio) noexcept -> VertexNode {
+    auto lerpTopVertex(scalar_type ratio) noexcept(std::is_nothrow_copy_constructible_v<param_type>)
+        -> VertexNode {
         const scalar_type fac1{
             (static_cast<scalar_type>(1.0) - ratio) /
             static_cast<scalar_type>(m_vertices_sum.extent(0))
@@ -150,7 +156,8 @@ class Amoeba final {
   private:
     // Drops the worst vertex and inserts vertex_node after the vertices with f not above its own.
     [[using gnu: always_inline]]
-    auto update(VertexNode vertex_node) noexcept -> void {
+    auto update(VertexNode vertex_node) noexcept(std::is_nothrow_copy_constructible_v<param_type>)
+        -> void {
         m_vertices_sum -= m_vertex_nodes.back().x;
         m_vertices_sum += vertex_node.x;
         const auto last = std::prev(m_vertex_nodes.end());

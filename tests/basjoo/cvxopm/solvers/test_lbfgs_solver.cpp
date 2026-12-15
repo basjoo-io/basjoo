@@ -143,4 +143,18 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(hessinv.get_allocator().resource(), &resource);
 }
 
+// A fixed number of pairs keeps them inline; a dynamic one reserves its buffer up front.
+static_assert(
+    std::is_nothrow_constructible_v<detail::LbfgsHessinv<math::Vec2d, 4>, std::size_t, std::size_t>
+);
+static_assert(
+    !std::is_nothrow_constructible_v<detail::LbfgsHessinv<math::Vec2d>, std::size_t, std::size_t>
+);
+static_assert(
+    noexcept(std::declval<detail::LbfgsHessinv<math::Vec2d, 4>&>()
+                 .update(math::Vec2d{}, math::Vec2d{})) == !BASJOO_CHECK_PARAMS
+);
+static_assert(!noexcept(std::declval<detail::LbfgsHessinv<math::Vector<double>>&>()
+                            .update(math::Vector<double>{}, math::Vector<double>{})));
+
 } // namespace basjoo::cvxopm
