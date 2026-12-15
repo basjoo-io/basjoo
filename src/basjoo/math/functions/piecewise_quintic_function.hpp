@@ -237,6 +237,8 @@ class PiecewiseQuinticFunction final {
             std::swap(bf[0], bf[1]);
         }
 
+        // Two unknowns per knot.
+        constexpr std::size_t kSystemExtent{N == std::dynamic_extent ? std::dynamic_extent : N * 2};
         // The unknowns of knot j are (u_j, v_j) = (M_j - c_j Q_j, Q_j), interleaved, with
         // (M, Q) = (y'', y''''). Row 2i holds the continuity of y''' at knot i, where v_{i+1}
         // cancels, and row 2i + 1 that of y' plus h_{i-1}^2 / 6 times that of y''', where u_{i-1}
@@ -244,8 +246,8 @@ class PiecewiseQuinticFunction final {
         // 7 h_0^2 / 60 when y' is prescribed at the start, so that no leading pivot vanishes (a
         // (1, 4) start would with h_0^2 / 6, a (3, 4) one with 7 h_0^2 / 60). Rows 0, 1 and
         // 2 size - 2, 2 size - 1 are the boundary conditions.
-        using matrix_type =
-            BandMatrix<param_type, size_type, kNumUnknowns, kNumUnknowns, 5, param_allocator_type>;
+        using matrix_type = BandMatrix<
+            param_type, size_type, kSystemExtent, kSystemExtent, 5, param_allocator_type>;
         const size_type size{m_ts.size()};
         const size_type dim{size * 2};
         auto hs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
@@ -258,7 +260,7 @@ class PiecewiseQuinticFunction final {
             size, param_type{0.0}, get_allocator()
         )};
         matrix_type A(dim, dim, get_allocator());
-        auto b{::basjoo::common::createArray<value_type, kNumUnknowns>(
+        auto b{::basjoo::common::createArray<value_type, kSystemExtent>(
             dim, value_type{0.0}, get_allocator()
         )};
 
@@ -479,13 +481,16 @@ class PiecewiseQuinticFunction final {
             );
         }
 #endif
+        // Two unknowns per knot, but none for the last, which repeats the first.
+        constexpr std::size_t kSystemExtent{
+            N == std::dynamic_extent ? std::dynamic_extent : (N - 1) * 2
+        };
         // The unknowns and rows of the non-periodic system, with c_j = h_{j-1}^2 / 6 for every j:
         // the last segment joins knot size - 1 to knot 0, and the bands wrap around. A is filled in
         // by columns: those of knot j hold the rows 2 j - 2 to 2 j + 2 and 2 j - 1 to 2 j + 3, on
         // either side of the knot and at its neighbors.
         using matrix_type = CyclicBandMatrix<
-            param_type, size_type, kNumPeriodicUnknowns, kNumPeriodicUnknowns, 5,
-            param_allocator_type>;
+            param_type, size_type, kSystemExtent, kSystemExtent, 5, param_allocator_type>;
         const size_type size{m_ts.size() - 1};
         const size_type dim{size * 2};
         auto hs{::basjoo::common::createArray<param_type, kNumSegments, param_allocator_type>(
@@ -496,7 +501,7 @@ class PiecewiseQuinticFunction final {
             size, {}, get_allocator()
         )};
         matrix_type A(dim, dim, get_allocator());
-        auto b{::basjoo::common::createArray<value_type, kNumPeriodicUnknowns>(
+        auto b{::basjoo::common::createArray<value_type, kSystemExtent>(
             dim, value_type{0.0}, get_allocator()
         )};
 
@@ -804,13 +809,6 @@ class PiecewiseQuinticFunction final {
     // The segments between the knots.
     static constexpr std::size_t kNumSegments{
         N == std::dynamic_extent ? std::dynamic_extent : N - 1
-    };
-    // Two unknowns per knot; the periodic system leaves out the last knot, which repeats the first.
-    static constexpr std::size_t kNumUnknowns{
-        N == std::dynamic_extent ? std::dynamic_extent : N * 2
-    };
-    static constexpr std::size_t kNumPeriodicUnknowns{
-        N == std::dynamic_extent ? std::dynamic_extent : (N - 1) * 2
     };
 
     [[using gnu: pure, flatten, leaf, hot]]
