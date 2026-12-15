@@ -29,6 +29,8 @@ namespace basjoo::math {
 
 namespace detail {
 
+namespace function {
+
 // NOLINTBEGIN(modernize-use-trailing-return-type)
 
 PRO_DEF_MEM_DISPATCH(c_eval, eval);
@@ -39,17 +41,19 @@ PRO_DEF_MEM_DISPATCH(c_maxT, maxT);
 
 // NOLINTEND(modernize-use-trailing-return-type)
 
+} // namespace function
+
 // clang-format off
 
 template <::basjoo::math::GeneralArithmetic T>
 class FunctionFacade final : public pro::skills::rtti<typename pro::facade_builder
     ::support_copy<pro::constraint_level::nontrivial>
     ::template add_convention<pro::operator_dispatch<"()">, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
-    ::template add_convention<c_eval, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
-    ::template add_convention<c_derivative, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
-    ::template add_convention<c_integral, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>, ::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
-    ::template add_convention<c_minT, auto() const noexcept -> ::basjoo::math::detail::DenseDegenerateTraitT<T>>
-    ::template add_convention<c_maxT, auto() const noexcept -> ::basjoo::math::detail::DenseDegenerateTraitT<T>>
+    ::template add_convention<function::c_eval, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
+    ::template add_convention<function::c_derivative, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
+    ::template add_convention<function::c_integral, auto(::basjoo::math::detail::DenseDegenerateTraitT<T>, ::basjoo::math::detail::DenseDegenerateTraitT<T>) const noexcept -> T>
+    ::template add_convention<function::c_minT, auto() const noexcept -> ::basjoo::math::detail::DenseDegenerateTraitT<T>>
+    ::template add_convention<function::c_maxT, auto() const noexcept -> ::basjoo::math::detail::DenseDegenerateTraitT<T>>
     >::build {};
 
 // clang-format on

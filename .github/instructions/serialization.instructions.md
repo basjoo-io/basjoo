@@ -16,6 +16,7 @@ paths:
 Reference: `src/basjoo/math/curves/curve_proxy.hpp`.
 
 - Enable RTTI with `pro::skills::rtti<typename pro::facade_builder::...>::build`; the `typename` is required.
+- Put the `PRO_DEF_MEM_DISPATCH` dispatches in `detail::<proxy>` (`detail::curve`), so that proxy headers can share a translation unit.
 - Reach `proxy_typeid`/`proxy_cast` only through `*self`. `proxy_cast<T>(...)` returns `T*`, so pass `T`.
 - List the concrete types in the proxy's header, tagged by `enum class ...Tag : std::uint8_t` (`UPPER_SNAKE_CASE`, no `k`). Declaration order is the wire format: append only, never reorder.
 - Write two ADL `serialize` overloads, `const&` (output) and `&` (both directions via `if constexpr` on `archive_type::kind()`), duplicating the output logic instead of sharing a helper.

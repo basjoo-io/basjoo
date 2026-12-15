@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <type_traits>
 #include <utility>
 
 #include "zpp_bits.h"
@@ -35,12 +36,12 @@ class LinearMdFunction final {
     using size_type = typename param_type::size_type;
     using allocator_type = typename param_type::allocator_type;
 
-    LinearMdFunction() noexcept = default;
-    LinearMdFunction(const LinearMdFunction& other) noexcept = default;
-    auto operator=(const LinearMdFunction& other) noexcept -> LinearMdFunction& = default;
-    LinearMdFunction(LinearMdFunction&& other) noexcept = default;
-    auto operator=(LinearMdFunction&& other) noexcept -> LinearMdFunction& = default;
-    ~LinearMdFunction() noexcept = default;
+    LinearMdFunction() = default;
+    LinearMdFunction(const LinearMdFunction& other) = default;
+    auto operator=(const LinearMdFunction& other) -> LinearMdFunction& = default;
+    LinearMdFunction(LinearMdFunction&& other) = default;
+    auto operator=(LinearMdFunction&& other) -> LinearMdFunction& = default;
+    ~LinearMdFunction() = default;
 
     [[using gnu: pure, always_inline]]
     auto get_allocator() const noexcept -> allocator_type {
@@ -52,7 +53,9 @@ class LinearMdFunction final {
         : m_bias{0.0}, m_linear_coeffs(alloc) {}
 
     [[using gnu: always_inline]]
-    explicit LinearMdFunction(size_type num_dims, const allocator_type& alloc = {}) noexcept
+    explicit LinearMdFunction(size_type num_dims, const allocator_type& alloc = {}) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    )
         : m_bias{0.0}, m_linear_coeffs(num_dims, 0.0, alloc) {}
 
     [[using gnu: always_inline]]
@@ -65,29 +68,39 @@ class LinearMdFunction final {
     }
 
     [[using gnu: always_inline]]
-    auto resize(size_type num_dims) noexcept -> void {
+    auto resize(size_type num_dims) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    ) -> void {
         m_linear_coeffs.resize(num_dims);
         return;
     }
 
     [[using gnu: always_inline]]
-    auto resize(size_type num_dims, const_reference value) noexcept -> void {
-        m_linear_coeffs.resize(num_dims, value);
+    auto assign(size_type num_dims, const_reference value) noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
+    ) -> void {
+        m_linear_coeffs.assign(num_dims, value);
         return;
     }
 
     [[using gnu: pure, always_inline]]
-    auto operator()(const param_type& x) const noexcept -> value_type {
+    auto operator()(const param_type& x) const noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> || !BASJOO_CHECK_PARAMS
+    ) -> value_type {
         return eval(x);
     }
 
     [[using gnu: pure, always_inline]]
-    auto eval(const param_type& x) const noexcept -> value_type {
+    auto eval(const param_type& x) const noexcept(
+        std::is_nothrow_copy_constructible_v<param_type> || !BASJOO_CHECK_PARAMS
+    ) -> value_type {
         return x.dot(m_linear_coeffs) + m_bias;
     }
 
     [[using gnu: pure, always_inline]]
-    auto gradient([[maybe_unused]] const param_type& x) const noexcept -> param_type {
+    auto gradient(
+        [[maybe_unused]] const param_type& x
+    ) const noexcept(std::is_nothrow_copy_constructible_v<param_type>) -> param_type {
         return m_linear_coeffs;
     }
 
@@ -98,7 +111,9 @@ class LinearMdFunction final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto has_extrema(const param_type& x, value_type tol = 1E-8) const noexcept -> bool {
+    auto has_extrema(
+        const param_type& x, value_type tol = 1E-8
+    ) const noexcept(std::is_nothrow_copy_constructible_v<param_type>) -> bool {
         const value_type rf{
             static_cast<value_type>(1.0) / std::max(std::abs(eval(x)), static_cast<value_type>(1.0))
         };

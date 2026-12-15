@@ -12,6 +12,8 @@
 
 #include "basjoo/math/mdfunctions/rosenbrock_function.hpp"
 
+#include <utility>
+
 #include "cxxopts.hpp"
 #include "matplot/matplot.h"
 #include "zpp_bits.h"
@@ -109,6 +111,12 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(rosenbrock_function.a, other_rosenbrock_function.a);
     CHECK_EQ(rosenbrock_function.b, other_rosenbrock_function.b);
 }
+
+// The gradient is a new vector: only a fixed size builds it without allocating.
+static_assert(noexcept(std::declval<const RosenbrockFunction<Vec2d>&>().gradient(Vec2d{})));
+static_assert(
+    !noexcept(std::declval<const RosenbrockFunction<Vector<double>>&>().gradient(Vector<double>{}))
+);
 
 } // namespace basjoo::math
 

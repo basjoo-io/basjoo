@@ -12,6 +12,9 @@
 
 #include "basjoo/math/mdfunctions/linear_mdfunction.hpp"
 
+#include <type_traits>
+#include <utility>
+
 #include "zpp_bits.h"
 
 #include "basjoo/math/dense/vector.hpp"
@@ -97,6 +100,34 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(linear_mdfunction.bias(), other_Linear_mdfunction.bias());
     for (std::size_t i{0}; i < 5; ++i) {
         CHECK_EQ(linear_mdfunction.linearCoeff(i), other_Linear_mdfunction.linearCoeff(i));
+    }
+}
+
+// A fixed size neither allocates nor checks more than the size; a dynamic one allocates.
+TEST_CASE_TEMPLATE(
+    "resize and assign take a number of dimensions", T, Vec2d, Vector<double, std::size_t, 5>,
+    Vector<double, std::size_t, std::dynamic_extent>
+) {
+    constexpr bool kFixed{T::rank_dynamic() == 0};
+    constexpr std::size_t kNumDims{kFixed ? T::static_extent(0) : 4};
+    static_assert(
+        noexcept(std::declval<LinearMdFunction<T>&>().resize(kNumDims)) ==
+        (kFixed && !BASJOO_CHECK_PARAMS)
+    );
+    static_assert(
+        noexcept(std::declval<LinearMdFunction<T>&>().assign(kNumDims, 1.0)) ==
+        (kFixed && !BASJOO_CHECK_PARAMS)
+    );
+    static_assert(noexcept(std::declval<const LinearMdFunction<T>&>().gradient(T{})) == kFixed);
+    static_assert(std::is_nothrow_copy_constructible_v<LinearMdFunction<T>> == kFixed);
+
+    LinearMdFunction<T> mdfunction;
+    mdfunction.resize(kNumDims);
+    CHECK_EQ(mdfunction.ndims(), kNumDims);
+    mdfunction.assign(kNumDims, 2.5);
+    CHECK_EQ(mdfunction.ndims(), kNumDims);
+    for (std::size_t i{0}; i < kNumDims; ++i) {
+        CHECK_EQ(mdfunction.linearCoeff(i), 2.5);
     }
 }
 

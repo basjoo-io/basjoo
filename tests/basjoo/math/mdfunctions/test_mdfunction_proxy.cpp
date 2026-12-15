@@ -12,16 +12,20 @@
 
 #include "basjoo/math/mdfunctions/mdfunction_proxy.hpp"
 
+#include <utility>
 #include <vector>
 
 #include "zpp_bits.h"
 
+#include "basjoo/math/curves/curve_proxy.hpp"
 #include "basjoo/math/dense/detail/dense_generate_trait.hpp"
 #include "basjoo/math/dense/matrix.hpp"
 #include "basjoo/math/dense/vector.hpp"
+#include "basjoo/math/functions/function_proxy.hpp"
 #include "basjoo/math/mdfunctions/linear_mdfunction.hpp"
 #include "basjoo/math/mdfunctions/quadratic_mdfunction.hpp"
 #include "basjoo/math/mdfunctions/rosenbrock_function.hpp"
+#include "basjoo/math/sparse/sparse_matrix_proxy.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
@@ -137,5 +141,13 @@ TEST_CASE("SerializationTest") {
         CHECK(other_mdfunction->gradient(x).identicalTo(mdfunction->gradient(x), 1E-12));
     }
 }
+
+// The conventions are as noexcept as the weakest of the proxied types: QuadraticMdFunction
+// allocates for a dynamic size. The other proxy headers share this translation unit.
+static_assert(noexcept(std::declval<const MdFunctionProxy<Vec2d>&>()->eval(Vec2d{})));
+static_assert(
+    !noexcept(std::declval<const MdFunctionProxy<Vector<double>>&>()->eval(Vector<double>{}))
+);
+static_assert(noexcept(std::declval<const MdFunctionProxy<Vector<double>>&>()->ndims()));
 
 } // namespace basjoo::math

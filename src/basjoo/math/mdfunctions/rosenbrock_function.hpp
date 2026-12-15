@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <type_traits>
 
 #include "zpp_bits.h"
 
@@ -56,7 +57,9 @@ struct RosenbrockFunction final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto gradient([[maybe_unused]] const param_type& x) const noexcept -> param_type {
+    auto gradient(
+        [[maybe_unused]] const param_type& x
+    ) const noexcept(std::is_nothrow_copy_constructible_v<param_type>) -> param_type {
         param_type g{x};
         g[0] = 2.0 * (x[0] - a) + 4.0 * b * x[0] * (x[0] * x[0] - x[1]);
         g[1] = 2.0 * b * (x[1] - x[0] * x[0]);
@@ -76,7 +79,9 @@ struct RosenbrockFunction final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto has_extrema(const param_type& x, value_type tol = 1E-8) const noexcept -> bool {
+    auto has_extrema(
+        const param_type& x, value_type tol = 1E-8
+    ) const noexcept(std::is_nothrow_copy_constructible_v<param_type>) -> bool {
         const value_type rf{
             static_cast<value_type>(1.0) / std::max(std::abs(eval(x)), static_cast<value_type>(1.0))
         };

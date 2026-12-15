@@ -33,6 +33,8 @@ namespace basjoo::math {
 
 namespace detail {
 
+namespace curve {
+
 // NOLINTBEGIN(modernize-use-trailing-return-type)
 
 PRO_DEF_MEM_DISPATCH(c_eval, eval);
@@ -51,6 +53,8 @@ PRO_DEF_MEM_DISPATCH(c_anchorPoints, anchorPoints);
 
 // NOLINTEND(modernize-use-trailing-return-type)
 
+} // namespace curve
+
 template <typename T>
 class CurveFacade final {
     static_assert(false, "::basjoo::math::CurveFacade is not implemented for this type argument!");
@@ -68,24 +72,24 @@ class CurveFacade<T> final : public pro::skills::rtti<typename pro::facade_build
         auto(typename T::value_type, typename T::value_type) const noexcept -> T
     >
     ::template add_convention<
-        c_eval,
+        curve::c_eval,
         auto(typename T::value_type) const noexcept -> T,
         auto(typename T::value_type, typename T::value_type) const noexcept -> T
     >
-    ::template add_convention<c_tangent, auto(typename T::value_type) const noexcept -> T>
-    ::template add_convention<c_normal, auto(typename T::value_type) const noexcept -> T>
-    ::template add_convention<c_curvature, auto(typename T::value_type) const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_tangent, auto(typename T::value_type) const noexcept -> T>
+    ::template add_convention<curve::c_normal, auto(typename T::value_type) const noexcept -> T>
+    ::template add_convention<curve::c_curvature, auto(typename T::value_type) const noexcept -> typename T::value_type>
     ::template add_convention<
-        c_inverse,
+        curve::c_inverse,
         auto(T) const noexcept -> std::pair<typename T::value_type, typename T::value_type>,
         auto(T, typename T::value_type, typename T::value_type) const noexcept -> std::pair<typename T::value_type, typename T::value_type>
     >
-    ::template add_convention<c_minS, auto() const noexcept -> typename T::value_type>
-    ::template add_convention<c_maxS, auto() const noexcept -> typename T::value_type>
-    ::template add_convention<c_front, auto() const noexcept -> T>
-    ::template add_convention<c_back, auto() const noexcept -> T>
-    ::template add_convention<c_arcLengths, auto() const noexcept -> std::span<const typename T::value_type>>
-    ::template add_convention<c_anchorPoints, auto() const noexcept -> std::span<const T>>
+    ::template add_convention<curve::c_minS, auto() const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_maxS, auto() const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_front, auto() const noexcept -> T>
+    ::template add_convention<curve::c_back, auto() const noexcept -> T>
+    ::template add_convention<curve::c_arcLengths, auto() const noexcept -> std::span<const typename T::value_type>>
+    ::template add_convention<curve::c_anchorPoints, auto() const noexcept -> std::span<const T>>
     >::build {};
 
 template <Vec3Arithmetic T>
@@ -98,26 +102,26 @@ class CurveFacade<T> final : public pro::skills::rtti<typename pro::facade_build
         auto(typename T::value_type, typename T::value_type, typename T::value_type) const noexcept -> T
     >
     ::template add_convention<
-        c_eval,
+        curve::c_eval,
         auto(typename T::value_type) const noexcept -> T,
         auto(typename T::value_type, typename T::value_type, typename T::value_type) const noexcept -> T
     >
-    ::template add_convention<c_tangent, auto(typename T::value_type) const noexcept -> T>
-    ::template add_convention<c_normal, auto(typename T::value_type) const noexcept -> T>
-    ::template add_convention<c_binormal, auto(typename T::value_type) const noexcept -> T>
-    ::template add_convention<c_curvature, auto(typename T::value_type) const noexcept -> typename T::value_type>
-    ::template add_convention<c_torsion, auto(typename T::value_type) const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_tangent, auto(typename T::value_type) const noexcept -> T>
+    ::template add_convention<curve::c_normal, auto(typename T::value_type) const noexcept -> T>
+    ::template add_convention<curve::c_binormal, auto(typename T::value_type) const noexcept -> T>
+    ::template add_convention<curve::c_curvature, auto(typename T::value_type) const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_torsion, auto(typename T::value_type) const noexcept -> typename T::value_type>
     ::template add_convention<
-        c_inverse,
+        curve::c_inverse,
         auto(T) const noexcept -> std::tuple<typename T::value_type, typename T::value_type, typename T::value_type>,
         auto(T, typename T::value_type, typename T::value_type) const noexcept -> std::tuple<typename T::value_type, typename T::value_type, typename T::value_type>
     >
-    ::template add_convention<c_minS, auto() const noexcept -> typename T::value_type>
-    ::template add_convention<c_maxS, auto() const noexcept -> typename T::value_type>
-    ::template add_convention<c_front, auto() const noexcept -> T>
-    ::template add_convention<c_back, auto() const noexcept -> T>
-    ::template add_convention<c_arcLengths, auto() const noexcept -> std::span<const typename T::value_type>>
-    ::template add_convention<c_anchorPoints, auto() const noexcept -> std::span<const T>>
+    ::template add_convention<curve::c_minS, auto() const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_maxS, auto() const noexcept -> typename T::value_type>
+    ::template add_convention<curve::c_front, auto() const noexcept -> T>
+    ::template add_convention<curve::c_back, auto() const noexcept -> T>
+    ::template add_convention<curve::c_arcLengths, auto() const noexcept -> std::span<const typename T::value_type>>
+    ::template add_convention<curve::c_anchorPoints, auto() const noexcept -> std::span<const T>>
     >::build {};
 
 // clang-format on

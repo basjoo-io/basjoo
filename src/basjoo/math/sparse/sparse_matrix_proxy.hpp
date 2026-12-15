@@ -33,6 +33,8 @@ namespace basjoo::math {
 
 namespace detail {
 
+namespace sparse_matrix {
+
 // NOLINTBEGIN(modernize-use-trailing-return-type)
 
 PRO_DEF_MEM_DISPATCH(c_nrows, nrows);
@@ -47,20 +49,22 @@ PRO_DEF_MEM_DISPATCH(m_updateCoeff, updateCoeff);
 
 // NOLINTEND(modernize-use-trailing-return-type)
 
+} // namespace sparse_matrix
+
 // clang-format off
 
 template <::basjoo::math::ScalarArithmetic Scalar, std::integral Index>
 class SparseMatrixFacade final : public pro::skills::rtti<typename pro::facade_builder
     ::support_copy<pro::constraint_level::nontrivial>
-    ::add_convention<c_nrows, auto() const noexcept -> std::size_t>
-    ::add_convention<c_ncols, auto() const noexcept -> std::size_t>
-    ::add_convention<c_nnzs, auto() const noexcept -> std::size_t>
-    ::add_convention<m_resize, auto(std::size_t, std::size_t) -> void>
-    ::add_convention<m_reserve, auto(std::size_t) -> void>
-    ::add_convention<m_clear, auto() -> void>
-    ::add_convention<m_compress, auto() -> void>
-    ::template add_convention<c_coeff, auto(Index, Index) const noexcept -> Scalar>
-    ::template add_convention<m_updateCoeff, auto(Index, Index, const Scalar&) -> void>
+    ::add_convention<sparse_matrix::c_nrows, auto() const noexcept -> std::size_t>
+    ::add_convention<sparse_matrix::c_ncols, auto() const noexcept -> std::size_t>
+    ::add_convention<sparse_matrix::c_nnzs, auto() const noexcept -> std::size_t>
+    ::add_convention<sparse_matrix::m_resize, auto(std::size_t, std::size_t) -> void>
+    ::add_convention<sparse_matrix::m_reserve, auto(std::size_t) -> void>
+    ::add_convention<sparse_matrix::m_clear, auto() -> void>
+    ::add_convention<sparse_matrix::m_compress, auto() -> void>
+    ::template add_convention<sparse_matrix::c_coeff, auto(Index, Index) const noexcept -> Scalar>
+    ::template add_convention<sparse_matrix::m_updateCoeff, auto(Index, Index, const Scalar&) -> void>
     ::template add_convention<pro::operator_dispatch<"[]">, auto(Index, Index) const noexcept -> Scalar>
     >::build {};
 
