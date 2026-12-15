@@ -103,7 +103,7 @@ class PiecewiseLinearFunction final {
         if (m_ts.size() < 2 || m_ys.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
-                    "Invalid arguments detected! sizes of ts, ys must be greater than 2: ts.size() "
+                    "Invalid arguments detected! sizes of ts, ys must be at least 2: ts.size() "
                     "= {0:d} while ys.size() = {1:d}.",
                     m_ts.size(), m_ys.size()
                 )

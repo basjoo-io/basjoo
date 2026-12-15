@@ -113,7 +113,7 @@ class PiecewiseQuinticCurve final {
         if (anchor_points.size() < 2) [[unlikely]] {
             throw std::invalid_argument(
                 std::format(
-                    "Invalid arguments detected! sizes of anchor_points must be greater than 2: "
+                    "Invalid arguments detected! size of anchor_points must be at least 2: "
                     "anchor_points.size() = {0:d}",
                     anchor_points.size()
                 )
