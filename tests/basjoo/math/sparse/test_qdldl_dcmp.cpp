@@ -18,14 +18,14 @@
 #include <stdexcept>
 #include <vector>
 
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
-
 #include "basjoo/math/dense/mat33.hpp"
 #include "basjoo/math/dense/matrix.hpp"
 #include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/sparse/csc_matrix.hpp"
+
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "doctest/doctest.h"
 
 namespace basjoo::math {
 

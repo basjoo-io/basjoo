@@ -19,14 +19,14 @@
 #include <utility>
 #include <vector>
 
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest/doctest.h"
-
 #include "basjoo/math/dense/detail/dense_degenerate_trait.hpp"
 #include "basjoo/math/dense/matrix.hpp"
 #include "basjoo/math/dense/vec2.hpp"
 #include "basjoo/math/dense/vector.hpp"
 #include "basjoo/math/type_traits.hpp"
+
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include "doctest/doctest.h"
 
 namespace {
 
