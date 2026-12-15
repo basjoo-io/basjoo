@@ -67,6 +67,19 @@ static_assert(
     noexcept(std::declval<BandMatrix<double, int, 6, 5, 3>&>().resize(6, 5)) == !BASJOO_CHECK_PARAMS
 );
 static_assert(!noexcept(std::declval<BandMatrix<double, int>&>().resize(6, 5)));
+// So do the constructors from sizes, which allocate nothing for a fixed shape.
+static_assert(
+    std::is_nothrow_constructible_v<BandMatrix<double, int, 6, 5, 3>, std::size_t, std::size_t> ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    std::is_nothrow_constructible_v<
+        BandMatrix<double, int, 6, 5, 3>, std::size_t, std::size_t, std::size_t> ==
+    !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    !std::is_nothrow_constructible_v<BandMatrix<double, int>, std::size_t, std::size_t, std::size_t>
+);
 static_assert(
     noexcept(std::declval<BandMatrix<double, int>&>().updateCoeff(0, 0, 1.0)) ==
     !BASJOO_CHECK_PARAMS

@@ -91,14 +91,16 @@ class BandMatrix final {
           ) {}
 
     // Every element zero.
-    explicit BandMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {})
+    explicit BandMatrix(
+        size_type nrows, size_type ncols, const allocator_type& alloc = {}
+    ) noexcept(NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS)
         requires(NBands != std::dynamic_extent)
         : BandMatrix(nrows, ncols, NBands, alloc) {}
 
     // Every element zero. nbands is odd, and each size equals the fixed one, if there is one.
     explicit BandMatrix(
         size_type nrows, size_type ncols, size_type nbands, const allocator_type& alloc = {}
-    )
+    ) noexcept(NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS)
         : m_mapping{extents_type{
               NRows == std::dynamic_extent ? nrows : NRows,
               NCols == std::dynamic_extent ? ncols : NCols

@@ -83,7 +83,9 @@ class CyclicBandMatrix final {
           ) {}
 
     // Every element zero.
-    explicit CyclicBandMatrix(size_type nrows, size_type ncols, const allocator_type& alloc = {})
+    explicit CyclicBandMatrix(
+        size_type nrows, size_type ncols, const allocator_type& alloc = {}
+    ) noexcept(NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS)
         requires(NBands != std::dynamic_extent)
         : CyclicBandMatrix(nrows, ncols, NBands, alloc) {}
 
@@ -91,7 +93,7 @@ class CyclicBandMatrix final {
     // equals the fixed one, if there is one.
     explicit CyclicBandMatrix(
         size_type nrows, size_type ncols, size_type nbands, const allocator_type& alloc = {}
-    )
+    ) noexcept(NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS)
         : m_mapping{extents_type{
               NRows == std::dynamic_extent ? nrows : NRows,
               NCols == std::dynamic_extent ? ncols : NCols
