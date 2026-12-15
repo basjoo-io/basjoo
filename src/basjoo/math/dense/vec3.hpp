@@ -218,7 +218,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     [[using gnu: always_inline]]
     constexpr auto resize([[maybe_unused]] size_type count) noexcept(!BASJOO_CHECK_PARAMS) -> void {
 #if BASJOO_CHECK_PARAMS == 1
-        if (count != size()) [[unlikely]] {
+        if (count != static_cast<size_type>(extent(0))) [[unlikely]] {
             throw std::invalid_argument("Vector::resize: size mismatches");
         }
 #endif
@@ -230,7 +230,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
         !BASJOO_CHECK_PARAMS
     ) -> void {
 #if BASJOO_CHECK_PARAMS == 1
-        if (count != size()) [[unlikely]] {
+        if (count != static_cast<size_type>(extent(0))) [[unlikely]] {
             throw std::invalid_argument("Vector::assign: size mismatch");
         }
 #endif
