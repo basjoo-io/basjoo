@@ -49,6 +49,21 @@ constexpr std::array<double, kNRows> kImagValues{941.3074,  219.3982,  -898.9647
                                                  575.2414,  219.9055,  -736.2512, -789.8754,
                                                  -511.0101, -449.6304, 651.3532,  -448.5029};
 
+// Makes resource the default memory resource for the guard's lifetime.
+class DefaultResourceGuard final {
+  public:
+    explicit DefaultResourceGuard(std::pmr::memory_resource* resource) noexcept
+        : m_previous{std::pmr::set_default_resource(resource)} {}
+    DefaultResourceGuard(const DefaultResourceGuard&) = delete;
+    auto operator=(const DefaultResourceGuard&) -> DefaultResourceGuard& = delete;
+    DefaultResourceGuard(DefaultResourceGuard&&) = delete;
+    auto operator=(DefaultResourceGuard&&) -> DefaultResourceGuard& = delete;
+    ~DefaultResourceGuard() noexcept { std::pmr::set_default_resource(m_previous); }
+
+  private:
+    std::pmr::memory_resource* m_previous;
+};
+
 } // namespace
 
 namespace basjoo::math {
@@ -575,9 +590,11 @@ TEST_CASE_TEMPLATE("euclideanSqrTo and euclideanTo are the squared and plain dis
         }
     }
 
-    // The difference of two dynamic vectors allocates.
-    static_assert(noexcept(a.euclideanSqrTo(b)) == (T::rank_dynamic() == 0));
-    static_assert(noexcept(a.euclideanTo(b)) == (T::rank_dynamic() == 0));
+    // No size allocates, and only a dynamic one is checked.
+    static_assert(
+        noexcept(a.euclideanSqrTo(b)) == (!BASJOO_CHECK_PARAMS || T::rank_dynamic() == 0)
+    );
+    static_assert(noexcept(a.euclideanTo(b)) == (!BASJOO_CHECK_PARAMS || T::rank_dynamic() == 0));
     CHECK_EQ(a.euclideanSqrTo(b), doctest::Approx(expected).epsilon(1E-6));
     CHECK_EQ(a.euclideanTo(b), doctest::Approx(std::sqrt(expected)).epsilon(1E-6));
     CHECK_EQ(a.euclideanSqrTo(b), b.euclideanSqrTo(a));
@@ -588,6 +605,21 @@ TEST_CASE_TEMPLATE("euclideanSqrTo and euclideanTo are the squared and plain dis
         CHECK_THROWS_AS(a.euclideanTo(T(kNRows - 1)), std::invalid_argument);
     }
 #endif
+}
+
+TEST_CASE("euclideanSqrTo and euclideanTo of dynamic vectors allocate nothing") {
+    std::pmr::monotonic_buffer_resource resource;
+    const pmr::Vector<double> a({1.0, -2.0, 4.0}, &resource);
+    const pmr::Vector<double> b({-1.0, 1.0, -2.0}, &resource);
+    const pmr::Vector<std::complex<double>> c({{1.0, 2.0}, {-3.0, 0.5}}, &resource);
+    const pmr::Vector<std::complex<double>> d({{4.0, -2.0}, {-3.0, 0.5}}, &resource);
+    // From here on, an allocation off resource throws.
+    const DefaultResourceGuard guard{std::pmr::null_memory_resource()};
+
+    CHECK_EQ(a.euclideanSqrTo(b), doctest::Approx(49.0).epsilon(1E-12));
+    CHECK_EQ(a.euclideanTo(b), doctest::Approx(7.0).epsilon(1E-12));
+    CHECK_EQ(c.euclideanSqrTo(d), doctest::Approx(25.0).epsilon(1E-12));
+    CHECK_EQ(c.euclideanTo(d), doctest::Approx(5.0).epsilon(1E-12));
 }
 
 TEST_CASE("identicalTo is false for vectors of different sizes") {

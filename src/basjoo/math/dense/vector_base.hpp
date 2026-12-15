@@ -307,7 +307,8 @@ class VectorBase : public DenseArithmeticBase {
     [[using gnu: always_inline, hot]]
     constexpr auto euclideanSqrTo(
         this const Self& self, const std::same_as<Self> auto& obj
-    ) noexcept(Self::rank_dynamic() == 0) -> detail::DenseNormTraitT<typename Self::value_type> {
+    ) noexcept(!BASJOO_CHECK_PARAMS || Self::rank_dynamic() == 0)
+        -> detail::DenseNormTraitT<typename Self::value_type> {
 #if BASJOO_CHECK_PARAMS == 1
         // Two fixed-size vectors of one type have one extent: only a dynamic one is checked, so
         // that the call stays noexcept for fixed sizes.
@@ -317,24 +318,44 @@ class VectorBase : public DenseArithmeticBase {
             }
         }
 #endif
-        return (self - obj).euclideanSqr();
+        if constexpr (Self::rank_dynamic() == 0) {
+            return (self - obj).euclideanSqr();
+        } else {
+            // A dynamic difference would allocate. The loop sums the squared differences in the
+            // order euclideanSqr() sums the squares of a vector, without BLAS.
+            using value_type = typename Self::value_type;
+            using size_type = typename Self::size_type;
+            using norm_type = detail::DenseNormTraitT<value_type>;
+
+            const value_type* const p{self.data()};
+            const value_type* const q{obj.data()};
+            const auto n{static_cast<size_type>(self.extent(0))};
+            norm_type sum(0.0);
+            for (size_type k{0}; k < n; ++k) {
+                const value_type d{p[k] - q[k]};
+                if constexpr (ComplexArithmetic<value_type>) {
+                    sum += d.real() * d.real() + d.imag() * d.imag();
+                } else {
+                    sum = static_cast<norm_type>(sum + d * d);
+                }
+            }
+            return sum;
+        }
     }
 
     template <typename Self>
     [[using gnu: always_inline, hot]]
     constexpr auto euclideanTo(this const Self& self, const std::same_as<Self> auto& obj) noexcept(
-        Self::rank_dynamic() == 0
+        !BASJOO_CHECK_PARAMS || Self::rank_dynamic() == 0
     ) -> detail::DenseNormTraitT<typename Self::value_type> {
-#if BASJOO_CHECK_PARAMS == 1
-        // Two fixed-size vectors of one type have one extent: only a dynamic one is checked, so
-        // that the call stays noexcept for fixed sizes.
-        if constexpr (Self::rank_dynamic() != 0) {
-            if (self.extent(0) != obj.extent(0)) [[unlikely]] {
-                throw std::invalid_argument("Vectors must have the same size.");
-            }
+        if constexpr (Self::rank_dynamic() == 0) {
+            return (self - obj).euclidean();
+        } else {
+            // euclideanSqrTo() checks the sizes and allocates nothing; nrm2 would need the
+            // difference.
+            using norm_type = detail::DenseNormTraitT<typename Self::value_type>;
+            return static_cast<norm_type>(std::sqrt(self.euclideanSqrTo(obj)));
         }
-#endif
-        return (self - obj).euclidean();
     }
 
     template <typename Self>
