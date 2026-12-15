@@ -12,19 +12,14 @@
 
 #pragma once
 
-#include <algorithm>
 #include <cmath>
 #include <concepts>
 #include <cstddef>
-#include <format>
-#include <limits>
 #include <memory>
+#include <memory_resource>
 #include <ranges>
 #include <span>
-#include <stdexcept>
-#include <type_traits>
 #include <utility>
-#include <vector>
 
 #include "zpp_bits.h"
 
@@ -35,17 +30,19 @@
 
 namespace basjoo::math {
 
-template <::basjoo::math::Vec2Arithmetic T, ::basjoo::math::Allocatory Alloc = std::allocator<T>>
-    requires std::floating_point<typename T::value_type>
+// The vertices live inline when N is fixed, and in a buffer on Alloc otherwise. A polygon moved
+// from can only be assigned to or destroyed, unless N is fixed.
+template <
+    ::basjoo::math::Vec2Arithmetic T, std::size_t N = std::dynamic_extent,
+    ::basjoo::math::Allocatory Alloc = std::allocator<T>>
+    requires std::floating_point<typename T::value_type> && (N == std::dynamic_extent || N >= 4)
 class Polygon final {
   public:
     using value_type = T;
     using param_type = typename value_type::value_type;
-    using curve_type = ::basjoo::math::PiecewiseLinearCurve<value_type, std::dynamic_extent, Alloc>;
+    using curve_type = ::basjoo::math::PiecewiseLinearCurve<value_type, N, Alloc>;
     using size_type = std::size_t;
     using allocator_type = Alloc;
-
-    static constexpr param_type kDuplicateCriterion{1E-8};
 
     Polygon() noexcept = default;
     Polygon(const Polygon& other) = default;
@@ -54,33 +51,16 @@ class Polygon final {
     auto operator=(Polygon&& other) noexcept -> Polygon& = default;
     ~Polygon() noexcept = default;
 
+    [[using gnu: pure, always_inline]]
+    auto get_allocator() const noexcept -> allocator_type {
+        return m_curve.get_allocator();
+    }
+
     template <std::ranges::input_range R = std::initializer_list<value_type>>
         requires std::same_as<std::ranges::range_value_t<R>, value_type>
     [[using gnu: ]]
     explicit Polygon(R&& vertices, const allocator_type& alloc = {})
-        : m_curve(periodic_tag{}, std::forward<R>(vertices), 0.0, alloc) {
-#if BASJOO_CHECK_PARAMS == 1
-        if (vertices.size() < 4) [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! sizes of vertices must be greater than 4 (3 "
-                    "distinct vertices plus one closing point equal to the first): "
-                    "vertices.size() = {0:d}",
-                    vertices.size()
-                )
-            );
-        }
-        if (hasDuplicates(vertices.begin(), std::prev(vertices.end()), kDuplicateCriterion))
-            [[unlikely]] {
-            throw std::invalid_argument(
-                std::format(
-                    "Invalid arguments detected! vertices can not have duplicated elements other "
-                    "than the closing point!"
-                )
-            );
-        }
-#endif
-    }
+        : m_curve(periodic_tag{}, std::forward<R>(vertices), 0.0, alloc) {}
 
     [[using gnu: pure, always_inline]]
     auto eval(param_type s) const noexcept -> value_type {
@@ -127,7 +107,7 @@ class Polygon final {
     }
 
     [[using gnu: pure, always_inline]]
-    auto vertices() const noexcept -> std::span<const value_type> {
+    auto vertices() const noexcept -> std::span<const value_type, N> {
         return m_curve.anchorPoints();
     }
 
@@ -138,13 +118,31 @@ class Polygon final {
     curve_type m_curve;
 };
 
-using Polygon2s = Polygon<Vec2s>;
-using Polygon2d = Polygon<Vec2d>;
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<Vec2s>>
+using Polygon2s = Polygon<Vec2s, N, Alloc>;
 
-template <::basjoo::math::Vec2Arithmetic T, ::basjoo::math::Allocatory Alloc = std::allocator<T>>
+template <std::size_t N = std::dynamic_extent, Allocatory Alloc = std::allocator<Vec2d>>
+using Polygon2d = Polygon<Vec2d, N, Alloc>;
+
+namespace pmr {
+
+template <Vec2Arithmetic T>
+using Polygon = ::basjoo::math::Polygon<T, std::dynamic_extent, std::pmr::polymorphic_allocator<T>>;
+
+using Polygon2s =
+    ::basjoo::math::Polygon<Vec2s, std::dynamic_extent, std::pmr::polymorphic_allocator<Vec2s>>;
+
+using Polygon2d =
+    ::basjoo::math::Polygon<Vec2d, std::dynamic_extent, std::pmr::polymorphic_allocator<Vec2d>>;
+
+} // namespace pmr
+
+template <
+    ::basjoo::math::Vec2Arithmetic T, std::size_t N = std::dynamic_extent,
+    ::basjoo::math::Allocatory Alloc = std::allocator<T>>
     requires std::floating_point<typename T::value_type>
 [[using gnu: pure]]
-inline auto isConvex(const Polygon<T, Alloc>& obj) noexcept -> bool {
+inline auto isConvex(const Polygon<T, N, Alloc>& obj) noexcept -> bool {
     using value_type = T;
     using param_type = typename T::value_type;
 
@@ -166,10 +164,12 @@ inline auto isConvex(const Polygon<T, Alloc>& obj) noexcept -> bool {
     return true;
 }
 
-template <::basjoo::math::Vec2Arithmetic T, ::basjoo::math::Allocatory Alloc = std::allocator<T>>
+template <
+    ::basjoo::math::Vec2Arithmetic T, std::size_t N = std::dynamic_extent,
+    ::basjoo::math::Allocatory Alloc = std::allocator<T>>
     requires std::floating_point<typename T::value_type>
 [[using gnu: pure]]
-inline auto isConcave(const Polygon<T, Alloc>& obj) noexcept -> bool {
+inline auto isConcave(const Polygon<T, N, Alloc>& obj) noexcept -> bool {
     return !isConvex(obj);
 }
 

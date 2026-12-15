@@ -12,6 +12,11 @@
 
 #include "basjoo/math/polygon.hpp"
 
+#include <cstddef>
+#include <memory_resource>
+#include <span>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "zpp_bits.h"
@@ -21,13 +26,39 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
 
+namespace {
+
+// Makes resource the default memory resource for the guard's lifetime.
+class DefaultResourceGuard final {
+  public:
+    explicit DefaultResourceGuard(std::pmr::memory_resource* resource) noexcept
+        : m_previous{std::pmr::set_default_resource(resource)} {}
+    DefaultResourceGuard(const DefaultResourceGuard&) = delete;
+    auto operator=(const DefaultResourceGuard&) -> DefaultResourceGuard& = delete;
+    DefaultResourceGuard(DefaultResourceGuard&&) = delete;
+    auto operator=(DefaultResourceGuard&&) -> DefaultResourceGuard& = delete;
+    ~DefaultResourceGuard() noexcept { std::pmr::set_default_resource(m_previous); }
+
+  private:
+    std::pmr::memory_resource* m_previous;
+};
+
+// The number of vertices P fixes, or std::dynamic_extent.
+template <typename P>
+constexpr std::size_t kExtentOf{decltype(std::declval<const P&>().vertices())::extent};
+
+} // namespace
+
 namespace basjoo::math {
 
-TEST_CASE("CcwSquareTest") {
+TEST_CASE_TEMPLATE("CcwSquareTest", P, Polygon2d<>, Polygon2d<5>) {
+    constexpr std::size_t kNumVertices{5};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
     const std::vector<Vec2d> vertices{
         Vec2d{0.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0}, Vec2d{0.0, 0.0}
     };
-    const Polygon2d square{vertices};
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P square{vertices};
 
     CHECK_EQ(square.signedArea(), doctest::Approx(4.0).epsilon(1E-9));
     CHECK(isConvex(square));
@@ -46,12 +77,15 @@ TEST_CASE("CcwSquareTest") {
     CHECK(square.contains(Vec2d{0.0, 0.0}));
 }
 
-TEST_CASE("CwTriangleTest") {
+TEST_CASE_TEMPLATE("CwTriangleTest", P, Polygon2d<>, Polygon2d<4>) {
+    constexpr std::size_t kNumVertices{4};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
     // (0,0) -> (0,2) -> (2,0) -> close, traced clockwise (negative signed area).
     const std::vector<Vec2d> vertices{
         Vec2d{0.0, 0.0}, Vec2d{0.0, 2.0}, Vec2d{2.0, 0.0}, Vec2d{0.0, 0.0}
     };
-    const Polygon2d triangle{vertices};
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P triangle{vertices};
 
     CHECK_EQ(triangle.signedArea(), doctest::Approx(-2.0).epsilon(1E-9));
     CHECK(isConvex(triangle));
@@ -65,12 +99,15 @@ TEST_CASE("CwTriangleTest") {
     CHECK(triangle.contains(Vec2d{1.0, 1.0}));
 }
 
-TEST_CASE("ConcaveLShapeTest") {
+TEST_CASE_TEMPLATE("ConcaveLShapeTest", P, Polygon2d<>, Polygon2d<7>) {
+    constexpr std::size_t kNumVertices{7};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
     // A 4x4 square with the top-right 2x2 quadrant notched out, traced CCW.
     const std::vector<Vec2d> vertices{Vec2d{0.0, 0.0}, Vec2d{4.0, 0.0}, Vec2d{4.0, 2.0},
                                       Vec2d{2.0, 2.0}, Vec2d{2.0, 4.0}, Vec2d{0.0, 4.0},
                                       Vec2d{0.0, 0.0}};
-    const Polygon2d l_shape{vertices};
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P l_shape{vertices};
 
     CHECK_EQ(l_shape.signedArea(), doctest::Approx(12.0).epsilon(1E-9));
     CHECK_FALSE(isConvex(l_shape));
@@ -90,26 +127,32 @@ TEST_CASE("ConcaveLShapeTest") {
     CHECK(l_shape.contains(Vec2d{2.0, 2.0}));
 }
 
-TEST_CASE("CollinearVertexStillConvexTest") {
+TEST_CASE_TEMPLATE("CollinearVertexStillConvexTest", P, Polygon2d<>, Polygon2d<6>) {
+    constexpr std::size_t kNumVertices{6};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
     // Same square as CcwSquareTest but with an extra vertex collinear on the bottom edge.
     const std::vector<Vec2d> vertices{Vec2d{0.0, 0.0}, Vec2d{1.0, 0.0}, Vec2d{2.0, 0.0},
                                       Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0}, Vec2d{0.0, 0.0}};
-    const Polygon2d square{vertices};
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P square{vertices};
 
     CHECK(isConvex(square));
     CHECK_FALSE(isConcave(square));
 }
 
-TEST_CASE("Serialization") {
+TEST_CASE_TEMPLATE("Serialization", P, Polygon2d<>, Polygon2d<7>) {
+    constexpr std::size_t kNumVertices{7};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
     const std::vector<Vec2d> vertices{Vec2d{0.0, 0.0}, Vec2d{4.0, 0.0}, Vec2d{4.0, 2.0},
                                       Vec2d{2.0, 2.0}, Vec2d{2.0, 4.0}, Vec2d{0.0, 4.0},
                                       Vec2d{0.0, 0.0}};
-    const Polygon2d l_shape{vertices};
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P l_shape{vertices};
 
     auto [data, out] = zpp::bits::data_out();
     out(l_shape).or_throw();
 
-    Polygon2d other_l_shape;
+    P other_l_shape;
 
     auto in = zpp::bits::in(data);
     in(other_l_shape).or_throw();
@@ -128,6 +171,48 @@ TEST_CASE("Serialization") {
     CHECK(other_l_shape.contains(Vec2d{3.0, 1.0}));
     CHECK(other_l_shape.contains(Vec2d{1.0, 3.0}));
     CHECK_FALSE(other_l_shape.contains(Vec2d{3.0, 3.0}));
+}
+
+#if BASJOO_CHECK_PARAMS == 1
+TEST_CASE("InvalidArguments") {
+    // The checks are the curve's: the vertices close, no two neighbors coincide, and a fixed N
+    // takes exactly N of them.
+    CHECK_THROWS_AS(
+        (Polygon2d<>(
+            std::vector{Vec2d{0.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0}}
+        )),
+        std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        (Polygon2d<>(std::vector{
+            Vec2d{0.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0},
+            Vec2d{0.0, 0.0}
+        })),
+        std::invalid_argument
+    );
+    CHECK_THROWS_AS(
+        (Polygon2d<5>(std::vector{
+            Vec2d{0.0, 0.0}, Vec2d{4.0, 0.0}, Vec2d{4.0, 2.0}, Vec2d{2.0, 2.0}, Vec2d{2.0, 4.0},
+            Vec2d{0.0, 4.0}, Vec2d{0.0, 0.0}
+        })),
+        std::invalid_argument
+    );
+    CHECK_NOTHROW((Polygon2d<5>(std::vector{
+        Vec2d{0.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0}, Vec2d{0.0, 0.0}
+    })));
+}
+#endif
+
+TEST_CASE("MemoryResource") {
+    const std::vector<Vec2d> vertices{
+        Vec2d{0.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0}, Vec2d{0.0, 0.0}
+    };
+    std::pmr::monotonic_buffer_resource resource;
+    // From here on, an allocation off resource throws.
+    const DefaultResourceGuard guard{std::pmr::null_memory_resource()};
+
+    const pmr::Polygon2d square{vertices, &resource};
+    CHECK_EQ(square.get_allocator().resource(), &resource);
 }
 
 } // namespace basjoo::math

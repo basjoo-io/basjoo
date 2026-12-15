@@ -1,7 +1,8 @@
 /**
  * @file test_piecewise_zero_allocation.cpp
  * @author Houchen Li (houchen_li@hotmail.com)
- * @brief Checks that the piecewise functions and curves of a fixed N never call operator new.
+ * @brief Checks that the piecewise functions and curves, and the polygons, of a fixed N never
+ *        call operator new.
  * @version 0.1
  * @date 2026-12-14
  *
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <new>
+#include <utility>
 
 #include "basjoo/math/curves/piecewise_cubic_curve.hpp"
 #include "basjoo/math/curves/piecewise_linear_curve.hpp"
@@ -23,6 +25,7 @@
 #include "basjoo/math/functions/piecewise_cubic_function.hpp"
 #include "basjoo/math/functions/piecewise_linear_function.hpp"
 #include "basjoo/math/functions/piecewise_quintic_function.hpp"
+#include "basjoo/math/polygon.hpp"
 #include "basjoo/math/utils.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -30,7 +33,7 @@
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables,cppcoreguidelines-no-malloc,hicpp-no-malloc,cppcoreguidelines-owning-memory,readability-inconsistent-declaration-parameter-name)
 // Counts every global operator new of this binary, so that the tests below can check that the
-// piecewise functions and curves of a fixed N allocate nothing.
+// piecewise functions and curves, and the polygons, of a fixed N allocate nothing.
 // All six stay out of line: GCC on macOS may inline one of a pair but not the other, and then
 // takes free() of a pointer from operator new, or the converse, for a mismatch
 // (-Wmismatched-new-delete).
@@ -156,6 +159,34 @@ TEST_CASE_TEMPLATE(
 
     CHECK(copied_point == point);
     CHECK(assigned_point == periodic_point);
+}
+
+TEST_CASE("PolygonZeroAllocationTest") {
+    // The closed loop of the curves, a convex pentagon traced clockwise.
+    const std::array<Vec2d, kNumKnots> vertices{Vec2d{0.0, 0.0},   Vec2d{1.0, 0.5},
+                                                Vec2d{2.0, -0.5},  Vec2d{1.5, -2.0},
+                                                Vec2d{-0.5, -1.0}, Vec2d{0.0, 0.0}};
+
+    const std::size_t num_news{g_num_news};
+    const Polygon2d<kNumKnots> polygon{vertices};
+    const Polygon2d<kNumKnots> copied_polygon{polygon};
+    Polygon2d<kNumKnots> assigned_polygon;
+    assigned_polygon = polygon;
+    const Polygon2d<kNumKnots> moved_polygon{std::move(assigned_polygon)};
+    const Vec2d point{polygon.eval(1.5)};
+    const Vec2d moved_point{moved_polygon.eval(1.5)};
+    const double area{polygon.signedArea()};
+    const double copied_area{copied_polygon.signedArea()};
+    const bool inside{polygon.contains(Vec2d{0.8, -0.6})};
+    const bool convex{isConvex(polygon)};
+    const bool concave{isConcave(moved_polygon)};
+    CHECK_EQ(g_num_news, num_news);
+
+    CHECK(moved_point == point);
+    CHECK_EQ(copied_area, area);
+    CHECK(inside);
+    CHECK(convex);
+    CHECK_FALSE(concave);
 }
 
 } // namespace basjoo::math

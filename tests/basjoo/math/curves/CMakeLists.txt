@@ -73,4 +73,5 @@ basjoo_cxx_test(
     math_piecewise_linear_curve
     math_piecewise_cubic_curve
     math_piecewise_quintic_curve
+    math_polygon
 )
