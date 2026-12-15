@@ -21,11 +21,11 @@ class [[nodiscard]] ExecOnExit final {
   public:
     using Callback = std::function<auto()->void>;
 
-    ExecOnExit() noexcept = delete;
-    ExecOnExit(const ExecOnExit& other) noexcept = delete;
-    auto operator=(const ExecOnExit& other) noexcept -> ExecOnExit& = delete;
-    ExecOnExit(ExecOnExit&& other) noexcept = delete;
-    auto operator=(ExecOnExit&& other) noexcept -> ExecOnExit& = delete;
+    ExecOnExit() = delete;
+    ExecOnExit(const ExecOnExit& other) = delete;
+    auto operator=(const ExecOnExit& other) -> ExecOnExit& = delete;
+    ExecOnExit(ExecOnExit&& other) = delete;
+    auto operator=(ExecOnExit&& other) -> ExecOnExit& = delete;
     ~ExecOnExit() { m_callback(); }
 
     [[using gnu: always_inline]]

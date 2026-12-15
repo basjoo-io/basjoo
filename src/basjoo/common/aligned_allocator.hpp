@@ -54,12 +54,12 @@ class AlignedAllocator {
         using other = AlignedAllocator<U, Alignment>;
     };
 
-    constexpr AlignedAllocator() noexcept = default;
-    constexpr AlignedAllocator(const AlignedAllocator& other) noexcept = default;
-    constexpr auto operator=(const AlignedAllocator& other) noexcept -> AlignedAllocator& = default;
-    constexpr AlignedAllocator(AlignedAllocator&& other) noexcept = default;
-    constexpr auto operator=(AlignedAllocator&& other) noexcept -> AlignedAllocator& = default;
-    constexpr ~AlignedAllocator() noexcept = default;
+    constexpr AlignedAllocator() = default;
+    constexpr AlignedAllocator(const AlignedAllocator& other) = default;
+    constexpr auto operator=(const AlignedAllocator& other) -> AlignedAllocator& = default;
+    constexpr AlignedAllocator(AlignedAllocator&& other) = default;
+    constexpr auto operator=(AlignedAllocator&& other) -> AlignedAllocator& = default;
+    constexpr ~AlignedAllocator() = default;
 
     template <typename U>
     constexpr AlignedAllocator(

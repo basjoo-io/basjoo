@@ -33,25 +33,25 @@ typename StateInstance<S>::value_type StateInstance<S>::value;
 
 class Event {
   public:
-    Event() noexcept = default;
-    Event(const Event& other) noexcept = delete;
-    auto operator=(const Event& other) noexcept -> Event& = delete;
-    Event(Event&& other) noexcept = delete;
-    auto operator=(Event&& other) noexcept -> Event& = delete;
-    virtual ~Event() noexcept = 0;
+    Event() = default;
+    Event(const Event& other) = delete;
+    auto operator=(const Event& other) -> Event& = delete;
+    Event(Event&& other) = delete;
+    auto operator=(Event&& other) -> Event& = delete;
+    virtual ~Event() = 0;
 };
 
-inline Event::~Event() noexcept = default;
+inline Event::~Event() = default;
 
 template <typename F>
 class Fsm {
   public:
-    Fsm() noexcept = default;
-    Fsm(const Fsm& other) noexcept = delete;
-    auto operator=(const Fsm& other) noexcept -> Fsm& = delete;
-    Fsm(Fsm&& other) noexcept = delete;
-    auto operator=(Fsm&& other) noexcept -> Fsm& = delete;
-    virtual ~Fsm() noexcept = 0;
+    Fsm() = default;
+    Fsm(const Fsm& other) = delete;
+    auto operator=(const Fsm& other) -> Fsm& = delete;
+    Fsm(Fsm&& other) = delete;
+    auto operator=(Fsm&& other) -> Fsm& = delete;
+    virtual ~Fsm() = 0;
 
     template <typename S>
     static constexpr auto state() -> S& {
@@ -125,7 +125,7 @@ class Fsm {
 };
 
 template <typename F>
-inline Fsm<F>::~Fsm() noexcept = default;
+inline Fsm<F>::~Fsm() = default;
 
 template <typename F>
 F* Fsm<F>::m_current_state{nullptr};
@@ -136,12 +136,12 @@ class FsmList;
 template <>
 class FsmList<> {
   public:
-    FsmList() noexcept = default;
-    FsmList(const FsmList& other) noexcept = delete;
-    auto operator=(const FsmList& other) noexcept -> FsmList& = delete;
-    FsmList(FsmList&& other) noexcept = delete;
-    auto operator=(FsmList&& other) noexcept -> FsmList& = delete;
-    virtual ~FsmList() noexcept = default;
+    FsmList() = default;
+    FsmList(const FsmList& other) = delete;
+    auto operator=(const FsmList& other) -> FsmList& = delete;
+    FsmList(FsmList&& other) = delete;
+    auto operator=(FsmList&& other) -> FsmList& = delete;
+    virtual ~FsmList() = default;
 
     static auto initialize() -> void {}
 
@@ -156,12 +156,12 @@ class FsmList<> {
 template <typename F, typename... FF>
 class [[nodiscard]] FsmList<F, FF...> {
   public:
-    FsmList() noexcept = default;
-    FsmList(const FsmList& other) noexcept = delete;
-    auto operator=(const FsmList& other) noexcept -> FsmList& = delete;
-    FsmList(FsmList&& other) noexcept = delete;
-    auto operator=(FsmList&& other) noexcept -> FsmList& = delete;
-    virtual ~FsmList() noexcept = default;
+    FsmList() = default;
+    FsmList(const FsmList& other) = delete;
+    auto operator=(const FsmList& other) -> FsmList& = delete;
+    FsmList(FsmList&& other) = delete;
+    auto operator=(FsmList&& other) -> FsmList& = delete;
+    virtual ~FsmList() = default;
 
     static auto initialize() -> void {
         Fsm<F>::initialize();
@@ -197,12 +197,12 @@ class StateList;
 template <>
 class StateList<> {
   public:
-    StateList() noexcept = default;
-    StateList(const StateList& other) noexcept = delete;
-    auto operator=(const StateList& other) noexcept -> StateList& = delete;
-    StateList(StateList&& other) noexcept = delete;
-    auto operator=(StateList&& other) noexcept -> StateList& = delete;
-    virtual ~StateList() noexcept = default;
+    StateList() = default;
+    StateList(const StateList& other) = delete;
+    auto operator=(const StateList& other) -> StateList& = delete;
+    StateList(StateList&& other) = delete;
+    auto operator=(StateList&& other) -> StateList& = delete;
+    virtual ~StateList() = default;
 
     static auto reset() -> void {}
 };
@@ -210,12 +210,12 @@ class StateList<> {
 template <typename S, typename... SS>
 class [[nodiscard]] StateList<S, SS...> {
   public:
-    StateList() noexcept = default;
-    StateList(const StateList& other) noexcept = delete;
-    auto operator=(const StateList& other) noexcept -> StateList& = delete;
-    StateList(StateList&& other) noexcept = delete;
-    auto operator=(StateList&& other) noexcept -> StateList& = delete;
-    virtual ~StateList() noexcept = default;
+    StateList() = default;
+    StateList(const StateList& other) = delete;
+    auto operator=(const StateList& other) -> StateList& = delete;
+    StateList(StateList&& other) = delete;
+    auto operator=(StateList&& other) -> StateList& = delete;
+    virtual ~StateList() = default;
 
     static auto reset() -> void {
         S::reset();

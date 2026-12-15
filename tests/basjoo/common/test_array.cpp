@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <memory_resource>
 #include <span>
 #include <type_traits>
@@ -64,6 +65,16 @@ static_assert(
 );
 static_assert(createArray<int, 3>(std::from_range, std::array<int, 1>{5}) == std::array{5, 0, 0});
 
+// An allocator alone gives no element on it, or N zeros for a fixed N: neither allocates, whatever
+// the elements hold.
+static_assert(
+    std::is_same_v<decltype(createArray<double>(std::allocator<double>{})), std::vector<double>>
+);
+static_assert(createArray<double>(std::allocator<double>{}).empty());
+static_assert(createArray<double, 3>(std::allocator<double>{}) == std::array<double, 3>{});
+static_assert(noexcept(createArray<double>(std::allocator<double>{})));
+static_assert(noexcept(createArray<std::vector<double>, 3>(std::allocator<std::vector<double>>{})));
+
 } // namespace
 
 TEST_CASE("createArray fills n elements on the allocator when N is std::dynamic_extent") {
@@ -81,6 +92,17 @@ TEST_CASE("createArray fills n elements on the allocator when N is std::dynamic_
     const auto empty{createArray<int>(0, {}, alloc)};
     CHECK(empty.empty());
     CHECK_EQ(empty.get_allocator().resource(), &resource);
+}
+
+TEST_CASE("createArray from an allocator alone holds nothing on it when N is dynamic") {
+    std::pmr::monotonic_buffer_resource resource;
+    const std::pmr::polymorphic_allocator<int> alloc{&resource};
+
+    const auto array{createArray<int>(alloc)};
+    static_assert(std::is_same_v<std::remove_const_t<decltype(array)>, std::pmr::vector<int>>);
+    CHECK(array.empty());
+    CHECK_EQ(array.capacity(), 0);
+    CHECK_EQ(array.get_allocator().resource(), &resource);
 }
 
 TEST_CASE("createArray copies a range on the allocator when N is std::dynamic_extent") {

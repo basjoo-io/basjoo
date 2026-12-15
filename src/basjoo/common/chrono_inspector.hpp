@@ -30,11 +30,11 @@ class [[nodiscard]] ChronoInspector final {
     using time_point = typename clock_type::time_point;
     using duration = Duration;
 
-    ChronoInspector() noexcept = delete;
-    ChronoInspector(const ChronoInspector& other) noexcept = delete;
-    auto operator=(const ChronoInspector& other) noexcept -> ChronoInspector& = delete;
-    ChronoInspector(ChronoInspector&& other) noexcept = delete;
-    auto operator=(ChronoInspector&& other) noexcept -> ChronoInspector& = delete;
+    ChronoInspector() = delete;
+    ChronoInspector(const ChronoInspector& other) = delete;
+    auto operator=(const ChronoInspector& other) -> ChronoInspector& = delete;
+    ChronoInspector(ChronoInspector&& other) = delete;
+    auto operator=(ChronoInspector&& other) -> ChronoInspector& = delete;
     ~ChronoInspector() noexcept {
         m_logger->log(
             m_source_loc, basjoo::common::LogLevel::trace, "{0:s}: {1}.", m_info, elapsed()

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <memory>
 #include <memory_resource>
@@ -45,6 +46,20 @@ constexpr auto createArray(
         Array<T, N, Alloc> array;
         array.fill(val);
         return array;
+    }
+}
+
+// No element on alloc when N is std::dynamic_extent; N value-initialized elements when N is fixed,
+// alloc being ignored then. Neither allocates. The constraint leaves a lone count, as in
+// createArray<double>(4), to the overload above.
+template <typename T, std::size_t N = std::dynamic_extent, typename Alloc = std::allocator<T>>
+    requires std::same_as<typename Alloc::value_type, T>
+[[using gnu: always_inline]]
+constexpr auto createArray([[maybe_unused]] const Alloc& alloc) noexcept -> Array<T, N, Alloc> {
+    if constexpr (N == std::dynamic_extent) {
+        return Array<T, N, Alloc>(alloc);
+    } else {
+        return Array<T, N, Alloc>{};
     }
 }
 

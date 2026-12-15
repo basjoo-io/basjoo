@@ -13,6 +13,7 @@
 #pragma once
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdlib>
 #include <memory_resource>
@@ -27,13 +28,12 @@ namespace basjoo::common::pmr {
 
 class AlignedMemoryResource final : public std::pmr::memory_resource {
   public:
-    constexpr AlignedMemoryResource(const AlignedMemoryResource& other) noexcept = default;
-    constexpr auto operator=(const AlignedMemoryResource& other) noexcept
+    constexpr AlignedMemoryResource(const AlignedMemoryResource& other) = default;
+    constexpr auto operator=(const AlignedMemoryResource& other)
         -> AlignedMemoryResource& = default;
-    constexpr AlignedMemoryResource(AlignedMemoryResource&& other) noexcept = default;
-    constexpr auto operator=(AlignedMemoryResource&& other) noexcept
-        -> AlignedMemoryResource& = default;
-    ~AlignedMemoryResource() noexcept override = default;
+    constexpr AlignedMemoryResource(AlignedMemoryResource&& other) = default;
+    constexpr auto operator=(AlignedMemoryResource&& other) -> AlignedMemoryResource& = default;
+    ~AlignedMemoryResource() override = default;
 
     [[using gnu: always_inline]]
     constexpr explicit AlignedMemoryResource(std::size_t alignment = kSimdAlignment)
@@ -63,7 +63,7 @@ class AlignedMemoryResource final : public std::pmr::memory_resource {
     [[using gnu: always_inline, hot]]
     auto do_deallocate(
         void* ptr, [[maybe_unused]] std::size_t bytes, [[maybe_unused]] std::size_t alignment
-    ) -> void override {
+    ) noexcept -> void override {
 #ifdef _MSC_VER
         _aligned_free(ptr);
 #else
@@ -85,7 +85,9 @@ class AlignedMemoryResource final : public std::pmr::memory_resource {
 };
 
 template <std::size_t Alignment = kSimdAlignment>
+    requires(std::has_single_bit(Alignment))
 [[using gnu: always_inline, hot]]
+// NOLINTNEXTLINE(bugprone-exception-escape): the constraint admits only valid alignments
 inline constexpr auto getAlignedMemoryResource() noexcept -> AlignedMemoryResource* {
     static AlignedMemoryResource memory_resource(Alignment);
     return &memory_resource;
