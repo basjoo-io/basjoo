@@ -78,6 +78,11 @@ class Polygon final {
         return area * static_cast<param_type>(0.5);
     }
 
+    // Whether point lies inside, or within kEpsilon of an edge, by the even-odd rule. As in
+    // W. R. Franklin's PNPOLY and JTS's RayCrossingCounter, a ray from point towards +x counts the
+    // edges it crosses, each edge holding its lower end and not its upper one: a vertex on the ray
+    // then counts once where the boundary crosses the ray's line, and twice or not at all where it
+    // only touches it, and horizontal edges never count.
     [[using gnu: pure, flatten, leaf, hot]]
     auto contains(const value_type& point) const noexcept -> bool {
         const auto vs{vertices()};
@@ -86,16 +91,22 @@ class Polygon final {
         for (size_type i{1}; i < size; ++i) {
             const value_type edge{vs[i] - vs[i - 1]};
             const value_type r{point - vs[i - 1]};
-            if (const param_type edge_length{edge.euclidean()}; edge_length >= kEpsilon) {
-                if (std::abs(r.crossProj(edge)) / edge_length < kEpsilon) {
-                    return true;
-                }
-                if (std::abs(edge.x()) >= kEpsilon) {
-                    if (const param_type ratio{r.x() / edge.x()};
-                        inRange(ratio, 0.0 - kEpsilon, 1.0 + kEpsilon)) {
-                        result = r.y() >= ratio * edge.y() ? result : !result;
-                    }
-                }
+            // The offset of point from the nearest point of the edge, a segment and not a line.
+            const param_type proj{r.dot(edge)};
+            const param_type edge_length_sqr{edge.euclideanSqr()};
+            value_type offset{r};
+            if (proj >= edge_length_sqr) {
+                offset = point - vs[i];
+            } else if (proj > 0.0) {
+                offset = r - edge * (proj / edge_length_sqr);
+            }
+            if (offset.euclideanSqr() < kEpsilon * kEpsilon) {
+                return true;
+            }
+            // The edge, traced upwards, crosses the ray when point lies to its left.
+            if ((vs[i - 1].y() > point.y()) != (vs[i].y() > point.y()) &&
+                (edge.crossProj(r) > 0.0) == (edge.y() > 0.0)) {
+                result = !result;
             }
         }
         return result;

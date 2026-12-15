@@ -22,6 +22,7 @@
 #include "zpp_bits.h"
 
 #include "basjoo/math/dense/vec2.hpp"
+#include "basjoo/math/utils.hpp"
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest/doctest.h"
@@ -138,6 +139,57 @@ TEST_CASE_TEMPLATE("CollinearVertexStillConvexTest", P, Polygon2d<>, Polygon2d<6
 
     CHECK(isConvex(square));
     CHECK_FALSE(isConcave(square));
+}
+
+TEST_CASE_TEMPLATE("RayThroughVertexTest", P, Polygon2d<>, Polygon2d<5>) {
+    constexpr std::size_t kNumVertices{5};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
+    // A diamond, traced CCW: the points below share a row or a column with its vertices.
+    const std::vector<Vec2d> vertices{
+        Vec2d{0.0, -1.0}, Vec2d{1.0, 0.0}, Vec2d{0.0, 1.0}, Vec2d{-1.0, 0.0}, Vec2d{0.0, -1.0}
+    };
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P diamond{vertices};
+
+    // the boundary crosses the row or the column at a vertex
+    CHECK(diamond.contains(Vec2d{0.0, 0.0}));
+    CHECK(diamond.contains(Vec2d{0.5, 0.0}));
+    CHECK(diamond.contains(Vec2d{0.0, 0.5}));
+    CHECK(diamond.contains(Vec2d{0.0, -0.5}));
+    CHECK_FALSE(diamond.contains(Vec2d{-2.0, 0.0}));
+    CHECK_FALSE(diamond.contains(Vec2d{2.0, 0.0}));
+    CHECK_FALSE(diamond.contains(Vec2d{0.0, 2.0}));
+    CHECK_FALSE(diamond.contains(Vec2d{0.0, -2.0}));
+
+    // the boundary only touches the row at the top and bottom vertices
+    CHECK_FALSE(diamond.contains(Vec2d{-2.0, 1.0}));
+    CHECK_FALSE(diamond.contains(Vec2d{-2.0, -1.0}));
+    CHECK_FALSE(diamond.contains(Vec2d{2.0, 1.0}));
+    CHECK_FALSE(diamond.contains(Vec2d{2.0, -1.0}));
+}
+
+TEST_CASE_TEMPLATE("EdgeLineTest", P, Polygon2d<>, Polygon2d<5>) {
+    constexpr std::size_t kNumVertices{5};
+    static_assert(kExtentOf<P> == std::dynamic_extent || kExtentOf<P> == kNumVertices);
+    const std::vector<Vec2d> vertices{
+        Vec2d{0.0, 0.0}, Vec2d{2.0, 0.0}, Vec2d{2.0, 2.0}, Vec2d{0.0, 2.0}, Vec2d{0.0, 0.0}
+    };
+    REQUIRE_EQ(vertices.size(), kNumVertices);
+    const P square{vertices};
+
+    // on the lines through the edges, past their ends
+    CHECK_FALSE(square.contains(Vec2d{3.0, 0.0}));
+    CHECK_FALSE(square.contains(Vec2d{-1.0, 0.0}));
+    CHECK_FALSE(square.contains(Vec2d{3.0, 2.0}));
+    CHECK_FALSE(square.contains(Vec2d{2.0, -1.0}));
+    CHECK_FALSE(square.contains(Vec2d{0.0, 3.0}));
+    CHECK_FALSE(square.contains(Vec2d{0.0, -1.0}));
+
+    // within kEpsilon of an edge or a vertex, and farther
+    CHECK(square.contains(Vec2d{1.0, -0.5 * kEpsilon}));
+    CHECK(square.contains(Vec2d{2.0 + 0.5 * kEpsilon, 2.0}));
+    CHECK_FALSE(square.contains(Vec2d{1.0, -1E-6}));
+    CHECK_FALSE(square.contains(Vec2d{2.0 + 1E-6, 2.0 + 1E-6}));
 }
 
 TEST_CASE_TEMPLATE("Serialization", P, Polygon2d<>, Polygon2d<7>) {
