@@ -38,7 +38,7 @@ class AlignedMemoryResource final : public std::pmr::memory_resource {
     [[using gnu: always_inline]]
     constexpr explicit AlignedMemoryResource(std::size_t alignment = kSimdAlignment)
         : m_alignment{alignment} {
-        if ((alignment & (alignment - 1)) != 0) [[unlikely]] {
+        if (!std::has_single_bit(alignment)) [[unlikely]] {
             throw std::invalid_argument("Alignment must be a power of 2.");
         }
     }
@@ -46,7 +46,8 @@ class AlignedMemoryResource final : public std::pmr::memory_resource {
   protected:
     [[using gnu: always_inline, hot]]
     auto do_allocate(std::size_t bytes, std::size_t alignment) -> void* override {
-        alignment = std::max(m_alignment, alignment);
+        // macOS's aligned_alloc fails below the alignment of a pointer.
+        alignment = std::max({m_alignment, alignment, sizeof(void*)});
         bytes = bytes + (alignment - bytes % alignment) % alignment;
         void* ptr{nullptr};
 #ifdef _MSC_VER

@@ -66,7 +66,19 @@ TEST_CASE("an AlignedMemoryResource aligns every block to the larger of both ali
     resource.deallocate(ptr, 10, 4096);
 }
 
+// macOS's aligned_alloc fails below the alignment of a pointer, which the resource never goes
+// under.
+TEST_CASE("an AlignedMemoryResource aligns every block to at least a pointer") {
+    for (const std::size_t alignment : std::array<std::size_t, 3>{1, 2, 4}) {
+        AlignedMemoryResource resource(alignment);
+        void* const ptr{resource.allocate(6, alignment)};
+        CHECK_EQ(reinterpret_cast<std::uintptr_t>(ptr) % sizeof(void*), 0);
+        resource.deallocate(ptr, 6, alignment);
+    }
+}
+
 TEST_CASE("an AlignedMemoryResource rejects an alignment that is not a power of two") {
+    CHECK_THROWS_AS(AlignedMemoryResource(0), std::invalid_argument);
     CHECK_THROWS_AS(AlignedMemoryResource(48), std::invalid_argument);
     CHECK_NOTHROW(AlignedMemoryResource(64));
 }
