@@ -36,7 +36,7 @@ OsqpProblem<ParamType, Index>::OsqpProblem(
       m_upper_bounds(num_cons, std::numeric_limits<value_type>::max(), alloc) {}
 
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
-auto OsqpProblem<ParamType, Index>::resize(size_type num_vars, size_type num_cons) -> void {
+auto OsqpProblem<ParamType, Index>::reshape(size_type num_vars, size_type num_cons) -> void {
     m_objective_matrix.reshape(num_vars, num_vars);
     m_objective_vector.resize(num_vars, 0.0);
     m_constraint_matrix.reshape(num_cons, num_vars);

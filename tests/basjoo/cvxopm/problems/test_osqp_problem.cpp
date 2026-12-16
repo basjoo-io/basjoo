@@ -111,6 +111,16 @@ TEST_CASE_FIXTURE(OsqpProblemTestFixture, "Serialization") {
     );
 }
 
+TEST_CASE_FIXTURE(OsqpProblemTestFixture, "Reshape sets the numbers of variables and constraints") {
+    osqp_problem.reshape(3, 4);
+    CHECK_EQ(osqp_problem.num_variables(), 3);
+    CHECK_EQ(osqp_problem.num_constraints(), 4);
+
+    osqp_problem.reshape(1, 1);
+    CHECK_EQ(osqp_problem.num_variables(), 1);
+    CHECK_EQ(osqp_problem.num_constraints(), 1);
+}
+
 namespace {
 
 using Problem = OsqpProblem<::basjoo::math::pmr::Vector<double>, int>;

@@ -61,7 +61,7 @@ class OsqpProblem final {
     OsqpProblem(size_type num_vars, size_type num_cons, const allocator_type& alloc = {});
 
     [[using gnu: visibility("default")]]
-    auto resize(size_type num_vars, size_type num_cons) -> void;
+    auto reshape(size_type num_vars, size_type num_cons) -> void;
 
     [[using gnu: visibility("default")]]
     auto clear() noexcept -> void;
