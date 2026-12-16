@@ -60,7 +60,9 @@ constexpr bool kContainerProxies{false};
 }
 [[gnu::noinline]] auto operator new(std::size_t size, std::align_val_t align) -> void* {
     ++g_num_news;
-    const auto alignment{static_cast<std::size_t>(align)};
+    // libstdc++'s new_delete_resource passes alignof(float), 4, on to here, and macOS's
+    // aligned_alloc fails below the alignment of a pointer.
+    const std::size_t alignment{std::max(static_cast<std::size_t>(align), sizeof(void*))};
 #ifdef _MSC_VER
     void* ptr{_aligned_malloc(size, alignment)};
 #else
