@@ -525,7 +525,7 @@ class VectorBase : public DenseArithmeticBase {
             using result_type = detail::DenseDotTraitT<Self, Obj>;
             result_type result(self.get_allocator());
             if constexpr (Self::extents_type::rank_dynamic() != 0) {
-                result.resize(outer_size);
+                result.reshape(obj.ncols());
             }
             if constexpr (Blas) {
                 if !consteval {

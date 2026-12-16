@@ -255,8 +255,34 @@ class Matrix final : public MatrixBase<false> {
         return m_data.data();
     }
 
+    // The storage: a dynamic shape becomes one column under layout_left and one row under
+    // layout_right, which reshape() can then change into any shape of count elements.
     [[using gnu: always_inline]]
-    constexpr auto resize(index_type rows, index_type cols) noexcept(
+    constexpr auto resize([[maybe_unused]] size_type count) noexcept(
+        rank_dynamic() == 0 && !BASJOO_CHECK_PARAMS
+    ) -> void {
+        if constexpr (rank_dynamic() == 0) {
+#if BASJOO_CHECK_PARAMS == 1
+            if (count != size()) [[unlikely]] {
+                throw std::invalid_argument("Matrix::resize: size mismatches");
+            }
+#endif
+        } else {
+            m_data.resize(count);
+            m_data.shrink_to_fit();
+            const auto n{static_cast<index_type>(count)};
+            if constexpr (std::is_same_v<layout_type, std::layout_left>) {
+                m_mapping = mapping_type{extents_type{n, index_type{1}}};
+            } else {
+                m_mapping = mapping_type{extents_type{index_type{1}, n}};
+            }
+        }
+        return;
+    }
+
+    // A dynamic shape reallocates, keeping the elements at the start of the storage.
+    [[using gnu: always_inline]]
+    constexpr auto reshape(index_type rows, index_type cols) noexcept(
         rank_dynamic() == 0 && !BASJOO_CHECK_PARAMS
     ) -> void {
         if constexpr (rank_dynamic() == 0) {
@@ -270,6 +296,14 @@ class Matrix final : public MatrixBase<false> {
             m_data.shrink_to_fit();
             m_mapping = mapping_type{extents_type{rows, cols}};
         }
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape(const extents_type& shape) noexcept(
+        rank_dynamic() == 0 && !BASJOO_CHECK_PARAMS
+    ) -> void {
+        reshape(shape.extent(0), shape.extent(1));
         return;
     }
 

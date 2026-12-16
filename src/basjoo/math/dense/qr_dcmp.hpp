@@ -215,7 +215,7 @@ class QrDcmp final {
             const auto n{static_cast<size_type>(m_qr.nrows())};
             matrix_type b{};
             if constexpr (matrix_type::extents_type::rank_dynamic() != 0) {
-                b.resize(n, n);
+                b.reshape(n, n);
             }
             for (size_type i{0}; i < n; ++i) {
                 b[i, i] = 1.0;

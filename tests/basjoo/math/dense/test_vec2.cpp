@@ -421,18 +421,23 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d, T(0.0, 0.0));
 }
 
-TEST_CASE("Vec2 resizes and assigns only to its own size, as a static Vector does") {
+TEST_CASE("Vec2 resizes, reshapes and assigns only to its own size, as a static Vector does") {
     using V = Vec2d;
     static_assert(noexcept(std::declval<V&>().resize(2)) == !BASJOO_CHECK_PARAMS);
+    static_assert(noexcept(std::declval<V&>().reshape(2)) == !BASJOO_CHECK_PARAMS);
+    static_assert(noexcept(std::declval<V&>().reshape(V::extents_type{})) == !BASJOO_CHECK_PARAMS);
     static_assert(noexcept(std::declval<V&>().assign(2, 1.0)) == !BASJOO_CHECK_PARAMS);
 
     V a(1.5, -2.0);
     a.resize(2);
+    a.reshape(2);
+    a.reshape(V::extents_type{});
     CHECK_EQ(a, V(1.5, -2.0));
     a.assign(2, 7.5);
     CHECK_EQ(a, V(7.5, 7.5));
 #if BASJOO_CHECK_PARAMS == 1
     CHECK_THROWS_AS(a.resize(3), std::invalid_argument);
+    CHECK_THROWS_AS(a.reshape(3), std::invalid_argument);
     CHECK_THROWS_AS(a.assign(1, 0.0), std::invalid_argument);
 #endif
 }

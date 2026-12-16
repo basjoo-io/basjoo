@@ -7,6 +7,7 @@ paths:
 # Dense kernels: SIMD and BLAS/LAPACK
 
 - Dense element types are scalars only: never nest dense types (`Vec2<Vec2d>`) or relax the dense concepts. For vector-valued data, template the algorithm on the value type (`solve<V>`) or solve per component.
+- `size()` and `resize(count)` count storage slots, padding included (`Vec3`: 4, `Mat33`: 12). `reshape(n)`, `reshape(rows, cols)` and `reshape(extents_type)` set the shape, reallocating a dynamic one; constructors and `assign` take the shape. A dynamic `Matrix::resize(count)` leaves one column under `layout_left` and one row under `layout_right`.
 - Keep one structure and the scalar summation order across types: no per-type SIMD overrides or reordered sums for micro gains. Report such gaps instead.
 - Guard SIMD with feature macros (`__SSE2__`/`_M_X64`, `__SSE3__`, `__SSE4_1__`, `__AVX__`, `__AVX2__`, `__AVX512F__`, `__AVX512VL__`, `__AVX512DQ__`, `__ARM_NEON`, …) and keep a scalar fallback. MSVC defines no SSE3/SSE4.1 macros: write `__SSE3__ || __AVX__`.
 - Put intrinsics under `if !consteval`. Declare a branch's pointers and registers inside it; declarations shared by several branches go before them, `[[maybe_unused]]`, so targets with no SIMD branch (riscv64) build warning-free.

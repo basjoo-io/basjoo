@@ -992,18 +992,67 @@ static_assert(
     std::is_nothrow_constructible_v<Matrix<double>, const Matrix<double>::allocator_type&>
 );
 static_assert(
-    noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().resize(4, 4)) ==
+    noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().resize(16)) == !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().reshape(4, 4)) ==
     !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().reshape(
+        Matrix<double, std::size_t, 4, 4>::extents_type{}
+    )) == !BASJOO_CHECK_PARAMS
 );
 static_assert(
     noexcept(std::declval<Matrix<double, std::size_t, 4, 4>&>().assign(4, 4, 1.0)) ==
     !BASJOO_CHECK_PARAMS
 );
-static_assert(!noexcept(std::declval<Matrix<double>&>().resize(4, 4)));
+static_assert(!noexcept(std::declval<Matrix<double>&>().resize(16)));
+static_assert(!noexcept(std::declval<Matrix<double>&>().reshape(4, 4)));
 static_assert(!noexcept(std::declval<Matrix<double>&>().assign(4, 4, 1.0)));
 static_assert(std::is_nothrow_copy_constructible_v<Matrix<double, std::size_t, 4, 4>>);
 static_assert(!std::is_nothrow_copy_constructible_v<Matrix<double>>);
 static_assert(!std::is_nothrow_move_assignable_v<pmr::Matrix<double>>);
+
+// resize() takes the storage and leaves one column under layout_left and one row under
+// layout_right; reshape() takes the shape, keeping the elements at the start of the storage.
+TEST_CASE_TEMPLATE(
+    "a dynamic matrix resizes to a count and reshapes to any shape", T, Matrix<double>,
+    Matrix<double, int, std::dynamic_extent, std::dynamic_extent, std::layout_right>
+) {
+    using I = typename T::index_type;
+    constexpr bool kLeft{std::is_same_v<typename T::layout_type, std::layout_left>};
+    T matrix(2, 3, 1.5);
+
+    matrix.resize(4);
+    CHECK_EQ(matrix.size(), 4);
+    CHECK_EQ(matrix.nrows(), I{kLeft ? 4 : 1});
+    CHECK_EQ(matrix.ncols(), I{kLeft ? 1 : 4});
+
+    matrix.reshape(3, 5);
+    CHECK_EQ(matrix.size(), 15);
+    CHECK_EQ(matrix.nrows(), I{3});
+    CHECK_EQ(matrix.ncols(), I{5});
+    CHECK_EQ(matrix.data()[3], 1.5);
+    CHECK_EQ(matrix.data()[4], 0.0);
+
+    matrix.reshape(typename T::extents_type{2, 2});
+    CHECK_EQ(matrix, T(2, 2, 1.5));
+}
+
+TEST_CASE("a fixed-size matrix resizes only to its size and reshapes only to its shape") {
+    using T = Matrix<double, std::size_t, 3, 4>;
+    T matrix(3, 4, 1.5);
+
+    matrix.resize(12);
+    matrix.reshape(3, 4);
+    matrix.reshape(T::extents_type{});
+    CHECK_EQ(matrix, T(3, 4, 1.5));
+#if BASJOO_CHECK_PARAMS == 1
+    CHECK_THROWS_AS(matrix.resize(9), std::invalid_argument);
+    CHECK_THROWS_AS(matrix.reshape(4, 3), std::invalid_argument);
+#endif
+}
 
 namespace {
 

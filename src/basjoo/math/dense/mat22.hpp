@@ -320,7 +320,17 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
     }
 
     [[using gnu: always_inline]]
-    constexpr auto resize(
+    constexpr auto resize([[maybe_unused]] size_type count) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+#if BASJOO_CHECK_PARAMS == 1
+        if (count != size()) [[unlikely]] {
+            throw std::invalid_argument("Matrix::resize: size mismatches");
+        }
+#endif
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape(
         [[maybe_unused]] index_type rows, [[maybe_unused]] index_type cols
     ) noexcept(!BASJOO_CHECK_PARAMS) -> void {
 #if BASJOO_CHECK_PARAMS == 1
@@ -328,6 +338,12 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 2, 2, Layout, Alloc> fin
             throw std::invalid_argument("Matrix reshape: mismatch matrix sizes detected.");
         }
 #endif
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape(const extents_type& shape) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+        reshape(shape.extent(0), shape.extent(1));
         return;
     }
 

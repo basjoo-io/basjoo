@@ -180,10 +180,16 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(n, T::identity());
     n.updateCoeff(2, 1, V(9.0));
     CHECK_EQ(n.coeff(2, 1), V(9.0));
+    // resize() takes the storage, padding included; reshape() takes the shape.
+    n.resize(12);
+    n.reshape(3, 3);
+    n.reshape(typename T::extents_type{});
+    CHECK_EQ(n.coeff(2, 1), V(9.0));
 
 #if BASJOO_CHECK_PARAMS == 1
     CHECK_THROWS_AS(T(3, 2), std::invalid_argument);
-    CHECK_THROWS_AS(n.resize(2, 3), std::invalid_argument);
+    CHECK_THROWS_AS(n.resize(9), std::invalid_argument);
+    CHECK_THROWS_AS(n.reshape(2, 3), std::invalid_argument);
     CHECK_THROWS_AS(std::ignore = n.coeff(3, 0), std::out_of_range);
 #endif
 }
@@ -745,7 +751,11 @@ TEST_CASE_TEMPLATE(
     }
 }
 
-static_assert(noexcept(std::declval<Mat33d&>().resize(3, 3)) == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<Mat33d&>().resize(12)) == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<Mat33d&>().reshape(3, 3)) == !BASJOO_CHECK_PARAMS);
+static_assert(
+    noexcept(std::declval<Mat33d&>().reshape(Mat33d::extents_type{})) == !BASJOO_CHECK_PARAMS
+);
 static_assert(noexcept(std::declval<Mat33d&>().assign(3, 3, 1.0)) == !BASJOO_CHECK_PARAMS);
 
 } // namespace basjoo::math

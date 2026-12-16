@@ -758,7 +758,15 @@ static_assert(
 static_assert(
     noexcept(std::declval<Vector<double, std::size_t, 4>&>().assign(4, 1.0)) == !BASJOO_CHECK_PARAMS
 );
+static_assert(
+    noexcept(std::declval<Vector<double, std::size_t, 4>&>().reshape(4)) == !BASJOO_CHECK_PARAMS
+);
+static_assert(
+    noexcept(std::declval<Vector<double, std::size_t, 4>&>()
+                 .reshape(Vector<double, std::size_t, 4>::extents_type{})) == !BASJOO_CHECK_PARAMS
+);
 static_assert(!noexcept(std::declval<Vector<double>&>().resize(4)));
+static_assert(!noexcept(std::declval<Vector<double>&>().reshape(4)));
 static_assert(!noexcept(std::declval<Vector<double>&>().assign(4, 1.0)));
 static_assert(std::is_nothrow_copy_constructible_v<Vector<double, std::size_t, 4>>);
 static_assert(!std::is_nothrow_copy_constructible_v<Vector<double>>);
@@ -766,6 +774,27 @@ static_assert(std::is_nothrow_move_constructible_v<Vector<double>>);
 static_assert(std::is_nothrow_move_assignable_v<Vector<double>>);
 static_assert(std::is_nothrow_move_constructible_v<pmr::Vector<double>>);
 static_assert(!std::is_nothrow_move_assignable_v<pmr::Vector<double>>);
+
+// A dynamic vector reshapes as it resizes. Braces alone pick the dimension, as 0, over the extents.
+TEST_CASE("a vector reshapes to a dimension or to extents") {
+    Vector<double> a{1.0, 2.0, 3.0};
+    a.reshape(5);
+    CHECK_EQ(a.size(), 5);
+    CHECK_EQ(a, Vector<double>{1.0, 2.0, 3.0, 0.0, 0.0});
+    a.reshape(Vector<double>::extents_type{2});
+    CHECK_EQ(a, Vector<double>{1.0, 2.0});
+    a.reshape({});
+    CHECK(a.empty());
+
+    using F = Vector<double, std::size_t, 4>;
+    F b{1.0, 2.0, 3.0, 4.0};
+    b.reshape(4);
+    b.reshape(F::extents_type{});
+    CHECK_EQ(b, F{1.0, 2.0, 3.0, 4.0});
+#if BASJOO_CHECK_PARAMS == 1
+    CHECK_THROWS_AS(b.reshape(3), std::invalid_argument);
+#endif
+}
 
 // A dot product of two vectors only reads, so it throws only through the check. Against a matrix,
 // a dynamic result allocates.

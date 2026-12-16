@@ -78,8 +78,8 @@ class QuadraticMdFunction final {
     auto resize(size_type num_dims) noexcept(
         std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
     ) -> void {
-        m_linear_coeffs.resize(num_dims);
-        m_quadratic_coeffs.resize(num_dims, num_dims);
+        m_linear_coeffs.reshape(static_cast<typename param_type::index_type>(num_dims));
+        m_quadratic_coeffs.reshape(num_dims, num_dims);
         return;
     }
 

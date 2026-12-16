@@ -361,7 +361,7 @@ class MatrixBase : public DenseArithmeticBase {
 
         detail::DenseTransposedTraitT<std::remove_cvref_t<Self>> result(self.get_allocator());
         if constexpr (Self::extents_type::rank_dynamic() != 0) {
-            result.resize(self.ncols(), self.nrows());
+            result.reshape(self.ncols(), self.nrows());
         }
         // (outer, inner) is (i, j) for layout_left and (j, i) for layout_right: element (i, j) of
         // self is src[inner * outer_size + outer] and goes to dst[outer * inner_size + inner]. Held
@@ -444,7 +444,7 @@ class MatrixBase : public DenseArithmeticBase {
 
             detail::DenseTransposedTraitT<std::remove_cvref_t<Self>> result(self.get_allocator());
             if constexpr (Self::extents_type::rank_dynamic() != 0) {
-                result.resize(self.ncols(), self.nrows());
+                result.reshape(self.ncols(), self.nrows());
             }
             const auto rows{static_cast<size_type>(self.nrows())};
             const auto cols{static_cast<size_type>(self.ncols())};
@@ -506,7 +506,7 @@ class MatrixBase : public DenseArithmeticBase {
                 self.get_allocator()
             );
             if constexpr (std::remove_cvref_t<Self>::extents_type::rank_dynamic() != 0) {
-                result.resize(self.nrows(), outer_size);
+                result.reshape(self.nrows(), outer_size);
             }
             if constexpr (Blas) {
                 if !consteval {
@@ -594,7 +594,7 @@ class MatrixBase : public DenseArithmeticBase {
                 detail::DenseDotTraitT<std::remove_cvref_t<Self>, std::remove_cvref_t<Obj>>;
             result_type result(self.get_allocator());
             if constexpr (std::remove_cvref_t<Self>::extents_type::rank_dynamic() != 0) {
-                result.resize(static_cast<std::size_t>(self.nrows()));
+                result.reshape(self.nrows());
             }
             if constexpr (Blas) {
                 if !consteval {

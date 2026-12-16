@@ -567,20 +567,26 @@ TEST_CASE_TEMPLATE(
     }
 }
 
-TEST_CASE("Vec3 resizes and assigns only to its own size, as a static Vector does") {
+// resize() takes the storage, padding included; reshape() and assign() take the dimension.
+TEST_CASE("Vec3 resizes only to its storage, and reshapes and assigns only to its dimension") {
     using V = Vec3d;
-    static_assert(noexcept(std::declval<V&>().resize(3)) == !BASJOO_CHECK_PARAMS);
+    static_assert(noexcept(std::declval<V&>().resize(4)) == !BASJOO_CHECK_PARAMS);
+    static_assert(noexcept(std::declval<V&>().reshape(3)) == !BASJOO_CHECK_PARAMS);
+    static_assert(noexcept(std::declval<V&>().reshape(V::extents_type{})) == !BASJOO_CHECK_PARAMS);
     static_assert(noexcept(std::declval<V&>().assign(3, 1.0)) == !BASJOO_CHECK_PARAMS);
 
     V a(1.5, -2.0, 0.5);
-    a.resize(3);
+    a.resize(4);
+    a.reshape(3);
+    a.reshape(V::extents_type{});
     CHECK_EQ(a, V(1.5, -2.0, 0.5));
     a.assign(3, 7.5);
     CHECK_EQ(a, V(7.5, 7.5, 7.5));
     // The padding slot stays zero.
     CHECK_EQ(a.data()[3], 0.0);
 #if BASJOO_CHECK_PARAMS == 1
-    CHECK_THROWS_AS(a.resize(4), std::invalid_argument);
+    CHECK_THROWS_AS(a.resize(3), std::invalid_argument);
+    CHECK_THROWS_AS(a.reshape(4), std::invalid_argument);
     CHECK_THROWS_AS(a.assign(2, 0.0), std::invalid_argument);
 #endif
 }

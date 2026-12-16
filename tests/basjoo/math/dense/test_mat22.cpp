@@ -137,10 +137,15 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(n, T::identity());
     n.updateCoeff(0, 1, V(9.0));
     CHECK_EQ(n.coeff(0, 1), V(9.0));
+    n.resize(4);
+    n.reshape(2, 2);
+    n.reshape(typename T::extents_type{});
+    CHECK_EQ(n.coeff(0, 1), V(9.0));
 
 #if BASJOO_CHECK_PARAMS == 1
     CHECK_THROWS_AS(T(3, 2), std::invalid_argument);
-    CHECK_THROWS_AS(n.resize(2, 3), std::invalid_argument);
+    CHECK_THROWS_AS(n.resize(3), std::invalid_argument);
+    CHECK_THROWS_AS(n.reshape(2, 3), std::invalid_argument);
     CHECK_THROWS_AS(std::ignore = n.coeff(2, 0), std::out_of_range);
 #endif
 }
@@ -589,7 +594,11 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d, T(V(0.0), V(0.0), V(0.0), V(0.0)));
 }
 
-static_assert(noexcept(std::declval<Mat22d&>().resize(2, 2)) == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<Mat22d&>().resize(4)) == !BASJOO_CHECK_PARAMS);
+static_assert(noexcept(std::declval<Mat22d&>().reshape(2, 2)) == !BASJOO_CHECK_PARAMS);
+static_assert(
+    noexcept(std::declval<Mat22d&>().reshape(Mat22d::extents_type{})) == !BASJOO_CHECK_PARAMS
+);
 static_assert(noexcept(std::declval<Mat22d&>().assign(2, 2, 1.0)) == !BASJOO_CHECK_PARAMS);
 
 } // namespace basjoo::math

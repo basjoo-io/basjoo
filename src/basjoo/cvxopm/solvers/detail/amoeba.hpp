@@ -81,7 +81,7 @@ class Amoeba final {
           m_vertices_sum(alloc.resource()) {
         const auto num_dims{static_cast<size_type>(x0.extent(0))};
         if constexpr (kExtent == std::dynamic_extent) {
-            m_vertices_sum.resize(num_dims);
+            m_vertices_sum.reshape(x0.extent(0));
         }
         m_vertex_nodes[0] = VertexNode{objective_function->eval(x0), x0};
         for (size_type i{0}; i < num_dims; ++i) {

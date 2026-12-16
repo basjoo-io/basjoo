@@ -213,6 +213,22 @@ class alignas(2 * sizeof(Scalar)) Vector<Scalar, Index, 2, Alloc> final : public
     }
 
     [[using gnu: always_inline]]
+    constexpr auto reshape([[maybe_unused]] index_type n) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+#if BASJOO_CHECK_PARAMS == 1
+        if (n != extent(0)) [[unlikely]] {
+            throw std::invalid_argument("Vector::reshape: shape mismatches");
+        }
+#endif
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape(const extents_type& shape) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+        reshape(shape.extent(0));
+        return;
+    }
+
+    [[using gnu: always_inline]]
     constexpr auto assign([[maybe_unused]] size_type count, const_reference value) noexcept(
         !BASJOO_CHECK_PARAMS
     ) -> void {

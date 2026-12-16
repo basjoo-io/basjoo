@@ -215,13 +215,30 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
         return self.data();
     }
 
+    // The storage, padding included: count is size(), not the dimension that reshape() takes.
     [[using gnu: always_inline]]
     constexpr auto resize([[maybe_unused]] size_type count) noexcept(!BASJOO_CHECK_PARAMS) -> void {
 #if BASJOO_CHECK_PARAMS == 1
-        if (count != static_cast<size_type>(extent(0))) [[unlikely]] {
+        if (count != size()) [[unlikely]] {
             throw std::invalid_argument("Vector::resize: size mismatches");
         }
 #endif
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape([[maybe_unused]] index_type n) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+#if BASJOO_CHECK_PARAMS == 1
+        if (n != extent(0)) [[unlikely]] {
+            throw std::invalid_argument("Vector::reshape: shape mismatches");
+        }
+#endif
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape(const extents_type& shape) noexcept(!BASJOO_CHECK_PARAMS) -> void {
+        reshape(shape.extent(0));
         return;
     }
 

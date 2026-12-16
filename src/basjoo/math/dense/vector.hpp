@@ -316,6 +316,31 @@ class Vector final : public VectorBase<false> {
         return;
     }
 
+    // The storage holds the elements alone, so a dynamic size reshapes as it resizes.
+    [[using gnu: always_inline]]
+    constexpr auto reshape([[maybe_unused]] index_type n) noexcept(
+        N != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    ) -> void {
+        if constexpr (N != std::dynamic_extent) {
+#if BASJOO_CHECK_PARAMS == 1
+            if (n != extent(0)) [[unlikely]] {
+                throw std::invalid_argument("Vector::reshape: shape mismatches");
+            }
+#endif
+        } else {
+            resize(static_cast<size_type>(n));
+        }
+        return;
+    }
+
+    [[using gnu: always_inline]]
+    constexpr auto reshape(const extents_type& shape) noexcept(
+        N != std::dynamic_extent && !BASJOO_CHECK_PARAMS
+    ) -> void {
+        reshape(shape.extent(0));
+        return;
+    }
+
     [[using gnu: always_inline]]
     constexpr auto assign(size_type count, const_reference value) noexcept(
         N != std::dynamic_extent && !BASJOO_CHECK_PARAMS
