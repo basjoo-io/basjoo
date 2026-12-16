@@ -62,11 +62,12 @@ static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int>>);
 static_assert(std::is_nothrow_default_constructible_v<BandMatrix<double, int, 6, 5, 3>>);
 static_assert(std::is_nothrow_constructible_v<
               BandMatrix<double, int>, const BandMatrix<double, int>::allocator_type&>);
-// A fixed shape stays put, so resize throws only through the check; a dynamic one reallocates.
+// A fixed shape stays put, so reshape throws only through the check; a dynamic one reallocates.
 static_assert(
-    noexcept(std::declval<BandMatrix<double, int, 6, 5, 3>&>().resize(6, 5)) == !BASJOO_CHECK_PARAMS
+    noexcept(std::declval<BandMatrix<double, int, 6, 5, 3>&>().reshape(6, 5)) ==
+    !BASJOO_CHECK_PARAMS
 );
-static_assert(!noexcept(std::declval<BandMatrix<double, int>&>().resize(6, 5)));
+static_assert(!noexcept(std::declval<BandMatrix<double, int>&>().reshape(6, 5)));
 // So do the constructors from sizes, which allocate nothing for a fixed shape.
 static_assert(
     std::is_nothrow_constructible_v<BandMatrix<double, int, 6, 5, 3>, std::size_t, std::size_t> ==
@@ -251,7 +252,7 @@ TEST_CASE_TEMPLATE("Basic", M,
 }
 
 // clang-format off
-TEST_CASE_TEMPLATE("Resize", M,
+TEST_CASE_TEMPLATE("Reshape", M,
     BandMatrix<double, int, kDyn, kDyn, 3>, BandMatrix<double, int>, pmr::BandMatrix<double, int>,
     BandMatrix<std::complex<double>, int>) {
     // clang-format on
@@ -270,7 +271,7 @@ TEST_CASE_TEMPLATE("Resize", M,
                 resized[i, j] = expected[i, j];
             }
         }
-        matrix.resize(nrows, ncols);
+        matrix.reshape(nrows, ncols);
         CHECK_EQ(matrix.nbands(), 3);
         checkElements(matrix, resized);
         expected = fillBands(matrix);
@@ -278,16 +279,16 @@ TEST_CASE_TEMPLATE("Resize", M,
     }
 }
 
-TEST_CASE("Resize of fixed rows and columns") {
+TEST_CASE("Reshape of fixed rows and columns") {
     BandMatrix<double, int, 6, 5, 3> matrix(6, 5);
     const Matrix<double> expected{fillBands(matrix)};
-    CHECK_NOTHROW(matrix.resize(6, 5));
+    CHECK_NOTHROW(matrix.reshape(6, 5));
 #if BASJOO_CHECK_PARAMS == 1
-    CHECK_THROWS_AS(matrix.resize(5, 5), std::invalid_argument);
-    CHECK_THROWS_AS(matrix.resize(6, 6), std::invalid_argument);
+    CHECK_THROWS_AS(matrix.reshape(5, 5), std::invalid_argument);
+    CHECK_THROWS_AS(matrix.reshape(6, 6), std::invalid_argument);
 #else
-    CHECK_NOTHROW(matrix.resize(5, 5));
-    CHECK_NOTHROW(matrix.resize(6, 6));
+    CHECK_NOTHROW(matrix.reshape(5, 5));
+    CHECK_NOTHROW(matrix.reshape(6, 6));
 #endif
     checkElements(matrix, expected);
 }
@@ -399,7 +400,7 @@ TEST_SUITE("Serialization") {
             CHECK_EQ(matrix.nbands(), 1);
             checkElements(matrix, Matrix<double>(0, 0));
             // It takes a new shape like any other matrix.
-            matrix.resize(2, 2);
+            matrix.reshape(2, 2);
             matrix.updateCoeff(1, 1, 1.0);
             CHECK_EQ(matrix.nnzs(), 1);
         }
@@ -433,7 +434,7 @@ TEST_CASE("the memory resource holds every buffer") {
     pmr::BandMatrix<double, int> other{dok_matrix};
     CHECK_EQ(other.get_allocator().resource(), &resource);
     checkElements(other, expected);
-    other.resize(50, 50);
+    other.reshape(50, 50);
     CHECK_EQ(other.nnzs(), matrix.nnzs());
 
     auto [data, out] = zpp::bits::data_out();

@@ -40,7 +40,7 @@ namespace sparse_matrix {
 PRO_DEF_MEM_DISPATCH(c_nrows, nrows);
 PRO_DEF_MEM_DISPATCH(c_ncols, ncols);
 PRO_DEF_MEM_DISPATCH(c_nnzs, nnzs);
-PRO_DEF_MEM_DISPATCH(m_resize, resize);
+PRO_DEF_MEM_DISPATCH(m_reshape, reshape);
 PRO_DEF_MEM_DISPATCH(m_reserve, reserve);
 PRO_DEF_MEM_DISPATCH(m_clear, clear);
 PRO_DEF_MEM_DISPATCH(m_compress, compress);
@@ -59,7 +59,7 @@ class SparseMatrixFacade final : public pro::skills::rtti<typename pro::facade_b
     ::add_convention<sparse_matrix::c_nrows, auto() const noexcept -> std::size_t>
     ::add_convention<sparse_matrix::c_ncols, auto() const noexcept -> std::size_t>
     ::add_convention<sparse_matrix::c_nnzs, auto() const noexcept -> std::size_t>
-    ::add_convention<sparse_matrix::m_resize, auto(std::size_t, std::size_t) -> void>
+    ::add_convention<sparse_matrix::m_reshape, auto(std::size_t, std::size_t) -> void>
     ::add_convention<sparse_matrix::m_reserve, auto(std::size_t) -> void>
     ::add_convention<sparse_matrix::m_clear, auto() -> void>
     ::add_convention<sparse_matrix::m_compress, auto() -> void>

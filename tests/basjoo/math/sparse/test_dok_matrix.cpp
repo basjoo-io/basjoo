@@ -85,7 +85,7 @@ TEST_CASE("Basic") {
     CHECK_EQ(nnzs, 0);
 }
 
-TEST_CASE("Resize") {
+TEST_CASE("Reshape") {
     DokMatrix<double, int> dok_matrix(8, 8);
 
     CHECK_EQ(dok_matrix.nrows(), 8);
@@ -99,7 +99,7 @@ TEST_CASE("Resize") {
 
     CHECK_EQ(dok_matrix.nnzs(), 4);
 
-    dok_matrix.resize(6, 6);
+    dok_matrix.reshape(6, 6);
 
     CHECK_EQ(dok_matrix.nrows(), 6);
     CHECK_EQ(dok_matrix.ncols(), 6);

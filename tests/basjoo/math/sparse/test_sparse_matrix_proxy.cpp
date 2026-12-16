@@ -236,7 +236,7 @@ TEST_CASE_TEMPLATE(
     SparseMatrixProxy<double, int> copy{original};
     copy->reserve(10);
     copy->compress();
-    copy->resize(7, 7);
+    copy->reshape(7, 7);
     copy->updateCoeff(6, 6, 9.0);
     CHECK_EQ(copy->nnzs(), 3);
     CHECK_EQ(original->nrows(), 6);

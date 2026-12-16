@@ -107,8 +107,9 @@ class CooMatrix final {
         return m_values.size();
     }
 
+    // Keeps the elements inside both the old and the new shape, at their rows and columns.
     [[using gnu: ]]
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto reshape(size_type nrows, size_type ncols) -> void {
         if (nrows < this->nrows() || ncols < this->ncols()) {
             const size_type nnzs{m_values.size()};
             size_type j{0};

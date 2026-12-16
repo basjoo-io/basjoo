@@ -131,8 +131,9 @@ class CsrMatrix final {
         return m_values.size();
     }
 
+    // Keeps the elements inside both the old and the new shape, at their rows and columns.
     [[using gnu: ]]
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto reshape(size_type nrows, size_type ncols) -> void {
         if (nrows >= m_outer_indices.size() - 1) {
             for (size_type i{m_outer_indices.size() - 1}; i < nrows; ++i) {
                 m_outer_indices.push_back(m_outer_indices.back());
@@ -182,7 +183,7 @@ class CsrMatrix final {
 
     [[using gnu: ]]
     auto compress() -> void {
-        // Row by row, as in resize().
+        // Row by row, as in reshape().
         const size_type nrows{this->nrows()};
         size_type j{0}, begin{0};
         for (size_type k{0}; k < nrows; ++k) {

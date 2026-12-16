@@ -101,8 +101,9 @@ class LilMatrix final {
         return m_nnzs;
     }
 
+    // Keeps the elements inside both the old and the new shape, at their rows and columns.
     [[using gnu: ]]
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto reshape(size_type nrows, size_type ncols) -> void {
 #ifndef BASJOO_USE_BOOST_UNORDERED
         using std::erase_if;
 #else

@@ -37,9 +37,9 @@ OsqpProblem<ParamType, Index>::OsqpProblem(
 
 template <::basjoo::math::VecArithmetic ParamType, std::integral Index>
 auto OsqpProblem<ParamType, Index>::resize(size_type num_vars, size_type num_cons) -> void {
-    m_objective_matrix.resize(num_vars, num_vars);
+    m_objective_matrix.reshape(num_vars, num_vars);
     m_objective_vector.resize(num_vars, 0.0);
-    m_constraint_matrix.resize(num_cons, num_vars);
+    m_constraint_matrix.reshape(num_cons, num_vars);
     m_lower_bounds.resize(num_cons, std::numeric_limits<value_type>::lowest());
     m_upper_bounds.resize(num_cons, std::numeric_limits<value_type>::max());
     return;
@@ -158,10 +158,10 @@ auto OsqpProblem<ParamType, Index>::addRampCostTerm(
     value_type linear_coeff, value_type quadratic_coeff
 ) -> void {
     const size_type num_vars{num_variables()}, num_cons{num_constraints()};
-    m_objective_matrix.resize(num_vars + 1, num_vars + 1);
+    m_objective_matrix.reshape(num_vars + 1, num_vars + 1);
     m_objective_matrix.updateCoeff(num_vars, num_vars, quadratic_coeff * 2.0);
     m_objective_vector.push_back(linear_coeff);
-    m_constraint_matrix.resize(num_cons + 2, num_vars + 1);
+    m_constraint_matrix.reshape(num_cons + 2, num_vars + 1);
     m_constraint_matrix.updateRow(num_cons, {{num_vars, 1.0}});
     m_lower_bounds.push_back(0.0);
     m_upper_bounds.push_back(std::numeric_limits<value_type>::max());
@@ -178,7 +178,7 @@ auto OsqpProblem<ParamType, Index>::addConstraintTerm(
     value_type lower_bound, value_type upper_bound
 ) -> void {
     const size_type num_cons{num_constraints()};
-    m_constraint_matrix.resize(num_cons + 1, m_constraint_matrix.ncols());
+    m_constraint_matrix.reshape(num_cons + 1, m_constraint_matrix.ncols());
     m_constraint_matrix.updateRow(num_cons, constrain_vec);
     m_lower_bounds.push_back(lower_bound);
     m_upper_bounds.push_back(upper_bound);

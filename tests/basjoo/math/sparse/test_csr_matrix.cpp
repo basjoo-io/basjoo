@@ -92,7 +92,7 @@ TEST_CASE("Basic") {
     }
 }
 
-TEST_CASE("Resize") {
+TEST_CASE("Reshape") {
     CsrMatrix<double, int> csr_matrix(5, 5);
 
     csr_matrix.updateCoeff(4, 4, 8.0);
@@ -106,7 +106,7 @@ TEST_CASE("Resize") {
     csr_matrix.updateCoeff(5, 5, 1.0);
 
     SUBCASE("EnlargeSize") {
-        csr_matrix.resize(10, 10);
+        csr_matrix.reshape(10, 10);
 
         const std::size_t values_size{csr_matrix.values().size()};
         const std::size_t inner_indices_size{csr_matrix.innerIndices().size()};
@@ -135,7 +135,7 @@ TEST_CASE("Resize") {
     }
 
     SUBCASE("DescendSize") {
-        csr_matrix.resize(3, 3);
+        csr_matrix.reshape(3, 3);
 
         const std::size_t values_size{csr_matrix.values().size()};
         const std::size_t inner_indices_size{csr_matrix.innerIndices().size()};
@@ -165,11 +165,11 @@ TEST_CASE("Resize") {
 }
 
 // Growing the inner dimension lets later updates reach the new columns.
-TEST_CASE("Resize grows the columns") {
+TEST_CASE("Reshape grows the columns") {
     CsrMatrix<double, int> csr_matrix(2, 2);
     csr_matrix.updateCoeff(1, 1, 5.0);
 
-    csr_matrix.resize(3, 4);
+    csr_matrix.reshape(3, 4);
 
     CHECK_EQ(csr_matrix.nrows(), 3);
     CHECK_EQ(csr_matrix.ncols(), 4);
@@ -180,7 +180,7 @@ TEST_CASE("Resize grows the columns") {
 }
 
 // The elements dropped start or end a row, and row 2 is empty: every element kept stays in its row.
-TEST_CASE("Resize keeps the row of every element kept") {
+TEST_CASE("Reshape keeps the row of every element kept") {
     CsrMatrix<double, int> csr_matrix(5, 4);
     csr_matrix.updateCoeff(0, 3, 1.0);
     csr_matrix.updateCoeff(1, 0, 2.0);
@@ -190,7 +190,7 @@ TEST_CASE("Resize keeps the row of every element kept") {
     csr_matrix.updateCoeff(4, 3, 6.0);
 
     SUBCASE("Columns") {
-        csr_matrix.resize(5, 3);
+        csr_matrix.reshape(5, 3);
 
         CHECK_EQ(csr_matrix.ncols(), 3);
         CHECK(std::ranges::equal(csr_matrix.values(), std::array{2.0, 4.0, 5.0}));
@@ -199,7 +199,7 @@ TEST_CASE("Resize keeps the row of every element kept") {
     }
 
     SUBCASE("RowsAndColumns") {
-        csr_matrix.resize(4, 3);
+        csr_matrix.reshape(4, 3);
 
         CHECK_EQ(csr_matrix.nrows(), 4);
         CHECK_EQ(csr_matrix.ncols(), 3);

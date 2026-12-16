@@ -65,7 +65,7 @@ TEST_CASE("Basic") {
     CHECK_EQ(lil_matrix[3, 3], 3775.0);
 }
 
-TEST_CASE("Resize") {
+TEST_CASE("Reshape") {
     LilMatrix<double, int> lil_matrix(4, 8);
 
     std::initializer_list<std::pair<const int, double>> row_vector_0{
@@ -78,7 +78,7 @@ TEST_CASE("Resize") {
     lil_matrix.updateRow(0, row_vector_0);
     lil_matrix.updateRow(3, row_vector_3);
 
-    lil_matrix.resize(2, 4);
+    lil_matrix.reshape(2, 4);
 
     CHECK_EQ(lil_matrix.nrows(), 2);
     CHECK_EQ(lil_matrix.ncols(), 4);

@@ -201,14 +201,15 @@ class CyclicBandMatrix final {
     // Keeps the bands and the elements inside both shapes that are on the bands of both: the
     // corners move with the last row and column. Fixed rows and columns keep theirs. A shape this
     // type cannot take throws when BASJOO_CHECK_PARAMS is on, and is ignored otherwise.
-    auto resize(size_type nrows, size_type ncols) noexcept(
+    auto reshape(size_type nrows, size_type ncols) noexcept(
         NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS
     ) -> void {
         if (!isValidShape(nrows, ncols, nbands())) [[unlikely]] {
 #if BASJOO_CHECK_PARAMS == 1
             throw std::invalid_argument(
                 std::format(
-                    "Invalid arguments detected! basjoo::math::CyclicBandMatrix::resize() requires "
+                    "Invalid arguments detected! basjoo::math::CyclicBandMatrix::reshape() "
+                    "requires "
                     "nrows == ncols, either 0 or at least nbands() - 1, and equal to the size that "
                     "its type fixes: nrows == {0:d}, ncols == {1:d} while this->nrows() == {2:d}, "
                     "nbands() == {3:d}.",

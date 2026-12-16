@@ -92,8 +92,9 @@ class DokMatrix final {
         return m_dictionary.size();
     }
 
+    // Keeps the elements inside both the old and the new shape, at their rows and columns.
     [[using gnu: always_inline]]
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto reshape(size_type nrows, size_type ncols) -> void {
 #ifndef BASJOO_USE_BOOST_UNORDERED
         using std::erase_if;
 #else

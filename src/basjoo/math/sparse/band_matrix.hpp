@@ -201,14 +201,14 @@ class BandMatrix final {
     // Keeps the bands and the elements inside both the old and the new shape. Fixed rows and
     // columns keep theirs: another shape throws when BASJOO_CHECK_PARAMS is on, and is ignored
     // otherwise.
-    auto resize(size_type nrows, size_type ncols) noexcept(
+    auto reshape(size_type nrows, size_type ncols) noexcept(
         NRows != std::dynamic_extent && !BASJOO_CHECK_PARAMS
     ) -> void {
         if (!isValidShape(nrows, ncols, nbands())) [[unlikely]] {
 #if BASJOO_CHECK_PARAMS == 1
             throw std::invalid_argument(
                 std::format(
-                    "Invalid arguments detected! basjoo::math::BandMatrix::resize() requires the "
+                    "Invalid arguments detected! basjoo::math::BandMatrix::reshape() requires the "
                     "rows and columns that its type fixes: nrows == {0:d} while this->nrows() == "
                     "{1:d}, ncols == {2:d} while this->ncols() == {3:d}.",
                     nrows, this->nrows(), ncols, this->ncols()

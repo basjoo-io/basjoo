@@ -131,8 +131,9 @@ class CscMatrix final {
         return m_values.size();
     }
 
+    // Keeps the elements inside both the old and the new shape, at their rows and columns.
     [[using gnu: ]]
-    auto resize(size_type nrows, size_type ncols) -> void {
+    auto reshape(size_type nrows, size_type ncols) -> void {
         if (ncols >= m_outer_indices.size() - 1) {
             for (size_type i{m_outer_indices.size() - 1}; i < ncols; ++i) {
                 m_outer_indices.push_back(m_outer_indices.back());
@@ -182,7 +183,7 @@ class CscMatrix final {
 
     [[using gnu: ]]
     auto compress() -> void {
-        // Column by column, as in resize().
+        // Column by column, as in reshape().
         const size_type ncols{this->ncols()};
         size_type j{0}, begin{0};
         for (size_type k{0}; k < ncols; ++k) {

@@ -92,7 +92,7 @@ TEST_CASE("Basic") {
     }
 }
 
-TEST_CASE("Resize") {
+TEST_CASE("Reshape") {
     CscMatrix<double, int> csc_matrix(5, 5);
 
     csc_matrix.updateCoeff(4, 4, 8.0);
@@ -106,7 +106,7 @@ TEST_CASE("Resize") {
     csc_matrix.updateCoeff(5, 5, 1.0);
 
     SUBCASE("EnlargeSize") {
-        csc_matrix.resize(10, 10);
+        csc_matrix.reshape(10, 10);
 
         const std::size_t values_size{csc_matrix.values().size()};
         const std::size_t inner_indices_size{csc_matrix.innerIndices().size()};
@@ -135,7 +135,7 @@ TEST_CASE("Resize") {
     }
 
     SUBCASE("DescendSize") {
-        csc_matrix.resize(3, 3);
+        csc_matrix.reshape(3, 3);
 
         const std::size_t values_size{csc_matrix.values().size()};
         const std::size_t inner_indices_size{csc_matrix.innerIndices().size()};
@@ -165,11 +165,11 @@ TEST_CASE("Resize") {
 }
 
 // Growing the inner dimension lets later updates reach the new rows.
-TEST_CASE("Resize grows the rows") {
+TEST_CASE("Reshape grows the rows") {
     CscMatrix<double, int> csc_matrix(2, 2);
     csc_matrix.updateCoeff(1, 1, 5.0);
 
-    csc_matrix.resize(4, 3);
+    csc_matrix.reshape(4, 3);
 
     CHECK_EQ(csc_matrix.nrows(), 4);
     CHECK_EQ(csc_matrix.ncols(), 3);
@@ -181,7 +181,7 @@ TEST_CASE("Resize grows the rows") {
 
 // The elements dropped start or end a column, and column 2 is empty: every element kept stays in
 // its column.
-TEST_CASE("Resize keeps the column of every element kept") {
+TEST_CASE("Reshape keeps the column of every element kept") {
     CscMatrix<double, int> csc_matrix(4, 5);
     csc_matrix.updateCoeff(3, 0, 1.0);
     csc_matrix.updateCoeff(0, 1, 2.0);
@@ -191,7 +191,7 @@ TEST_CASE("Resize keeps the column of every element kept") {
     csc_matrix.updateCoeff(3, 4, 6.0);
 
     SUBCASE("Rows") {
-        csc_matrix.resize(3, 5);
+        csc_matrix.reshape(3, 5);
 
         CHECK_EQ(csc_matrix.nrows(), 3);
         CHECK(std::ranges::equal(csc_matrix.values(), std::array{2.0, 4.0, 5.0}));
@@ -200,7 +200,7 @@ TEST_CASE("Resize keeps the column of every element kept") {
     }
 
     SUBCASE("RowsAndColumns") {
-        csc_matrix.resize(3, 4);
+        csc_matrix.reshape(3, 4);
 
         CHECK_EQ(csc_matrix.nrows(), 3);
         CHECK_EQ(csc_matrix.ncols(), 4);

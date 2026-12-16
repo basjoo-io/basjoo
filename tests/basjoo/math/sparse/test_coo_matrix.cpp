@@ -89,7 +89,7 @@ TEST_CASE("Basic") {
     CHECK_EQ(coo_matrix.nnzs(), 0);
 }
 
-TEST_CASE("Resize") {
+TEST_CASE("Reshape") {
     CooMatrix<double, int> coo_matrix(8, 8);
 
     CHECK_EQ(coo_matrix.nrows(), 8);
@@ -103,7 +103,7 @@ TEST_CASE("Resize") {
 
     CHECK_EQ(coo_matrix.nnzs(), 4);
 
-    coo_matrix.resize(6, 6);
+    coo_matrix.reshape(6, 6);
 
     CHECK_EQ(coo_matrix.nrows(), 6);
     CHECK_EQ(coo_matrix.ncols(), 6);
