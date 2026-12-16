@@ -68,7 +68,7 @@ class LinearMdFunction final {
     }
 
     [[using gnu: always_inline]]
-    auto resize(size_type num_dims) noexcept(
+    auto reshape(size_type num_dims) noexcept(
         std::is_nothrow_copy_constructible_v<param_type> && !BASJOO_CHECK_PARAMS
     ) -> void {
         m_linear_coeffs.reshape(static_cast<typename param_type::index_type>(num_dims));

@@ -105,13 +105,13 @@ TEST_CASE_TEMPLATE(
 
 // A fixed size neither allocates nor checks more than the size; a dynamic one allocates.
 TEST_CASE_TEMPLATE(
-    "resize and assign take a number of dimensions", T, Vec2d, Vector<double, std::size_t, 5>,
-    Vector<double, std::size_t, std::dynamic_extent>
+    "reshape and assign take a number of dimensions", T, Vec2d, Vec3d,
+    Vector<double, std::size_t, 5>, Vector<double, std::size_t, std::dynamic_extent>
 ) {
     constexpr bool kFixed{T::rank_dynamic() == 0};
     constexpr std::size_t kNumDims{kFixed ? T::static_extent(0) : 4};
     static_assert(
-        noexcept(std::declval<LinearMdFunction<T>&>().resize(kNumDims)) ==
+        noexcept(std::declval<LinearMdFunction<T>&>().reshape(kNumDims)) ==
         (kFixed && !BASJOO_CHECK_PARAMS)
     );
     static_assert(
@@ -122,7 +122,7 @@ TEST_CASE_TEMPLATE(
     static_assert(std::is_nothrow_copy_constructible_v<LinearMdFunction<T>> == kFixed);
 
     LinearMdFunction<T> mdfunction;
-    mdfunction.resize(kNumDims);
+    mdfunction.reshape(kNumDims);
     CHECK_EQ(mdfunction.ndims(), kNumDims);
     mdfunction.assign(kNumDims, 2.5);
     CHECK_EQ(mdfunction.ndims(), kNumDims);
