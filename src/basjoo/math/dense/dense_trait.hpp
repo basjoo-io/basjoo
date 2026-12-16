@@ -90,7 +90,8 @@ struct DenseTrait<Vector<Scalar, Index, N, Alloc>> final {
     using index_type = typename extents_type::index_type;
     using rank_type = typename extents_type::rank_type;
     using mapping_type = typename layout_type::template mapping<extents_type>;
-    using storage_type = ::basjoo::common::Array<Scalar, N, Alloc>;
+    // Vec3 pads a fourth slot, which size() counts.
+    using storage_type = ::basjoo::common::Array<Scalar, N == 3 ? 4 : N, Alloc>;
 };
 
 template <
@@ -111,9 +112,12 @@ struct DenseTrait<Matrix<Scalar, Index, NRows, NCols, Layout, Alloc>> final {
     using index_type = typename extents_type::index_type;
     using rank_type = typename extents_type::rank_type;
     using mapping_type = typename Layout::template mapping<extents_type>;
-    // The number of elements, std::dynamic_extent unless the shape is fixed.
+    // The number of storage slots, which size() counts, std::dynamic_extent unless the shape is
+    // fixed. Mat33 pads each of its three columns or rows to four slots.
     static constexpr std::size_t kStaticSize{
-        extents_type::rank_dynamic() == 0 ? NRows * NCols : std::dynamic_extent
+        extents_type::rank_dynamic() != 0 ? std::dynamic_extent
+        : NRows == 3 && NCols == 3        ? 12
+                                          : NRows * NCols
     };
     using storage_type = ::basjoo::common::Array<Scalar, kStaticSize, Alloc>;
 };

@@ -13,7 +13,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <complex>
@@ -62,6 +61,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     using index_type = typename DenseTrait<Vector>::index_type;
     using rank_type = typename DenseTrait<Vector>::rank_type;
     using mapping_type = typename DenseTrait<Vector>::mapping_type;
+    using storage_type = typename DenseTrait<Vector>::storage_type;
 
     [[using gnu: always_inline]]
     constexpr explicit Vector(value_type cv) noexcept
@@ -336,6 +336,12 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     [[using gnu: const, always_inline, leaf]]
     static constexpr auto is_always_strided() noexcept -> bool {
         return true;
+    }
+
+    // The storage by value, as Vector gives it: x, y, z and the zero padding.
+    [[using gnu: pure, always_inline]]
+    constexpr operator storage_type() const noexcept {
+        return m_data;
     }
 
     [[using gnu: pure, always_inline]]
@@ -2365,7 +2371,7 @@ class alignas(4 * sizeof(Scalar)) Vector<Scalar, Index, 3, Alloc> final : public
     using serialize = zpp::bits::members<1>;
 
     // x, y, z and the padding, which stays zero; serialization writes all four.
-    std::array<value_type, 4> m_data{};
+    storage_type m_data{};
 };
 
 template <ScalarArithmetic Scalar, std::integral Index = std::size_t>

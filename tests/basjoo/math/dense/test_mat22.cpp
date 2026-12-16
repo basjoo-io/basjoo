@@ -168,6 +168,8 @@ TEST_CASE_TEMPLATE(
     static_assert(!Mat22Arithmetic<Vector<V, std::size_t, 2>> && !Mat22Arithmetic<V>);
     static_assert(std::is_trivially_copyable_v<T>);
     static_assert(sizeof(T) == 4 * sizeof(V) && alignof(T) == 4 * sizeof(V));
+    static_assert(std::is_same_v<typename T::storage_type, std::array<V, 4>>);
+    static_assert(std::is_same_v<typename DenseTrait<T>::storage_type, typename T::storage_type>);
     static_assert(T::rank() == 2 && T::rank_dynamic() == 0);
     static_assert(T::static_extent(0) == 2 && T::static_extent(1) == 2);
     static_assert(T::nrows() == 2 && T::ncols() == 2 && T::size() == 4);

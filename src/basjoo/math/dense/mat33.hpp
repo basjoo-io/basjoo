@@ -70,7 +70,7 @@ class alignas(4 * sizeof(Scalar)) Matrix<Scalar, Index, 3, 3, Layout, Alloc> fin
     using index_type = typename DenseTrait<Matrix>::index_type;
     using rank_type = typename DenseTrait<Matrix>::rank_type;
     using mapping_type = std::layout_stride::mapping<extents_type>;
-    using storage_type = std::array<Scalar, 12>;
+    using storage_type = typename DenseTrait<Matrix>::storage_type;
 
     [[using gnu: always_inline]]
     constexpr Matrix() = default;

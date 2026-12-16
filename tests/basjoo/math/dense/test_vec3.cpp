@@ -62,6 +62,23 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d.z(), c.z());
 }
 
+// Like Vector, Vec3 converts to its storage, which DenseTrait names: the four slots size()
+// counts, the zero padding included.
+TEST_CASE_TEMPLATE("StorageConversion", T, Vec3<std::int32_t>, Vec3s, Vec3d, Vec3z) {
+    using V = typename T::value_type;
+    static_assert(std::is_same_v<typename T::storage_type, std::array<V, 4>>);
+    static_assert(std::is_same_v<typename DenseTrait<T>::storage_type, typename T::storage_type>);
+    static_assert(std::is_nothrow_convertible_v<const T&, std::array<V, 4>>);
+    static_assert(!std::is_convertible_v<const T&, std::array<V, 3>>);
+
+    const T a(1.0, 2.0, 3.0);
+    const std::array<V, 4> storage = a;
+    CHECK_EQ(
+        storage,
+        std::array<V, 4>{static_cast<V>(1.0), static_cast<V>(2.0), static_cast<V>(3.0), V{}}
+    );
+}
+
 TEST_CASE_TEMPLATE("Basic", T, Vec3s, Vec3d) {
     const T a(1.0, std::sqrt(3.0), std::sqrt(5.0));
     CHECK_EQ(a.euclidean(), doctest::Approx(3.0).epsilon(2E-7));

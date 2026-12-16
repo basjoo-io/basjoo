@@ -56,6 +56,18 @@ TEST_CASE_TEMPLATE(
     CHECK_EQ(d.y(), c.y());
 }
 
+// Like Vector, Vec2 converts to its storage, which DenseTrait names.
+TEST_CASE_TEMPLATE("StorageConversion", T, Vec2<std::int32_t>, Vec2s, Vec2d, Vec2z) {
+    using V = typename T::value_type;
+    static_assert(std::is_same_v<typename T::storage_type, std::array<V, 2>>);
+    static_assert(std::is_same_v<typename DenseTrait<T>::storage_type, typename T::storage_type>);
+    static_assert(std::is_nothrow_convertible_v<const T&, std::array<V, 2>>);
+
+    const T a(1.0, 2.0);
+    const std::array<V, 2> storage = a;
+    CHECK_EQ(storage, std::array<V, 2>{static_cast<V>(1.0), static_cast<V>(2.0)});
+}
+
 TEST_CASE_TEMPLATE("Basic", T, Vec2s, Vec2d) {
     const T a(1.0, std::numbers::sqrt3);
     CHECK_EQ(a.euclidean(), doctest::Approx(2.0).epsilon(1E-12));
