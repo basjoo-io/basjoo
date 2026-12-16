@@ -13,6 +13,7 @@
 #include "basjoo/math/sparse/csr_matrix.hpp"
 
 #include "zpp_bits.h"
+#include <algorithm>
 #include <array>
 
 #include "basjoo/math/sparse/coo_matrix.hpp"
@@ -161,6 +162,66 @@ TEST_CASE("Resize") {
             CHECK_EQ(outer_indices[i], exact_outer_indices[i]);
         }
     }
+}
+
+// Growing the inner dimension lets later updates reach the new columns.
+TEST_CASE("Resize grows the columns") {
+    CsrMatrix<double, int> csr_matrix(2, 2);
+    csr_matrix.updateCoeff(1, 1, 5.0);
+
+    csr_matrix.resize(3, 4);
+
+    CHECK_EQ(csr_matrix.nrows(), 3);
+    CHECK_EQ(csr_matrix.ncols(), 4);
+    csr_matrix.updateCoeff(0, 3, 9.0);
+    CHECK_EQ(csr_matrix.coeff(0, 3), 9.0);
+    CHECK_EQ(csr_matrix.coeff(1, 1), 5.0);
+    CHECK_EQ(csr_matrix.nnzs(), 2);
+}
+
+// The elements dropped start or end a row, and row 2 is empty: every element kept stays in its row.
+TEST_CASE("Resize keeps the row of every element kept") {
+    CsrMatrix<double, int> csr_matrix(5, 4);
+    csr_matrix.updateCoeff(0, 3, 1.0);
+    csr_matrix.updateCoeff(1, 0, 2.0);
+    csr_matrix.updateCoeff(1, 3, 3.0);
+    csr_matrix.updateCoeff(3, 0, 4.0);
+    csr_matrix.updateCoeff(3, 2, 5.0);
+    csr_matrix.updateCoeff(4, 3, 6.0);
+
+    SUBCASE("Columns") {
+        csr_matrix.resize(5, 3);
+
+        CHECK_EQ(csr_matrix.ncols(), 3);
+        CHECK(std::ranges::equal(csr_matrix.values(), std::array{2.0, 4.0, 5.0}));
+        CHECK(std::ranges::equal(csr_matrix.innerIndices(), std::array{0, 0, 2}));
+        CHECK(std::ranges::equal(csr_matrix.outerIndices(), std::array{0, 0, 1, 1, 3, 3}));
+    }
+
+    SUBCASE("RowsAndColumns") {
+        csr_matrix.resize(4, 3);
+
+        CHECK_EQ(csr_matrix.nrows(), 4);
+        CHECK_EQ(csr_matrix.ncols(), 3);
+        CHECK(std::ranges::equal(csr_matrix.values(), std::array{2.0, 4.0, 5.0}));
+        CHECK(std::ranges::equal(csr_matrix.innerIndices(), std::array{0, 0, 2}));
+        CHECK(std::ranges::equal(csr_matrix.outerIndices(), std::array{0, 0, 1, 1, 3}));
+    }
+}
+
+// The zero dropped starts row 0, and row 2 is empty: every element kept stays in its row.
+TEST_CASE("Compress keeps the row of every element kept") {
+    CsrMatrix<double, int> csr_matrix(4, 4);
+    csr_matrix.updateCoeff(0, 0, 0.0);
+    csr_matrix.updateCoeff(1, 0, 2.0);
+    csr_matrix.updateCoeff(1, 2, 0.0);
+    csr_matrix.updateCoeff(3, 1, 4.0);
+
+    csr_matrix.compress();
+
+    CHECK(std::ranges::equal(csr_matrix.values(), std::array{2.0, 4.0}));
+    CHECK(std::ranges::equal(csr_matrix.innerIndices(), std::array{0, 1}));
+    CHECK(std::ranges::equal(csr_matrix.outerIndices(), std::array{0, 0, 1, 1, 2}));
 }
 
 TEST_SUITE("Conversion") {

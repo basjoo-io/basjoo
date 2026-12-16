@@ -142,30 +142,26 @@ class CsrMatrix final {
             m_values.resize(m_outer_indices.back());
             m_inner_indices.resize(m_outer_indices.back());
         }
-        const size_type nnzs{m_values.size()};
+        // Row by row, so that every row keeps its own elements: the old end of a row is read before
+        // its new end overwrites it.
         if (ncols < m_ncols) {
-            size_type j{0}, k{0};
-            m_ncols = ncols;
-            for (size_type i{0}; i < nnzs; ++i) {
-                if (m_inner_indices[i] >= static_cast<index_type>(m_ncols)) {
-                    continue;
-                }
-                if (j != i) {
-                    m_values[j] = m_values[i];
-                    m_inner_indices[j] = m_inner_indices[i];
-                    if (i == static_cast<size_type>(m_outer_indices[k])) {
-                        m_outer_indices[k] = j;
+            size_type j{0}, begin{0};
+            for (size_type k{0}; k < nrows; ++k) {
+                const auto end{static_cast<size_type>(m_outer_indices[k + 1])};
+                for (size_type i{begin}; i < end; ++i) {
+                    if (m_inner_indices[i] < static_cast<index_type>(ncols)) {
+                        m_values[j] = m_values[i];
+                        m_inner_indices[j] = m_inner_indices[i];
+                        ++j;
                     }
                 }
-                ++j;
-                if (i == static_cast<size_type>(m_outer_indices[k])) {
-                    ++k;
-                }
+                m_outer_indices[k + 1] = static_cast<index_type>(j);
+                begin = end;
             }
-            m_outer_indices.back() = j;
             m_values.resize(j);
             m_inner_indices.resize(j);
         }
+        m_ncols = ncols;
         return;
     }
 
@@ -186,25 +182,21 @@ class CsrMatrix final {
 
     [[using gnu: ]]
     auto compress() -> void {
-        const size_type nnzs{m_values.size()};
-        size_type j{0}, k{0};
-        for (size_type i{0}; i < nnzs; ++i) {
-            if (m_values[i] == static_cast<value_type>(0.0)) {
-                continue;
-            }
-            if (j != i) {
-                m_values[j] = m_values[i];
-                m_inner_indices[j] = m_inner_indices[i];
-                if (i == static_cast<size_type>(m_outer_indices[k])) {
-                    m_outer_indices[k] = j;
+        // Row by row, as in resize().
+        const size_type nrows{this->nrows()};
+        size_type j{0}, begin{0};
+        for (size_type k{0}; k < nrows; ++k) {
+            const auto end{static_cast<size_type>(m_outer_indices[k + 1])};
+            for (size_type i{begin}; i < end; ++i) {
+                if (m_values[i] != static_cast<value_type>(0.0)) {
+                    m_values[j] = m_values[i];
+                    m_inner_indices[j] = m_inner_indices[i];
+                    ++j;
                 }
             }
-            ++j;
-            if (i == static_cast<size_type>(m_outer_indices[k])) {
-                ++k;
-            }
+            m_outer_indices[k + 1] = static_cast<index_type>(j);
+            begin = end;
         }
-        m_outer_indices.back() = j;
         m_values.resize(j);
         m_inner_indices.resize(j);
         return;
