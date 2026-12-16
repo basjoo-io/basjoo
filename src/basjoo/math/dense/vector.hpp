@@ -13,7 +13,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <ranges>
@@ -165,24 +164,21 @@ class Vector final : public VectorBase<false> {
         }
     }
 
+    // The storage: std::array when N is fixed, std::vector on the allocator of the vector
+    // otherwise. Only a non-const rvalue, Self being Vector, hands a buffer over; a dynamic vector
+    // is otherwise copied. Naming no std::array<value_type, N> keeps an array of
+    // std::dynamic_extent elements out of the overload sets of a dynamic vector, which MSVC would
+    // instantiate.
     template <typename Self>
-        requires(N == std::dynamic_extent)
     [[using gnu: always_inline]]
-    constexpr operator std::vector<value_type, allocator_type>(
+    constexpr operator storage_type(
         this Self&& self
-    ) noexcept(std::is_rvalue_reference_v<Self&&>) {
-        if constexpr (std::is_rvalue_reference_v<Self&&>) {
-            return std::move(self.m_data);
+    ) noexcept(N != std::dynamic_extent || std::is_same_v<Self, Vector>) {
+        if constexpr (N != std::dynamic_extent || std::is_same_v<Self, Vector>) {
+            return std::forward<Self>(self).m_data;
         } else {
             return {self.m_data.cbegin(), self.m_data.cend(), self.m_data.get_allocator()};
         }
-    }
-
-    [[using gnu: pure, always_inline]]
-    constexpr operator std::array<value_type, N>() const noexcept
-        requires(N != std::dynamic_extent)
-    {
-        return m_data;
     }
 
     [[using gnu: pure, always_inline]]

@@ -733,6 +733,42 @@ TEST_CASE("a dynamic vector built from a range or a list allocates once, to its 
     CHECK_EQ(data.get_allocator().resource(), &resource);
 }
 
+// A vector converts to its storage: a fixed one without throwing, a dynamic one without throwing
+// only when it hands its buffer over as a non-const rvalue.
+static_assert(std::is_nothrow_convertible_v<const V5&, std::array<double, 5>>);
+static_assert(!std::is_convertible_v<V5, std::vector<double>>);
+static_assert(std::is_nothrow_convertible_v<pmr::Vector<double>, std::pmr::vector<double>>);
+static_assert(!std::is_nothrow_convertible_v<pmr::Vector<double>&, std::pmr::vector<double>>);
+static_assert(!std::is_nothrow_convertible_v<const pmr::Vector<double>, std::pmr::vector<double>>);
+static_assert(!std::is_convertible_v<pmr::Vector<double>, std::array<double, 5>>);
+
+TEST_CASE("a vector converts to its storage, a dynamic one on its own resource") {
+    const V5 fixed{1.0, 2.0, 3.0, 4.0, 5.0};
+    const std::array<double, 5> array = fixed;
+    CHECK_EQ(array, std::array<double, 5>{1.0, 2.0, 3.0, 4.0, 5.0});
+
+    CountingResource resource;
+    pmr::Vector<double> a({1.0, 2.0, 3.0}, &resource);
+    const pmr::Vector<double> b({4.0, 5.0}, &resource);
+    const double* const buffer{a.data()};
+
+    // An lvalue and a const rvalue are copied onto the resource of the vector.
+    const std::pmr::vector<double> from_lvalue = a;
+    CHECK_EQ(from_lvalue, std::pmr::vector<double>{1.0, 2.0, 3.0});
+    CHECK_EQ(from_lvalue.get_allocator().resource(), &resource);
+    const std::pmr::vector<double> from_const_rvalue = static_cast<const pmr::Vector<double>&&>(b);
+    CHECK_EQ(from_const_rvalue, std::pmr::vector<double>{4.0, 5.0});
+    CHECK_EQ(from_const_rvalue.get_allocator().resource(), &resource);
+    CHECK_EQ(b, pmr::Vector<double>{4.0, 5.0});
+    CHECK_EQ(resource.count, 4);
+
+    // A non-const rvalue hands its buffer over.
+    const std::pmr::vector<double> from_rvalue = std::move(a);
+    CHECK_EQ(from_rvalue.data(), buffer);
+    CHECK_EQ(from_rvalue.get_allocator().resource(), &resource);
+    CHECK_EQ(resource.count, 4);
+}
+
 TEST_CASE_TEMPLATE(
     "fixed-size vectors zero every element on default construction", T,
     Vector<float, std::size_t, 16>, Vector<double, std::size_t, 5>,
