@@ -699,6 +699,14 @@ consteval auto constantDynamicVector() -> bool {
 }
 static_assert(constantDynamicVector());
 
+// MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL > 0) allocate a proxy from the allocator of every
+// std::vector they construct, a moved-to one included.
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0
+constexpr std::size_t kContainerProxy{1};
+#else
+constexpr std::size_t kContainerProxy{0};
+#endif
+
 // Counts the allocations it passes on to the default resource.
 class CountingResource final : public std::pmr::memory_resource {
   public:
@@ -723,10 +731,10 @@ TEST_CASE("a dynamic vector built from a range or a list allocates once, to its 
     CountingResource resource;
     const std::array<double, 3> range{1.0, 2.0, 3.0};
     const pmr::Vector<double> from_range(range, &resource);
-    CHECK_EQ(resource.count, 1);
+    CHECK_EQ(resource.count, 1 + kContainerProxy);
     CHECK_EQ(from_range, pmr::Vector<double>{1.0, 2.0, 3.0});
     pmr::Vector<double> from_list({4.0, 5.0}, &resource);
-    CHECK_EQ(resource.count, 2);
+    CHECK_EQ(resource.count, 2 + (2 * kContainerProxy));
     const std::pmr::vector<double> data(std::move(from_list));
     CHECK_EQ(data, std::pmr::vector<double>{4.0, 5.0});
     CHECK_EQ(data.capacity(), 2);
@@ -760,13 +768,14 @@ TEST_CASE("a vector converts to its storage, a dynamic one on its own resource")
     CHECK_EQ(from_const_rvalue, std::pmr::vector<double>{4.0, 5.0});
     CHECK_EQ(from_const_rvalue.get_allocator().resource(), &resource);
     CHECK_EQ(b, pmr::Vector<double>{4.0, 5.0});
-    CHECK_EQ(resource.count, 4);
+    CHECK_EQ(resource.count, 4 + (4 * kContainerProxy));
 
-    // A non-const rvalue hands its buffer over.
+    // A non-const rvalue hands its buffer over: the moved-to container allocates no more than its
+    // proxy.
     const std::pmr::vector<double> from_rvalue = std::move(a);
     CHECK_EQ(from_rvalue.data(), buffer);
     CHECK_EQ(from_rvalue.get_allocator().resource(), &resource);
-    CHECK_EQ(resource.count, 4);
+    CHECK_EQ(resource.count, 4 + (5 * kContainerProxy));
 }
 
 TEST_CASE_TEMPLATE(
