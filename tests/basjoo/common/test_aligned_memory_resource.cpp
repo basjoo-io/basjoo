@@ -89,7 +89,8 @@ TEST_CASE("an AlignedMemoryResource round-trips its alignment") {
     out(resource).or_throw();
 
     AlignedMemoryResource read(16);
-    zpp::bits::in(data)(read).or_throw();
+    auto in = zpp::bits::in(data);
+    in(read).or_throw();
     auto [read_data, read_out] = zpp::bits::data_out();
     read_out(read).or_throw();
     CHECK_EQ(read_data, data);
