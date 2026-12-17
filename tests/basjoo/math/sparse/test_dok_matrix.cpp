@@ -202,7 +202,8 @@ TEST_CASE("Serialization") {
     out(dok_matrix).or_throw();
 
     std::size_t nrows{0}, ncols{0};
-    zpp::bits::in(data)(nrows, ncols).or_throw();
+    auto shape_in = zpp::bits::in(data);
+    shape_in(nrows, ncols).or_throw();
     CHECK_EQ(nrows, 8);
     CHECK_EQ(ncols, 8);
 

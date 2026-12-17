@@ -440,7 +440,8 @@ TEST_CASE("the memory resource holds every buffer") {
     auto [data, out] = zpp::bits::data_out();
     out(matrix).or_throw();
     pmr::BandMatrix<double, int> read(&other_resource);
-    zpp::bits::in(data)(read).or_throw();
+    auto in = zpp::bits::in(data);
+    in(read).or_throw();
     checkElements(read, expected);
     data.resize(data.size() - 1);
     CHECK(zpp::bits::failure(zpp::bits::in(data)(read)));

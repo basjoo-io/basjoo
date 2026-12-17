@@ -249,7 +249,8 @@ TEST_CASE_TEMPLATE(
         out(self).or_throw();
         // An archive replaces the matrix, whatever its type.
         SparseMatrixProxy<double, int> read{makeSparseMatrixProxy(DokMatrix<double, int>(1, 1))};
-        zpp::bits::in(data)(read).or_throw();
+        auto in = zpp::bits::in(data);
+        in(read).or_throw();
         CHECK(proxy_typeid(*read) == proxy_typeid(*original));
         CHECK_EQ(read->nrows(), 6);
         CHECK_EQ(read->ncols(), 6);
