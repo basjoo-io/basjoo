@@ -42,17 +42,21 @@ PRO_DEF_MEM_DISPATCH(c_has_extrema, has_extrema);
 
 } // namespace mdfunction
 
+// operator(), eval, gradient and has_extrema promise no noexcept, not even for a fixed T: with
+// noexcept(std::is_nothrow_copy_constructible_v<T>) MSVC 14.52 fails with C1001 building the
+// dispatch table. Restore that condition once a newer MSVC release compiles it.
+
 // clang-format off
 
 template <VecArithmetic T>
 class MdFunctionFacade final : public pro::skills::rtti<typename pro::facade_builder
     ::support_copy<pro::constraint_level::nontrivial>
     ::add_convention<mdfunction::c_ndims, auto() const noexcept -> typename T::size_type>
-    ::template add_convention<pro::operator_dispatch<"()">, auto(const T&) const noexcept(std::is_nothrow_copy_constructible_v<T>) -> typename T::value_type>
-    ::template add_convention<mdfunction::c_eval, auto(const T&) const noexcept(std::is_nothrow_copy_constructible_v<T>) -> typename T::value_type>
-    ::template add_convention<mdfunction::c_gradient, auto(const T&) const noexcept(std::is_nothrow_copy_constructible_v<T>) -> T>
+    ::template add_convention<pro::operator_dispatch<"()">, auto(const T&) const -> typename T::value_type>
+    ::template add_convention<mdfunction::c_eval, auto(const T&) const -> typename T::value_type>
+    ::template add_convention<mdfunction::c_gradient, auto(const T&) const -> T>
     ::template add_convention<mdfunction::c_gradient, auto(const T&, std::size_t) const noexcept -> typename T::value_type>
-    ::template add_convention<mdfunction::c_has_extrema, auto(const T&) const noexcept(std::is_nothrow_copy_constructible_v<T>) -> bool>
+    ::template add_convention<mdfunction::c_has_extrema, auto(const T&) const -> bool>
     >::build {};
 
 // clang-format on

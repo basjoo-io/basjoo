@@ -142,9 +142,9 @@ TEST_CASE("SerializationTest") {
     }
 }
 
-// The conventions are as noexcept as the weakest of the proxied types: QuadraticMdFunction
-// allocates for a dynamic size. The other proxy headers share this translation unit.
-static_assert(noexcept(std::declval<const MdFunctionProxy<Vec2d>&>()->eval(Vec2d{})));
+// eval, gradient and has_extrema promise no noexcept through the proxy, whatever the parameter
+// type; ndims does. The other proxy headers share this translation unit.
+static_assert(!noexcept(std::declval<const MdFunctionProxy<Vec2d>&>()->eval(Vec2d{})));
 static_assert(
     !noexcept(std::declval<const MdFunctionProxy<Vector<double>>&>()->eval(Vector<double>{}))
 );
