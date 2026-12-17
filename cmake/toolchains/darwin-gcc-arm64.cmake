@@ -47,7 +47,10 @@ set(CMAKE_Fortran_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}" CACHE S
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO False CACHE BOOL "Enable interprocedural optimization for release with debug info mode")
 
 set(CMAKE_C_FLAGS_MINSIZEREL "-Os -DNDEBUG -ftree-vectorize" CACHE STRING "C compiler flags for minimum size release mode")
-set(CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}" CACHE STRING "C++ compiler flags for minimum size release mode")
+# -Os declones constructors into a unified C4 one. Darwin has no COMDAT groups to alias C1 and C2
+# through, so GCC 16 then calls the C4 constructors of libstdc++'s extern templates, such as the move
+# constructor of std::string, and libstdc++.dylib does not export them.
+set(CMAKE_CXX_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL} -fno-declone-ctor-dtor" CACHE STRING "C++ compiler flags for minimum size release mode")
 set(CMAKE_Fortran_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL}" CACHE STRING "Fortran compiler flags for minimum size release mode")
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL True CACHE BOOL "Enable interprocedural optimization for minimum size release mode")
 

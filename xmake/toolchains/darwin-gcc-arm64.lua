@@ -54,6 +54,11 @@ toolchain("darwin-gcc-arm64")
             toolchain:add("fcflags", "-O2", "-g", "-DNDEBUG", "-ftree-vectorize")
         elseif is_mode("minsizerel") then
             toolchain:add("cxflags", "-Os", "-DNDEBUG", "-ftree-vectorize", "-flto=auto", "-fno-fat-lto-objects")
+            -- -Os declones constructors into a unified C4 one. Darwin has no COMDAT groups to alias C1
+            -- and C2 through, so GCC 16 then calls the C4 constructors of libstdc++'s extern
+            -- templates, such as the move constructor of std::string, and libstdc++.dylib does not
+            -- export them.
+            toolchain:add("cxxflags", "-fno-declone-ctor-dtor")
             toolchain:add("fcflags", "-Os", "-DNDEBUG", "-ftree-vectorize", "-flto=auto", "-fno-fat-lto-objects")
             toolchain:add("ldflags", "-flto=auto")
             toolchain:add("shflags", "-flto=auto")
